@@ -2,9 +2,6 @@ import type { ImportSource, JiraTokenFields, Request } from './protocol';
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown): v is string => typeof v === 'string';
-const NO_ARGS = new Set(['config.get', 'config.backups', 'config.status', 'tabs.list', 'dupes.list', 'dupes.closeAll', 'recent.list', 'why.all',
-  'safety.resume', 'safety.status', 'recipes.list', 'views.list', 'connections.list', 'connections.github.start', 'connections.github.poll',
-  'projects.list', 'projects.groups', 'projects.savedLists', 'projects.export', 'projects.sync.status', 'sources.refresh']);
 const optRev = (x: Record<string, unknown>) => x.baseRev === undefined || str(x.baseRev);
 const isParams = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -21,51 +18,90 @@ const isCollapse = (v: unknown): boolean => v === undefined || (Array.isArray(v)
 const isViewTab = (t: unknown): boolean => typeof t === 'object' && t !== null && num((t as Record<string, unknown>).tabId)
   && ((t as Record<string, unknown>).url === undefined || str((t as Record<string, unknown>).url));
 
+type Fields = Record<string, unknown>;
+const none = (): boolean => true;
+const tabId = (x: Fields): boolean => num(x.tabId);
+const projectId = (x: Fields): boolean => str(x.projectId);
+const connectionId = (x: Fields): boolean => CONNECTION_IDS.has(x.id);
+const isObject = (v: unknown): boolean => typeof v === 'object' && v !== null;
+
+/**
+ * The check of each request type's fields. The mapped type makes `npm run check` fail for a `Request` member with no
+ * entry here, and for an entry whose type does not exist (#293).
+ */
+const VALIDATORS: { [T in Request['type']]: (x: Fields) => boolean } = {
+  'config.get': none,
+  'config.set': (x) => isObject(x.config) && optRev(x),
+  'config.backups': none,
+  'config.restore': (x) => num(x.at),
+  'config.status': none,
+  'tabs.list': none,
+  'dupes.list': none,
+  'dupes.closeExtras': (x) => str(x.key),
+  'dupes.closeAll': none,
+  'dupes.resolve': (x) => num(x.newTabId) && num(x.existingTabId) && (x.choice === 'switch' || x.choice === 'keep'),
+  'recent.list': none,
+  'recent.undo': (x) => str(x.id),
+  'why.forTab': tabId,
+  'why.all': none,
+  'safety.pause': (x) => x.d === '15m' || x.d === '1h' || x.d === 'restart',
+  'safety.resume': none,
+  'safety.status': none,
+  'tab.lock': tabId,
+  'tab.unlock': tabId,
+  'tab.focus': tabId,
+  'import.preview': (x) => isImportSource(x.source) && 'data' in x && isCollapse(x.collapse),
+  'import.apply': (x) => isImportSource(x.source) && 'data' in x && str(x.baseRev) && isCollapse(x.collapse),
+  'recipes.list': none,
+  'recipes.enable': (x) => str(x.id) && (x.params === undefined || isParams(x.params)) && optRev(x),
+  'recipes.disable': (x) => str(x.id) && optRev(x),
+  'recipes.setParams': (x) => str(x.id) && isParams(x.params) && optRev(x),
+  'preview.change': (x) => isObject(x.config) && (x.only === undefined || str(x.only)),
+  'explain.tab': tabId,
+  'rules.shadowed': (x) => x.config === undefined || isObject(x.config),
+  'views.list': none,
+  'view.data': (x) => str(x.viewId),
+  'view.close': (x) => str(x.viewId) && (Array.isArray(x.tabs) ? x.tabs.length > 0 && x.tabs.every(isViewTab) : isViewTab(x)),
+  'view.keep': (x) => str(x.viewId) && isViewTab(x),
+  'connections.list': none,
+  'connections.github.start': none,
+  'connections.github.poll': none,
+  'connections.setToken': (x) => str(x.token) && ((x.id === 'github' && x.jira === undefined) || (x.id === 'jira' && isJiraFields(x.jira))),
+  'connections.setSession': (x) => str(x.site),
+  'connections.test': connectionId,
+  'connections.disconnect': connectionId,
+  'projects.list': none,
+  'projects.addTab': (x) => num(x.tabId) && str(x.projectId),
+  'projects.removeTab': tabId,
+  'projects.openLinked': (x) => str(x.projectId) && str(x.url),
+  'projects.closeGroup': projectId,
+  'projects.home': (x) => str(x.id),
+  'projects.create': (x) => str(x.recipeId) && str(x.name) && (x.tabIds === undefined || (Array.isArray(x.tabIds) && x.tabIds.every(num))),
+  'projects.start': (x) => str(x.recipeId) && str(x.key),
+  'projects.closeAndSave': projectId,
+  'projects.reopen': projectId,
+  'projects.setKeep': (x) => str(x.projectId) && typeof x.keep === 'boolean',
+  'projects.keepDone': projectId,
+  'projects.groups': none,
+  'projects.saveGroup': (x) => num(x.groupId),
+  'projects.archive': projectId,
+  'projects.closeAndArchive': projectId,
+  'projects.unarchive': projectId,
+  'projects.delete': projectId,
+  'projects.savedLists': none,
+  'projects.export': none,
+  'projects.import': (x) => Array.isArray(x.projects) && Array.isArray(x.overwrite) && x.overwrite.every(str)
+    && (x.dryRun === undefined || typeof x.dryRun === 'boolean'),
+  'projects.sync.status': none,
+  'projects.sync.set': (x) => typeof x.enabled === 'boolean',
+  'projects.sync.dismiss': (x) => num(x.upTo),
+  'sources.refresh': none,
+};
+
 /** Structural check of an untrusted message. */
 export function isRequest(m: unknown): m is Request {
   if (typeof m !== 'object' || m === null) return false;
-  const x = m as Record<string, unknown>;
-  if (!str(x.type)) return false;
-  if (NO_ARGS.has(x.type)) return true;
-  switch (x.type) {
-    case 'config.set': return typeof x.config === 'object' && x.config !== null && (x.baseRev === undefined || str(x.baseRev));
-    case 'config.restore': return num(x.at);
-    case 'dupes.closeExtras': return str(x.key);
-    case 'dupes.resolve': return num(x.newTabId) && num(x.existingTabId) && (x.choice === 'switch' || x.choice === 'keep');
-    case 'recent.undo': return str(x.id);
-    case 'why.forTab': case 'tab.lock': case 'tab.unlock': case 'tab.focus': return num(x.tabId);
-    case 'import.preview': return isImportSource(x.source) && 'data' in x && isCollapse(x.collapse);
-    case 'import.apply': return isImportSource(x.source) && 'data' in x && str(x.baseRev) && isCollapse(x.collapse);
-    case 'safety.pause': return x.d === '15m' || x.d === '1h' || x.d === 'restart';
-    case 'recipes.enable': return str(x.id) && (x.params === undefined || isParams(x.params)) && optRev(x);
-    case 'recipes.disable': return str(x.id) && optRev(x);
-    case 'recipes.setParams': return str(x.id) && isParams(x.params) && optRev(x);
-    case 'preview.change': return typeof x.config === 'object' && x.config !== null && (x.only === undefined || str(x.only));
-    case 'explain.tab': return num(x.tabId);
-    case 'rules.shadowed': return x.config === undefined || (typeof x.config === 'object' && x.config !== null);
-    case 'view.data': return str(x.viewId);
-    case 'view.close': return str(x.viewId) && (Array.isArray(x.tabs) ? x.tabs.length > 0 && x.tabs.every(isViewTab) : isViewTab(x));
-    case 'view.keep': return str(x.viewId) && isViewTab(x);
-    case 'connections.setToken':
-      return str(x.token) && ((x.id === 'github' && x.jira === undefined) || (x.id === 'jira' && isJiraFields(x.jira)));
-    case 'connections.setSession': return str(x.site);
-    case 'connections.test': case 'connections.disconnect': return CONNECTION_IDS.has(x.id as string);
-    case 'projects.addTab': return num(x.tabId) && str(x.projectId);
-    case 'projects.removeTab': return num(x.tabId);
-    case 'projects.openLinked': return str(x.projectId) && str(x.url);
-    case 'projects.closeGroup': return str(x.projectId);
-    case 'projects.home': return str(x.id);
-    case 'projects.create': return str(x.recipeId) && str(x.name) && (x.tabIds === undefined || (Array.isArray(x.tabIds) && x.tabIds.every(num)));
-    case 'projects.start': return str(x.recipeId) && str(x.key);
-    case 'projects.closeAndSave': case 'projects.reopen': case 'projects.archive': case 'projects.closeAndArchive':
-    case 'projects.unarchive': case 'projects.delete': return str(x.projectId);
-    case 'projects.setKeep': return str(x.projectId) && typeof x.keep === 'boolean';
-    case 'projects.keepDone': return str(x.projectId);
-    case 'projects.saveGroup': return num(x.groupId);
-    case 'projects.import': return Array.isArray(x.projects) && Array.isArray(x.overwrite) && x.overwrite.every(str)
-      && (x.dryRun === undefined || typeof x.dryRun === 'boolean');
-    case 'projects.sync.set': return typeof x.enabled === 'boolean';
-    case 'projects.sync.dismiss': return num(x.upTo);
-    default: return false;
-  }
+  const x = m as Fields;
+  // Own entries only: a type such as 'constructor' names a member of Object.prototype, not a request.
+  return str(x.type) && Object.hasOwn(VALIDATORS, x.type) && VALIDATORS[x.type as Request['type']](x);
 }

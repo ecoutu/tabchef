@@ -5,7 +5,7 @@ import { isRequest } from '../../src/engine/messages/validate';
 /**
  * One valid message per request type, with its required keys only (no optional ones: the tests drop each key in turn).
  * The mapped type makes `npm run check` fail for a `Request` member without a sample; the tests below fail for a
- * sample `isRequest` has no case for, and for a case that does not check every required key (#277).
+ * sample `isRequest` refuses, and for a validator that does not check every required key (#277).
  */
 const SAMPLES: { [T in Request['type']]: Extract<Request, { type: T }> } = {
   'config.get': { type: 'config.get' },
@@ -97,5 +97,10 @@ describe('isRequest covers every request type (#277)', () => {
 
   it('rejects an unknown type', () => {
     expect(isRequest({ type: 'no.such.request' })).toBe(false);
+  });
+
+  // The validators are a table keyed by type: a type that names a member of Object.prototype is not in it (#293).
+  it.each(['constructor', 'toString', 'valueOf', '__proto__'])('rejects the type %s', (type) => {
+    expect(isRequest({ type })).toBe(false);
   });
 });
