@@ -3,10 +3,10 @@
 // pull request / Jira issue pages the tabs open. The tokens are dummies; nothing here logs request headers.
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { MOCK_JIRA_EMAIL, MOCK_JIRA_TOKEN, MOCK_LOGIN, MOCK_TOKEN, type MockIssue, type MockPr } from '../helpers/demo';
+import { MOCK_JIRA_EMAIL, MOCK_JIRA_TOKEN, MOCK_LOGIN, MOCK_TOKEN, type MockGhIssue, type MockIssue, type MockPr } from '../helpers/demo';
 
 // The data shapes, builders and dummy credentials are shared with the store images: tests/helpers/demo.ts.
-export { MOCK_JIRA_EMAIL, MOCK_JIRA_TOKEN, MOCK_TOKEN, type MockIssue, type MockPr };
+export { MOCK_JIRA_EMAIL, MOCK_JIRA_TOKEN, MOCK_TOKEN, type MockGhIssue, type MockIssue, type MockPr };
 const JIRA_BASIC = `Basic ${Buffer.from(`${MOCK_JIRA_EMAIL}:${MOCK_JIRA_TOKEN}`).toString('base64')}`;
 /** Answered by /_edge/tenant_info. */
 export const MOCK_CLOUD_ID = '11111111-2222-3333-4444-555555555555';
@@ -18,6 +18,8 @@ export interface MockServices {
   github: {
     /** `key` is 'owner/repo#number'. */
     setPr(key: string, info: MockPr): void;
+    /** `key` is 'owner/repo#number': the issue query answers it and /owner/repo/issues/<n> is titled like GitHub. */
+    setIssue(key: string, info: MockGhIssue): void;
     /** The next API request (any endpoint) answers `status` with `headers` instead. One-shot. */
     failNext(status: number, headers?: Record<string, string>): void;
     /** API requests received so far (/graphql and /user; page loads are not counted). */
@@ -37,25 +39,49 @@ const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /**
  * The PR state query of src/core/sources/github.ts (buildPrStateQuery): `r<i>: repository(owner: $o<i>, name: $n<i>)`
  * blocks of `p<j>: pullRequest(number: $k<j>)`. Answers each alias from the PRs set with setPr (null when unknown).
+ * Also the issue query of src/core/sources/github-issue.ts (buildIssueQuery): `i<j>: issue(number: $k<j>)` aliases,
+ * from the issues set with github.setIssue. A PR's `closes` answers both its closingIssuesReferences and, from the
+ * issue's side, closedByPullRequestsReferences.
  */
-function answerPrQuery(query: string, variables: Record<string, unknown>, prs: Map<string, MockPr>): unknown {
+/** 'owner/repo#n' as GraphQL's { number, repository { owner { login } name } }. */
+function ref(key: string): { number: number; repository: { owner: { login: string }; name: string } } {
+  const [, owner = '', name = '', n = '0'] = /^([^/]+)\/([^#]+)#(\d+)$/.exec(key) ?? [];
+  return { number: Number(n), repository: { owner: { login: owner }, name } };
+}
+
+/** A pull request node: the fields both queries ask for (extra fields are harmless to the parsers). */
+function prNode(key: string, pr: MockPr): Record<string, unknown> {
+  const r = ref(key);
+  return {
+    ...r, title: pr.title, url: `https://github.com/${r.repository.owner.login}/${r.repository.name}/pull/${r.number}`, state: pr.state,
+    isDraft: false, merged: pr.state === 'MERGED', mergedAt: pr.mergedAt ?? null, headRefName: pr.headRefName ?? null,
+    closingIssuesReferences: { nodes: (pr.closes ?? []).map(ref) },
+  };
+}
+
+function answerPrQuery(query: string, variables: Record<string, unknown>, prs: Map<string, MockPr>, ghIssues: Map<string, MockGhIssue>): unknown {
   const data: Record<string, unknown> = {};
   let repo: { alias: string; key: string } | undefined;
-  for (const m of query.matchAll(/(r\d+): repository\(owner: \$(o\d+), name: \$(n\d+)\)|(p\d+): pullRequest\(number: \$(k\d+)\)/g)) {
+  for (const m of query.matchAll(/(r\d+): repository\(owner: \$(o\d+), name: \$(n\d+)\)|(p\d+): pullRequest\(number: \$(k\d+)\)|(i\d+): issue\(number: \$(k\d+)\)/g)) {
     if (m[1]) {
       repo = { alias: m[1], key: `${String(variables[m[2]!])}/${String(variables[m[3]!])}` };
       data[repo.alias] = {};
       continue;
     }
     if (!repo) continue;
+    if (m[6]) {
+      const n = Number(variables[m[7]!]);
+      const issue = ghIssues.get(`${repo.key}#${n}`.toLowerCase());
+      const key = `${repo.key}#${n}`.toLowerCase();
+      const closedBy = [...prs].filter(([, pr]) => pr.closes?.some((c) => c.toLowerCase() === key)).map(([k, pr]) => prNode(k, pr));
+      (data[repo.alias] as Record<string, unknown>)[m[6]] = issue
+        ? { title: issue.title, state: issue.state, stateReason: null, url: `https://github.com/${repo.key}/issues/${n}`, closedByPullRequestsReferences: { nodes: closedBy } }
+        : null;
+      continue;
+    }
     const n = Number(variables[m[5]!]);
     const pr = prs.get(`${repo.key}#${n}`);
-    (data[repo.alias] as Record<string, unknown>)[m[4]!] = pr
-      ? {
-          number: n, title: pr.title, url: `https://github.com/${repo.key}/pull/${n}`, state: pr.state,
-          isDraft: false, merged: pr.state === 'MERGED', mergedAt: pr.mergedAt ?? null, headRefName: pr.headRefName ?? null,
-        }
-      : null;
+    (data[repo.alias] as Record<string, unknown>)[m[4]!] = pr ? prNode(`${repo.key}#${n}`, pr) : null;
   }
   data.rateLimit = { cost: 1, remaining: 4999, limit: 5000, resetAt: new Date(Date.now() + 3_600_000).toISOString() };
   return { data };
@@ -63,6 +89,7 @@ function answerPrQuery(query: string, variables: Record<string, unknown>, prs: M
 
 export async function startMockServices(): Promise<MockServices> {
   const prs = new Map<string, MockPr>();
+  const ghIssues = new Map<string, MockGhIssue>();
   const failures: { status: number; headers: Record<string, string> }[] = [];
   let requests = 0;
   const issues = new Map<string, MockIssue>();
@@ -99,7 +126,7 @@ export async function startMockServices(): Promise<MockServices> {
       req.on('end', () => {
         try {
           const body = JSON.parse(raw) as { query?: unknown; variables?: unknown };
-          json(200, answerPrQuery(String(body.query ?? ''), (body.variables ?? {}) as Record<string, unknown>, prs));
+          json(200, answerPrQuery(String(body.query ?? ''), (body.variables ?? {}) as Record<string, unknown>, prs, ghIssues));
         } catch {
           json(400, { message: 'Problems parsing JSON' });
         }
@@ -156,6 +183,14 @@ setTimeout(() => { const u = new URL(location.href); u.searchParams.delete('atlO
       res.end(`<!doctype html><title>${esc(`[${b[1]}] ${issues.get(b[1]!)?.summary ?? 'Issue'} - Jira`)}</title><p>tabchef e2e mock</p>`);
       return;
     }
+    // GitHub issue pages: /<owner>/<repo>/issues/<n> is titled like a real one.
+    const gi = /^\/([^/]+)\/([^/]+)\/issues\/(\d+)$/.exec(url.pathname);
+    if (gi) {
+      const title = `${ghIssues.get(`${gi[1]}/${gi[2]}#${gi[3]}`.toLowerCase())?.title ?? 'Issue'} · Issue #${gi[3]} · ${gi[1]}/${gi[2]}`;
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><title>${esc(title)}</title><p>tabchef e2e mock</p>`);
+      return;
+    }
     // Pages: /<owner>/<repo>/pull/<n> is titled like a real PR page; anything else after its path.
     const m = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(url.pathname);
     const pr = m ? prs.get(`${m[1]}/${m[2]}#${m[3]}`) : undefined;
@@ -174,6 +209,7 @@ setTimeout(() => { const u = new URL(location.href); u.searchParams.delete('atlO
     origin: `http://localhost:${port}`,
     github: {
       setPr: (key, info) => { prs.set(key, info); },
+      setIssue: (key, info) => { ghIssues.set(key.toLowerCase(), info); },
       failNext: (status, headers = {}) => { failures.push({ status, headers }); },
       get requests() { return requests; },
     },
