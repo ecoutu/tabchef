@@ -90,6 +90,44 @@ describe('NewRule (M2 T16)', () => {
     expect(c.rules.find((r) => r.id === 'gh')!.match).toEqual({ url: ['github.com/acme/web/*', 'github.com/acme/api/pull/*'] });
   });
 
+  it('group, existing group rule gone after it was picked: Save is refused with a message (#295)', async () => {
+    const g: GroupRule = { id: 'gh', name: 'GitHub', enabled: true, match: { url: 'github.com/acme/web/*' }, group: { title: 'GH', color: 'blue' } };
+    const other: GroupRule = { id: 'docs', name: 'Docs', enabled: true, match: { url: 'docs.example.com/*' }, group: { title: 'Docs', color: 'red' } };
+    const p = props({ config: withGroupRules([g, other]) });
+    const { rerender } = render(NewRule, p);
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Group' }), { target: { value: 'gh' } });
+    expect(saveBtn().disabled).toBe(false);
+    // The settings reload without the rule (deleted in another tab).
+    await rerender({ ...p, config: withGroupRules([other]) });
+    expect(screen.getByRole('alert').textContent).toMatch(/no longer available/);
+    expect(saveBtn().disabled).toBe(true);
+    await fireEvent.click(saveBtn());
+    expect(p.onSave).not.toHaveBeenCalled();
+    // Picking a group that exists clears it.
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Group' }), { target: { value: 'docs' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(saveBtn().disabled).toBe(false);
+    // So does New group.
+    await rerender({ ...p, config: withGroupRules([]) });
+    expect(saveBtn().disabled).toBe(true);
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Group' }), { target: { value: '' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(saveBtn().disabled).toBe(false);
+  });
+
+  it('group, existing group rule that stopped grouping after it was picked: Save is refused too (#295)', async () => {
+    const g: GroupRule = { id: 'gh', name: 'GitHub', enabled: true, match: { url: 'github.com/acme/web/*' }, group: { title: 'GH', color: 'blue' } };
+    const p = props({ config: withGroupRules([g]) });
+    const { rerender } = render(NewRule, p);
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Group' }), { target: { value: 'gh' } });
+    const config = withGroupRules([g]);
+    const rule = config.rules.find((r) => r.id === 'gh')!;
+    rule.actions = [{ close: { after: '3s', mode: 'auto' } }]; // the rule is still there, without its group
+    await rerender({ ...p, config });
+    expect(screen.getByRole('alert').textContent).toMatch(/no longer available/);
+    expect(saveBtn().disabled).toBe(true);
+  });
+
   it('close: close settings, Save builds a close rule', async () => {
     const p = props({ kind: 'close' });
     render(NewRule, p);

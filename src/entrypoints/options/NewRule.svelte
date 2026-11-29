@@ -44,7 +44,10 @@
     return `Matches ${n} open ${n === 1 ? 'tab' : 'tabs'}`;
   });
   const afterError = $derived(after.trim() !== '' && !DURATION.test(after.trim()) ? 'must be a duration like 500ms, 30s, 15m, 2h or 1d' : undefined);
-  const blocked = $derived(saving || pattern.trim() === '' || error !== undefined
+  // The settings can reload under this page (another tab deleted the rule, or took its group away): the picked rule is
+  // then no longer a choice, and adding the pattern to it would save nothing (#295).
+  const targetGone = $derived(kind === 'group' && target !== '' && !choices.some((c) => c.id === target));
+  const blocked = $derived(saving || pattern.trim() === '' || error !== undefined || targetGone
     || (kind === 'close' && afterError !== undefined) || (kind === 'group' && target === '' && title.trim() === ''));
 
   function spec(): NewRuleSpec {
@@ -53,7 +56,7 @@
     if (kind === 'close') return { kind, pattern: p, name: ruleName, close: { ...(after.trim() !== '' && { after: after.trim() }), mode } };
     return { kind: 'allowDup', pattern: p, name: ruleName };
   }
-  const save = (): void => onSave(addNewRule($state.snapshot(config) as Config, spec()));
+  const save = (): void => { if (!blocked) onSave(addNewRule($state.snapshot(config) as Config, spec())); };
 </script>
 
 <section aria-label="New rule">
@@ -100,6 +103,7 @@
           </label>
         {/if}
       </div>
+      {#if targetGone}<p class="err" role="alert">That group's rule is no longer available here. Pick another group or New group.</p>{/if}
     {:else if kind === 'close'}
       <div class="grid">
         <label>Close after
