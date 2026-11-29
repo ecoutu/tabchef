@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { FACES, layoutInPage, marquee, page, screenshots, smallTile, type Captions } from './art';
+import { FACES, layoutInPage, marquee, marqueeRule, page, screenshots, smallTile, smallTileRule, type Captions } from './art';
 import { loadBrand } from './brand';
 import { fitScript, type Fit } from './fit';
 import { capture } from './capture';
@@ -105,8 +105,8 @@ export default async function main(args: string[]): Promise<number> {
   const browser = await chromium.launch({ channel: 'chromium', args: ['--host-resolver-rules=MAP * ~NOTFOUND'] });
   const images = [
     ...screenshots(shots, captions, brand).map((s) => ({ file: s.file, html: s.html, size: { width: 1280, height: 800 } })),
-    { file: 'promo-small-440x280.png', html: smallTile(brand, captions), size: { width: 440, height: 280 } },
-    { file: 'promo-marquee-1400x560.png', html: marquee(brand, captions), size: { width: 1400, height: 560 } },
+    { file: 'promo-small-440x280.png', html: smallTile(brand, captions, smallTileRule(demo.GROUP_RULES[0]!)), size: { width: 440, height: 280 } },
+    { file: 'promo-marquee-1400x560.png', html: marquee(brand, captions, marqueeRule(demo.GROUP_RULES[0]!)), size: { width: 1400, height: 560 } },
   ];
   const written: string[] = [];
   try {

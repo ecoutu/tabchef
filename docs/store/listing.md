@@ -72,9 +72,9 @@ Made by the store-art issue ([#48](https://github.com/ecoutu/tabchef/issues/48))
 | Field | Size | File |
 |---|---|---|
 | Store icon | 128×128 (96×96 artwork, 16 px transparent padding) | `public/icon/128.png` |
-| Screenshot 1: duplicates | 1280×800 | `docs/store/images/screenshot-1-duplicates.png` |
-| Screenshot 2: groups by repo | 1280×800 | `docs/store/images/screenshot-2-groups.png` |
-| Screenshot 3: Jira ticket with its pull requests | 1280×800 | `docs/store/images/screenshot-3-projects.png` |
+| Screenshot 1: a rule as YAML, and the groups it makes | 1280×800 | `docs/store/images/screenshot-1-rules.png` |
+| Screenshot 2: duplicates | 1280×800 | `docs/store/images/screenshot-2-duplicates.png` |
+| Screenshot 3: Jira tickets and a GitHub issue with their pull requests | 1280×800 | `docs/store/images/screenshot-3-projects.png` |
 | Screenshot 4: merged pull requests | 1280×800 | `docs/store/images/screenshot-4-merged.png` |
 | Screenshot 5: preview before apply | 1280×800 | `docs/store/images/screenshot-5-preview.png` |
 | Small promo tile (required) | 440×280 | `docs/store/images/promo-small-440x280.png` |

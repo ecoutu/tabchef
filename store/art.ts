@@ -1,10 +1,13 @@
 // The store images as HTML pages, rendered by generate.ts: five captioned screenshots (caption on the left, the real
-// UI capture on the right, on a light ground, as the launch kit's screenshot mock) and the two promo tiles from the
-// launch kit (https://claude.ai/artifact/RF913qNnKxbSjjQqTaFTVe): icon, name, tagline and chips on the small tile;
-// the before/after tab rows on the marquee. Every font is embedded from store/fonts, so the PNGs never depend on the
+// UI capture on the right, on a light ground, as the launch kit's screenshot mock; the first shows a rule as YAML and
+// the tab group it makes) and the two promo tiles from the launch kit (https://claude.ai/artifact/RF913qNnKxbSjjQqTaFTVe):
+// icon, name, tagline, chips and the rule in two lines on the small tile; icon, name, tagline, the rule and the
+// before/after tab rows on the marquee. Every font is embedded from store/fonts, so the PNGs never depend on the
 // fonts installed on the machine.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { parse, stringify } from 'yaml';
 import type { Brand } from './brand';
 import type { Captures, TabStripGroup } from './capture';
 import { fitBox, type Fit } from './fit';
@@ -14,7 +17,7 @@ const FONTS = resolve(import.meta.dirname, 'fonts');
 export interface Captions {
   screenshots: { file: string; headline: string; sub: string }[];
   smallTile: { chips: string[] };
-  marquee: { tagline: string; before: string; after: string; legend: { duplicate: string; finished: string } };
+  marquee: { tagline: string; ruleLabel: string; before: string; after: string; legend: { duplicate: string; finished: string } };
 }
 
 /** The faces the kit uses, by family and weight; each must load or the render fails (generate.ts checks). */
@@ -32,7 +35,8 @@ export const FACES: [family: string, file: string, weight: number][] = [
 const fontCss = (): string => FACES.map(([family, file, weight]) => `@font-face { font-family: "${family}"; font-weight: ${weight};
   font-style: normal; src: url(data:font/woff2;base64,${readFileSync(join(FONTS, file)).toString('base64')}) format("woff2"); }`).join('\n');
 
-const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** Escapes text for HTML and SVG: element text, and attribute values in double or single quotes (the data-* JSON). */
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const png = (b: Buffer): string => `data:image/png;base64,${b.toString('base64')}`;
 const svgUri = (svg: string): string => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
 /** CSS size of a 2x capture (PNG header: width at byte 16, height at 20). */
@@ -117,16 +121,16 @@ function tabStrip(strip: TabStripGroup[], { left, top, width }: { left: number; 
 }
 
 export function screenshots(shots: Captures, captions: Captions, brand: Brand): { file: string; html: string }[] {
-  const [dup, groups, projects, merged, preview] = captions.screenshots;
+  const [groups, dup, projects, merged, preview] = captions.screenshots;
   if (!dup || !groups || !projects || !merged || !preview) throw new Error('store:assets: captions.json needs five screenshots');
   const frame = (body: string) => `<style>${SHOT_CSS}</style>${body}`;
   return [
-    { file: dup.file, html: frame(copy(dup, brand) + ui(shots.duplicates, { zoom: 1.2 })) },
     {
       file: groups.file,
       html: frame(copy(groups, brand, 96) + tabStrip(shots.strip, { left: 72, top: 48, width: 1136 })
-        + ui(shots.rules, { top: 140, bottom: 768, zoom: 1 })),
+        + ui(shots.rules, { top: 160, bottom: 752, zoom: 1.6 })),
     },
+    { file: dup.file, html: frame(copy(dup, brand) + ui(shots.duplicates, { zoom: 1.2 })) },
     { file: projects.file, html: frame(copy(projects, brand) + ui(shots.projects, { left: 640, right: 1176, zoom: 1.3 })) },
     { file: merged.file, html: frame(copy(merged, brand) + ui(shots.merged, { zoom: 1.2 })) },
     { file: preview.file, html: frame(copy(preview, brand) + ui(shots.preview, { zoom: 1.1 })) },
@@ -138,22 +142,49 @@ export function screenshots(shots: Captures, captions: Captions, brand: Brand): 
 const icon = (brand: Brand, x: number, y: number, size: number): string =>
   `<image href="${svgUri(brand.iconSvg)}" x="${x}" y="${y}" width="${size}" height="${size}"/>`;
 
-/** The small tile (440×280): icon, name, tagline and three chips. Text that would run off the tile is squeezed to fit. */
-export function smallTile(brand: Brand, captions: Captions): string {
+/**
+ * The rule a small tile shows: the marquee's rule (marqueeRule) in YAML's flow style, two lines, so it fits the tile.
+ * The values go in unquoted, so a value with a flow character (`,{}[]`, ` #`) would read as another rule: throws
+ * unless the two lines parse to marqueeRule's match and actions.
+ */
+export function smallTileRule(rule: { url: string; title: string; color: string }): string {
+  const text = `match: {url: ${rule.url}}\nactions: [group: {title: ${rule.title}, color: ${rule.color}}]`;
+  let same = false;
+  try { same = isDeepStrictEqual(parse(text), parse(marqueeRule(rule))); } catch { /* not YAML: same stays false */ }
+  if (!same) throw new Error(`store:assets: the small tile cannot show this rule in two flow-style lines: ${text}`);
+  return text;
+}
+
+/**
+ * The small tile (440×280): icon, name, tagline, three chips, and a rule in two lines. Text that would run off the
+ * tile is squeezed to fit.
+ */
+export function smallTile(brand: Brand, captions: Captions, ruleYaml: string): string {
   const chipColors = ['#1A73E8', ACCENT, '#188038'];
+  const lines = ruleYaml.split('\n');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="280" viewBox="0 0 440 280" data-fit>
     <rect width="440" height="280" fill="${INK}"/>
-    ${icon(brand, 36, 76, 115.2)}
-    <text data-max="244" x="172" y="128" fill="#FFFFFF" font-family="Bricolage Grotesque" font-weight="800" font-size="44">${esc(brand.name)}</text>
-    <text data-max="242" x="174" y="164" fill="#AEB6C2" font-family="IBM Plex Sans" font-size="18">${esc(brand.tagline)}</text>
-    <g data-chips="${chipColors.join(',')}" transform="translate(174 186)">${captions.smallTile.chips.map((c) =>
+    ${icon(brand, 36, 36, 115.2)}
+    <text data-max="244" x="172" y="88" fill="#FFFFFF" font-family="Bricolage Grotesque" font-weight="800" font-size="44">${esc(brand.name)}</text>
+    <text data-max="242" x="174" y="124" fill="#AEB6C2" font-family="IBM Plex Sans" font-size="18">${esc(brand.tagline)}</text>
+    <g data-chips="${chipColors.join(',')}" transform="translate(174 146)">${captions.smallTile.chips.map((c) =>
       `<text fill="#fff" font-family="IBM Plex Mono" font-size="11" text-anchor="middle" y="14">${esc(c)}</text>`).join('')}</g>
+    <g transform="translate(36 188)">
+      <rect width="368" height="${20 + lines.length * 20}" rx="10" fill="#232931" stroke="#3A424C"/>
+      ${lines.map((l, i) => `<text data-max="340" x="14" y="${25 + i * 20}" fill="#E7EAEE" font-family="IBM Plex Mono" font-size="13" xml:space="preserve">${esc(l)}</text>`).join('')}
+    </g>
   </svg>`;
 }
 
-/** The marquee (1400×560): name, positioning line, and the before/after tab rows. */
-export function marquee(brand: Brand, captions: Captions): string {
+/** The rule a marquee shows: `rule`'s match and group as YAML, the part of the rule that makes the "after" row's first group. */
+export function marqueeRule(rule: { url: string; title: string; color: string }): string {
+  return stringify({ match: { url: rule.url }, actions: [{ group: { title: rule.title, color: rule.color } }] }).trimEnd();
+}
+
+/** The marquee (1400×560): icon, name, positioning line, a rule as YAML, and the before/after tab rows. */
+export function marquee(brand: Brand, captions: Captions, ruleYaml: string): string {
   const m = captions.marquee;
+  const lines = ruleYaml.split('\n');
   // Before: three copies of one pull request (one is its Files tab), a finished OAuth callback, a Meet tab whose
   // call ended. 1 = duplicate, 2 = finished. After: grouped by repo in the configured order.
   const before: [string, number][] = [['acme/api #412', 1], ['Google Meet', 2], ['acme/web', 0], ['acme/api #412 · Files', 1],
@@ -162,9 +193,14 @@ export function marquee(brand: Brand, captions: Captions): string {
     ['docs', '#9334E6', ['URLPattern']]];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="560" viewBox="0 0 1400 560" data-fit>
     <rect width="1400" height="560" fill="${INK}"/>
-    ${icon(brand, 1180, 64, 140)}
-    <text data-max="1060" x="80" y="150" fill="#FFFFFF" font-family="Bricolage Grotesque" font-weight="800" font-size="76">${esc(brand.name)}</text>
-    <text data-max="1060" x="82" y="204" fill="#AEB6C2" font-family="IBM Plex Sans" font-size="28">${named(m.tagline, brand)}</text>
+    ${icon(brand, 80, 76, 92)}
+    <text data-max="620" x="196" y="150" fill="#FFFFFF" font-family="Bricolage Grotesque" font-weight="800" font-size="76">${esc(brand.name)}</text>
+    <text data-max="760" x="82" y="214" fill="#AEB6C2" font-family="IBM Plex Sans" font-size="28">${named(m.tagline, brand)}</text>
+    <g transform="translate(940 40)">
+      <rect width="380" height="${44 + lines.length * 24}" rx="12" fill="#232931" stroke="#3A424C"/>
+      <text x="20" y="28" fill="#6F7987" font-family="IBM Plex Mono" font-size="14" letter-spacing="1">${esc(m.ruleLabel)}</text>
+      ${lines.map((l, i) => `<text data-max="340" x="20" y="${58 + i * 24}" fill="#E7EAEE" font-family="IBM Plex Mono" font-size="17" xml:space="preserve">${esc(l)}</text>`).join('')}
+    </g>
     <text x="82" y="296" fill="#6F7987" font-family="IBM Plex Mono" font-size="18" letter-spacing="2">${esc(m.before.toUpperCase())}</text>
     <g data-row="before" data-tabs='${esc(JSON.stringify(before))}' data-legend='${esc(JSON.stringify(m.legend))}' transform="translate(80 312)"></g>
     <text x="82" y="446" fill="#6F7987" font-family="IBM Plex Mono" font-size="18" letter-spacing="2">${esc(m.after.toUpperCase())}</text>

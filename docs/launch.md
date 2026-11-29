@@ -155,7 +155,7 @@ rules:
 
 One at a time, a few days after Show HN, adapting the text to each place rather than pasting:
 
-- [ ] r/chrome_extensions: the longer social post with `docs/store/images/screenshot-2-groups.png`; link the store listing and the blog
+- [ ] r/chrome_extensions: the longer social post with `docs/store/images/screenshot-1-rules.png`; link the store listing and the blog
       post.
 - [ ] r/programming's weekly self-promotion thread, or r/webdev's Showoff Saturday.
 - [ ] Lobsters, if someone with an invite will post it (tag `show`); link the blog post or the repo.

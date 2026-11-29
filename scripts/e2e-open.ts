@@ -148,12 +148,13 @@ async function cdpEndpoint(port: number, userDataDir: string, targetId: string):
   }
 }
 
-/** The demo: connections on the mock, the group rules and the two service recipes on, the demo tabs open. */
+/** The demo: connections on the mock, the group rules and the three service recipes on, the demo tabs open. */
 async function loadDemo(context: BrowserContext, sw: Worker, ui: Page, extensionId: string, mock: MockServices): Promise<void> {
   const h = { context, sw, ui, mock };
   await connect(h);
   await setConfig(h, recipes(config(demo.GROUP_RULES.map((g) => rule(g.id, g.url, g.title, g.color))), {
     'merged-prs': { enabled: true },
+    'github-issue': { enabled: true, params: { titleFormat: '{repo}#{num} · {summary}' } },
     'jira-ticket-either': { enabled: true, params: { jiraSite: demo.JIRA_SITE, titleFormat: '{key} · {summary}' } },
   }));
   const pages = [...new Map([...demo.PROJECT_TABS, ...demo.PREVIEW_TABS, ...demo.GROUP_EXTRA_TABS].map((p) => [p.url, p])).values()];

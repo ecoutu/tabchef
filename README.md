@@ -2,7 +2,7 @@
 
 Recipes for your tabs: a Chrome extension that groups, de-duplicates and closes tabs with rules you can read and change.
 
-![The popup's Duplicates tab: three pages open more than once, each with a button to close the extra copies](docs/store/images/screenshot-1-duplicates.png)
+![The popup's Duplicates tab: three pages open more than once, each with a button to close the extra copies](docs/store/images/screenshot-2-duplicates.png)
 
 ## Install
 
@@ -35,7 +35,7 @@ on `chrome://extensions` (Developer mode on).
 <details>
 <summary>More screenshots</summary>
 
-![Rules grouping GitHub tabs by repository, shown above the rules page](docs/store/images/screenshot-2-groups.png)
+![Rules grouping GitHub tabs by repository, shown above the rules page](docs/store/images/screenshot-1-rules.png)
 ![The side panel's Projects: two Jira tickets, each with its status and its pull requests](docs/store/images/screenshot-3-projects.png)
 ![The popup's Merged tab: four pull requests that have merged, each with a Close button](docs/store/images/screenshot-4-merged.png)
 ![The preview shown before a settings change moves tabs](docs/store/images/screenshot-5-preview.png)

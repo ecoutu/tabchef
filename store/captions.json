@@ -2,19 +2,19 @@
   "_comment": "Every word the store images show besides the real UI. {name} is the product name (store/brand.ts). npm run check:terms checks this file like the listing.",
   "screenshots": [
     {
-      "file": "screenshot-1-duplicates.png",
+      "file": "screenshot-1-rules.png",
+      "headline": "Rules you can read.",
+      "sub": "This rule puts every tab whose address starts with github.com/acme/api in a blue group named api. Write rules in YAML or in a form, or start from a sample or a recipe."
+    },
+    {
+      "file": "screenshot-2-duplicates.png",
       "headline": "Open it twice, keep it once.",
       "sub": "Open a page you already have open and {name} switches you to the tab you had. The popup lists any copies left, to close in one click."
     },
     {
-      "file": "screenshot-2-groups.png",
-      "headline": "Your repos, in your groups.",
-      "sub": "Rules put tabs into Chrome tab groups by URL, title or GitHub repo, with the names, colors and order you choose."
-    },
-    {
       "file": "screenshot-3-projects.png",
-      "headline": "A Jira ticket and its pull requests.",
-      "sub": "Pull requests that name the ticket's key join its group. The side panel shows each ticket's status, and offers to close the group once it is done."
+      "headline": "Tickets and issues, with their pull requests.",
+      "sub": "Each Jira ticket or GitHub issue gets a group, and the pull requests that name it or close it join. The side panel shows their status, and offers to close the group once it is done."
     },
     {
       "file": "screenshot-4-merged.png",
@@ -27,11 +27,21 @@
       "sub": "Before a settings change moves or closes tabs, a preview shows exactly what will happen. Apply it, or cancel."
     }
   ],
-  "smallTile": { "chips": ["group", "de-duplicate", "close"] },
+  "smallTile": {
+    "chips": [
+      "group",
+      "de-duplicate",
+      "close"
+    ]
+  },
   "marquee": {
     "tagline": "The tab manager that understands your dev workflow.",
+    "ruleLabel": "rule.yaml",
     "before": "Before",
     "after": "After",
-    "legend": { "duplicate": "duplicate", "finished": "finished" }
+    "legend": {
+      "duplicate": "duplicate",
+      "finished": "finished"
+    }
   }
 }

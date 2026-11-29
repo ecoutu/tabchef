@@ -11,7 +11,7 @@ import type { Config } from '../src/core/types';
 import { config, rule, send, setConfig, type Harness } from '../tests/e2e/helpers';
 import { startMockServices, type MockServices } from '../tests/e2e/mock-services';
 import { connectionItems, MOCK_LOGIN, mockGithubDef, mockJiraDef } from '../tests/helpers/demo';
-import { DEMO_ISSUES, DEMO_PRS, JIRA_SITE, pageTitle, type DemoPage } from './demo';
+import { DEMO_GH_ISSUES, DEMO_ISSUES, DEMO_PRS, JIRA_SITE, pageTitle, type DemoPage } from './demo';
 
 /** One capture: a PNG of part of a real extension page, at 2x. */
 export type Shot = Buffer;
@@ -64,8 +64,8 @@ async function answer(route: Route, mock: MockServices): Promise<void> {
   if (url.pathname === '/favicon.ico') { await route.fulfill({ status: 404, body: '' }); return; }
   const svg = FAVICONS[url.host];
   const icon = svg ? `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(svg)}">` : '';
-  // The mock titles PR pages and /browse/<key> like the real sites; the API calls go to the mock directly.
-  if (/^\/[^/]+\/[^/]+\/pull\/\d+$/.test(url.pathname) || url.pathname.startsWith('/browse/')) {
+  // The mock titles PR and issue pages and /browse/<key> like the real sites; the API calls go to the mock directly.
+  if (/^\/[^/]+\/[^/]+\/(pull|issues)\/\d+$/.test(url.pathname) || url.pathname.startsWith('/browse/')) {
     const r = await fetch(`${mock.origin}${url.pathname}`);
     await route.fulfill({ status: r.status, contentType: 'text/html; charset=utf-8', body: (await r.text()).replace('<title>', `${icon}<title>`) });
     return;
@@ -80,6 +80,7 @@ interface Session extends Harness { mock: MockServices; page: (path: string, vie
 export async function startDemoServices(): Promise<MockServices> {
   const mock = await startMockServices();
   for (const [key, pr] of Object.entries(DEMO_PRS)) mock.github.setPr(key, pr);
+  for (const [key, issue] of Object.entries(DEMO_GH_ISSUES)) mock.github.setIssue(key, issue);
   for (const [key, issue] of Object.entries(DEMO_ISSUES)) mock.jira.setIssue(key, issue);
   return mock;
 }
@@ -235,7 +236,7 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
     console.log(`store:assets:   ${name}: ${((Date.now() - started) / 1000).toFixed(1)} s`);
   };
   try {
-    // 1. Duplicates: tabs opened during the startup grace stay open as duplicates; the popup lists each set once.
+    // 2. Duplicates: tabs opened during the startup grace stay open as duplicates; the popup lists each set once.
     await run('duplicates', async (h) => {
       for (const p of demo.DUPLICATE_TABS) await open(h, p);
       await settle(h, demo.DUPLICATE_TABS.length);
@@ -245,22 +246,27 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
       });
     });
 
-    // 3 and 4. Merged PRs and the Jira ticket projects, on the mock GitHub and Jira connections.
+    // 3 and 4. Merged PRs, the Jira ticket projects and GitHub issue projects, on the mock GitHub and Jira connections.
     await run('merged and projects', async (h) => {
       await connect(h);
       await setConfig(h, recipes(config([]), {
         'merged-prs': { enabled: true },
+        'github-issue': { enabled: true, params: { titleFormat: '{repo}#{num} · {summary}' } },
         'jira-ticket-either': { enabled: true, params: { jiraSite: JIRA_SITE, titleFormat: '{key} · {summary}' } },
       }));
       for (const p of demo.PROJECT_TABS) await open(h, p);
       await settle(h, demo.PROJECT_TABS.length);
       await until('the merged pull requests', async () =>
         (await send<{ rows: unknown[] }>(h, { type: 'view.data', viewId: 'merged' })).rows.length === demo.MERGED_COUNT);
+      // Projects first: it waits for every ticket's status. The Merged capture's Finished count and badge include the
+      // done ticket's project, so it also waits for that count itself.
+      out.popupProjects = await popup(h, 'projects', (p) => projectsShown(p, demo));
       out.merged = await popup(h, 'merged', async (p) => {
         await texts(p, 'merged', demo.MERGED_COUNT);
         await count(p, '"Close all" button', 'button:text-is("Close all")', 1);
+        await until(`the Finished tab to count ${demo.FINISHED_COUNT}`, async () =>
+          (await p.getByRole('tab', { name: /^Finished/ }).locator('.badge').textContent())?.trim() === String(demo.FINISHED_COUNT));
       });
-      out.popupProjects = await popup(h, 'projects', (p) => projectsShown(p, demo));
       const panel = await h.page('panel.html', { width: 400, height: 760 });
       await projectsShown(panel, demo);
       await painted(panel);
@@ -269,7 +275,7 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
       await panel.close();
     });
 
-    // 5, then 2: the preview of turning the group rules on, then the groups they make, on the same tabs.
+    // 5, then 1: the preview of turning the group rules on, then the groups they make, on the same tabs.
     await run('preview and groups', async (h) => {
       // 5. Preview before apply: the group rules are there but off; turning them on and saving opens the preview.
       const off = demo.GROUP_RULES.map((g) => ({ ...rule(g.id, g.url, g.title, g.color), enabled: false }));
@@ -292,7 +298,7 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
       out.preview = await p.locator('.dialog').screenshot();
       await p.close();
 
-      // 2. Groups by repo: drop the tabs only the preview needed, open the rest, and turn the rules on (the preview
+      // 1. A rule and its group: drop the tabs only the preview needed, open the rest, and turn the rules on (the preview
       // was never applied). Then the tab strip they produced, read from chrome.tabGroups, and the rules as YAML.
       for (const t of h.context.pages()) if (demo.PREVIEW_ONLY_TABS.some((d) => d.url === t.url())) await t.close();
       for (const t of demo.GROUP_EXTRA_TABS) await open(h, t);
@@ -304,7 +310,8 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
         const grouped = strip.every((g) => g.title !== '') && strip.reduce((n, g) => n + g.tabs.length, 0) === demo.GROUP_TAB_COUNT;
         return grouped && strip.map((g) => g.title).join(',') === order && strip;
       });
-      const rules = await h.page('options.html#/rules', { width: 760, height: 900 });
+      // Narrow, so the YAML box shown is small enough to be scaled up and read at store size.
+      const rules = await h.page('options.html#/rules', { width: 480, height: 900 });
       const yaml = rules.getByRole('button', { name: 'YAML', exact: true });
       await until('the rule cards', async () => (await yaml.count()) === demo.GROUP_RULES.length);
       for (let i = demo.GROUP_RULES.length - 1; i >= 0; i--) await yaml.nth(i).click();
@@ -312,12 +319,11 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
       await until('the YAML of each rule', () => rules.evaluate((n) =>
         [...document.querySelectorAll('div.rule textarea')].slice(0, n).every((t) => (t as HTMLTextAreaElement).value.includes('color:')), demo.GROUP_RULES.length));
       await painted(rules);
-      // The first two rules, each shown as YAML; the third is more of the same.
-      const box = await rules.locator('div.rule').nth(0).evaluate((e, next) => {
+      // The first rule (the api group) as YAML: the rule the tab strip's first group comes from.
+      const box = await rules.locator('div.rule label.yaml').nth(0).evaluate((e) => {
         const a = e.getBoundingClientRect();
-        const b = (document.querySelectorAll('div.rule')[next] ?? e).getBoundingClientRect();
-        return { x: a.left - 8, y: a.top + window.scrollY - 8, width: a.width + 16, height: b.bottom - a.top + 16 };
-      }, 1);
+        return { x: a.left - 12, y: a.top + window.scrollY - 4, width: a.width + 24, height: a.height + 14 };
+      });
       out.rules = await rules.screenshot({ fullPage: true, clip: box });
       await rules.close();
     });
