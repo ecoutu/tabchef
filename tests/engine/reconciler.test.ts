@@ -904,3 +904,128 @@ describe('Reconciler: titles of groups that are gone (stale managedTitles)', () 
     expect(groupOf(f, 1)).toBe('Media');
   });
 });
+
+describe('Reconciler: what set a pass off, in the why-log (#276)', () => {
+  type Entry = { tabId?: number; action: string; detail: string; trigger?: string[]; dryRun?: true };
+  beforeEach(() => {
+    fakeBrowser.reset();
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const setup = (getProgram: () => Promise<Program> = async () => programOf(config)) => {
+    const f = world();
+    const entries: Entry[] = [];
+    const r = new Reconciler(f, getProgram, { log: { add: (e) => { entries.push(e); } } });
+    return { f, entries, r };
+  };
+
+  it('a pass scheduled for two reasons logs both on the tab it groups, in the order they came, once each', async () => {
+    const { f, entries, r } = setup();
+    f.addTab(tab(1, A));
+    r.schedule('tab-created');
+    r.schedule('config');
+    r.schedule('tab-created');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(entries).toEqual([expect.objectContaining({ tabId: 1, action: 'grouped', trigger: ['tab-created', 'config'] })]);
+  });
+
+  it('the next pass carries only its own reason, on grouped and ungrouped entries; a pass that changes nothing logs nothing', async () => {
+    const { f, entries, r } = setup();
+    f.addTab(tab(1, A));
+    r.schedule('tab-created');
+    await vi.advanceTimersByTimeAsync(200);
+    f.addTab(tab(2, B));
+    r.schedule('tab-updated');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(entries.map((e) => [e.tabId, e.action, e.trigger])).toEqual([[1, 'grouped', ['tab-created']], [2, 'grouped', ['tab-updated']]]);
+    r.schedule('age');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(entries).toHaveLength(2);
+    setUrl(f, 1, OTHER);
+    r.schedule('tab-loaded');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(entries.slice(2)).toEqual([expect.objectContaining({ tabId: 1, action: 'ungrouped', trigger: ['tab-loaded'] })]);
+  });
+
+  it('a reason scheduled while a pass runs belongs to the pass that follows it', async () => {
+    const onlyA: Config = withGroupRules([rule('a', 'https://a.com/**', 'A', 'red')]);
+    let calls = 0;
+    const { f, entries, r } = setup(async () => {
+      const first = calls++ === 0;
+      await new Promise((res) => setTimeout(res, 1000));
+      return programOf(first ? onlyA : config);
+    });
+    f.addTab(tab(1, A));
+    f.addTab(tab(2, B));
+    r.schedule('startup');
+    await vi.advanceTimersByTimeAsync(200); // the first pass is waiting for its program
+    r.schedule('config');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(entries.map((e) => [e.tabId, e.action, e.trigger])).toEqual([[1, 'grouped', ['startup']], [2, 'grouped', ['config']]]);
+  });
+
+  it('flush() without schedule logs entries without the field', async () => {
+    const { f, entries, r } = setup();
+    f.addTab(tab(1, A));
+    await r.flush();
+    expect(entries).toEqual([expect.objectContaining({ tabId: 1, action: 'grouped' })]);
+    expect(entries[0]).not.toHaveProperty('trigger');
+  });
+
+  it('stores at most five reasons per entry (the first five), then a marker that more came', async () => {
+    const { f, entries, r } = setup();
+    f.addTab(tab(1, A));
+    for (const reason of ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7']) r.schedule(reason);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(entries[0]!.trigger).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'more']);
+  });
+
+  it('five reasons are all stored, with no marker', async () => {
+    const { f, entries, r } = setup();
+    f.addTab(tab(1, A));
+    for (const reason of ['r1', 'r2', 'r3', 'r4', 'r5']) r.schedule(reason);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(entries[0]!.trigger).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
+  });
+
+  it('a cut list handed to a retry keeps one marker, last', async () => {
+    const { f, entries, r } = setup();
+    f.addTab(tab(1, A));
+    f.failNext('group', DRAG, 99);
+    for (const reason of ['r1', 'r2', 'r3', 'r4', 'r5', 'r6']) r.schedule(reason);
+    await vi.advanceTimersByTimeAsync(150 + 250 + 500 + 1000 + 2000 + 10);
+    expect(entries.map((e) => e.action)).toEqual(['drag-retry-exhausted']);
+    f.clearFailures();
+    // No new reason: the five handed back are within the limit, and only their marker says the list was cut.
+    await r.flush();
+    expect(entries.at(-1)).toEqual(expect.objectContaining({ action: 'grouped', trigger: ['r1', 'r2', 'r3', 'r4', 'r5', 'more'] }));
+  });
+
+  it('a pass a drag lock aborted hands its reasons to the retry, ahead of the reasons that came since', async () => {
+    const { f, entries, r } = setup();
+    f.addTab(tab(1, A));
+    f.failNext('group', DRAG, 99);
+    r.schedule('tab-created');
+    await vi.advanceTimersByTimeAsync(150 + 250 + 500 + 1000 + 2000 + 10);
+    expect(entries.map((e) => e.action)).toEqual(['drag-retry-exhausted']);
+    f.clearFailures();
+    r.schedule('config');
+    r.onTabMovedOrAttached();
+    r.schedule('tab-created');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(entries.slice(1)).toEqual([expect.objectContaining({ tabId: 1, action: 'grouped', trigger: ['tab-created', 'config', 'after-drag'] })]);
+  });
+
+  it('dry-run (would-*) entries carry the reasons of the pass that first planned them', async () => {
+    const { f, entries, r } = setup(async () => programOf({ ...config, dryRun: true }));
+    f.addTab(tab(1, A));
+    r.schedule('config');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(entries).toEqual([expect.objectContaining({ tabId: 1, action: 'would-group', dryRun: true, trigger: ['config'] })]);
+    // Still planned on a later pass: not logged again, so the entry keeps the first pass's reasons.
+    r.schedule('age');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(entries).toEqual([expect.objectContaining({ action: 'would-group', trigger: ['config'] })]);
+  });
+});

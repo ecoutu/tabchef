@@ -1,7 +1,12 @@
 import { browser } from 'wxt/browser';
 
-/** `dryRun`: a would-* entry (M2 T12): what a dry-run rule, or the engine under global dry run, would have done. */
-export interface WhyEntry { tabId?: number; ruleId?: string; action: string; detail: string; at: number; dryRun?: true }
+/**
+ * `dryRun`: a would-* entry (M2 T12): what a dry-run rule, or the engine under global dry run, would have done.
+ * `trigger`: the reason codes (Reconciler.schedule) that set off the pass which made the change (#276), ending with
+ * the marker 'more' when the pass had more reasons than are kept. Only on grouped, ungrouped and would-* entries;
+ * absent on those from before it or that no scheduled pass made. History words them (ui/history-labels).
+ */
+export interface WhyEntry { tabId?: number; ruleId?: string; action: string; detail: string; at: number; dryRun?: true; trigger?: string[] }
 
 export const WHY_LOG_KEY = 'whyLog';
 export const WHY_LOG_MAX = 1000;

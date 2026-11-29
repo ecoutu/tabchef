@@ -11,7 +11,7 @@ import { EXPECTATION_TTL_MS, loadState, saveState, type LiveState } from './stat
 
 /** Structural why-log interface (implemented by the History log). */
 export interface WhyLog {
-  add(e: { tabId?: number; ruleId?: string; action: string; detail: string; at: number; dryRun?: true }): void;
+  add(e: { tabId?: number; ruleId?: string; action: string; detail: string; at: number; dryRun?: true; trigger?: string[] }): void;
 }
 
 export interface ReconcilerOptions {
@@ -55,6 +55,10 @@ const withoutFragment = (url: string): string => {
   return i < 0 ? url : url.slice(0, i);
 };
 const DRAG_FALLBACK_MS = 5000;
+/** Reason codes kept per why-log entry (the first ones scheduled): the log is a 1000-entry ring in storage.local. */
+const MAX_TRIGGERS = 5;
+/** Stands last in an entry's reasons when more than MAX_TRIGGERS set its pass off: the list is not the whole story. */
+export const MORE_TRIGGERS = 'more';
 
 /**
  * Debounced engine loop: snapshot → planGroups → apply, re-planning until the planner is satisfied.
@@ -67,6 +71,10 @@ export class Reconciler {
   private fallback?: ReturnType<typeof setTimeout>;
   private running?: Promise<void>;
   private again = false;
+  /** Reasons scheduled since the last pass started, in the order they first came (#276). */
+  private readonly scheduled = new Set<string>();
+  /** The reasons that set off the running pass: on the why-log entries of the changes it applies. */
+  private triggers: string[] = [];
   private pendingAfterDrag = false;
   private readonly now: () => number;
   /** Rule keys already warned about an invalid rendered color (once per key, not per tab). */
@@ -97,7 +105,7 @@ export class Reconciler {
   }
 
   schedule(reason: string): void {
-    void reason;
+    this.scheduled.add(reason);
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
@@ -114,6 +122,12 @@ export class Reconciler {
       try {
         do {
           this.again = false;
+          // Reasons scheduled from here on belong to the next pass.
+          const reasons = [...this.scheduled].filter((r) => r !== MORE_TRIGGERS);
+          // A retry hands back a list that was already cut (it holds the marker): it stays marked.
+          const cut = reasons.length > MAX_TRIGGERS || this.scheduled.has(MORE_TRIGGERS);
+          this.triggers = cut ? [...reasons.slice(0, MAX_TRIGGERS), MORE_TRIGGERS] : reasons;
+          this.scheduled.clear();
           await this.flushOnce();
         } while (this.again);
       } finally {
@@ -211,8 +225,13 @@ export class Reconciler {
     return this.state;
   }
 
-  private log(e: { tabId?: number; ruleId?: string; action: string; detail: string; dryRun?: true }): void {
+  private log(e: { tabId?: number; ruleId?: string; action: string; detail: string; dryRun?: true; trigger?: string[] }): void {
     this.opts.log?.add({ ...e, at: Date.now() });
+  }
+
+  /** Logs a change this pass applied, or would apply (dry run), with what set the pass off (nothing for a direct flush()). */
+  private logApplied(e: { tabId?: number; ruleId?: string; action: string; detail: string; dryRun?: true }): void {
+    this.log(this.triggers.length ? { ...e, trigger: [...this.triggers] } : e);
   }
 
   private clearPendingDrag(): void {
@@ -269,6 +288,10 @@ export class Reconciler {
       }
     } catch (e) {
       if (e instanceof DragRetryExhausted) {
+        // The retry finishes this pass's work: it keeps this pass's reasons, ahead of those scheduled since.
+        const since = [...this.scheduled];
+        this.scheduled.clear();
+        for (const reason of [...this.triggers, ...since]) this.scheduled.add(reason);
         this.pendingAfterDrag = true;
         this.fallback = setTimeout(() => {
           this.fallback = undefined;
@@ -302,7 +325,7 @@ export class Reconciler {
     const seen = new Set<string>();
     const would = (k: string, e: { tabId?: number; ruleId?: string; action: string; detail: string }): void => {
       seen.add(k);
-      if (!this.wouldSeen.has(k)) this.log({ ...e, dryRun: true });
+      if (!this.wouldSeen.has(k)) this.logApplied({ ...e, dryRun: true });
     };
     const joined = (tabIds: number[], windowId: number, title: string, ruleId: string | undefined): void => {
       const name = this.ruleName(program, ruleId);
@@ -489,7 +512,7 @@ export class Reconciler {
     for (const tabId of tabIds) {
       const from = snap.tabs.find((t) => t.id === tabId)?.groupId ?? -1;
       if (from !== -1 && snap.groups.find((g) => g.id === from)?.title === title) continue;
-      this.log({ tabId, ...(ruleId !== undefined && { ruleId }), action: 'grouped', detail: `Moved to ${title}${name ? ` by rule ${name}` : ''}` });
+      this.logApplied({ tabId, ...(ruleId !== undefined && { ruleId }), action: 'grouped', detail: `Moved to ${title}${name ? ` by rule ${name}` : ''}` });
     }
   }
 
@@ -572,7 +595,7 @@ export class Reconciler {
         for (const tabId of op.tabIds) {
           const gid = snap.tabs.find((t) => t.id === tabId)?.groupId ?? -1;
           const from = gid === -1 ? undefined : titleOf(gid);
-          this.log({
+          this.logApplied({
             tabId, ...(op.ruleId !== undefined && { ruleId: op.ruleId }), action: 'ungrouped',
             detail: `Removed from ${from ?? 'group'} (no longer matches ${name ?? 'any rule'})`,
           });

@@ -4,7 +4,7 @@
   import type { WhyEntry } from '../../core/safety/why-log';
   import type { RecentlyClosedItem } from '../../core/safety/recently-closed';
   import { explainHash } from '../../ui/routes';
-  import { actionLabel, reasonLabel } from '../../ui/history-labels';
+  import { actionLabel, reasonLabel, triggersLabel } from '../../ui/history-labels';
 
   let why = $state<WhyEntry[]>([]);
   let recent = $state<RecentlyClosedItem[]>([]);
@@ -62,7 +62,7 @@
       <li>
         <div class="main">
           <span class="title">{#if e.dryRun}<span class="chip">dry run</span> {/if}{actionLabel(e.action)}{e.tabId !== undefined ? ` · tab ${e.tabId}` : ''}{e.ruleId ? ` · rule ${e.ruleId}` : ''}</span>
-          <span class="meta">{e.detail} · {time(e.at)}</span>
+          <span class="meta">{e.detail}{e.trigger?.length ? ` · ${triggersLabel(e.trigger)}` : ''} · {time(e.at)}</span>
         </div>
         {#if e.tabId !== undefined}
           <a class="why" href={explainHash(e.tabId)} aria-label={`Why is this tab here? (tab ${e.tabId})`}>Why?</a>
