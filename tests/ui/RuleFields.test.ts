@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import RuleFields from '../../src/entrypoints/options/RuleFields.svelte';
-import { ruleForm } from '../../src/ui/rules-model';
+import { ruleForm } from '../../src/ui/rules/form';
 import type { Rule } from '../../src/core/lang/types';
 
 afterEach(cleanup);

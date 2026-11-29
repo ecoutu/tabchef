@@ -10,9 +10,7 @@ import { join, relative, resolve, sep } from 'node:path';
 
 const BUDGET = 800;
 /** Paths relative to the root, with the most lines each may have. Remove an entry when its split lands. */
-const EXCEPTIONS = {
-  'ui/rules-model.ts': 808,
-};
+const EXCEPTIONS = {};
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--exceptions');

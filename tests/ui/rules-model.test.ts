@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { liveErrors, reorderRules, addRule, updateRule, removeRule, previewMatches, patternError, configPatternErrors, errorsForPath, orderedUserRules, formRule, addNewRule, groupRuleChoices, addSampleRule, RULE_SAMPLES, ruleForm, ruleRows, setRecipeRuleOn } from '../../src/ui/rules-model';
+import { reorderRules, addRule, updateRule, removeRule, orderedUserRules } from '../../src/ui/rules/crud';
+import { addSampleRule, RULE_SAMPLES } from '../../src/ui/rules/samples';
+import { liveErrors, previewMatches, patternError, configPatternErrors, errorsForPath } from '../../src/ui/rules/patterns';
+import { ruleRows } from '../../src/ui/rules/rows';
+import { setRecipeRuleOn } from '../../src/ui/rules/customize';
+import { formRule, ruleForm } from '../../src/ui/rules/form';
+import { addNewRule, groupRuleChoices } from '../../src/ui/rules/new-rule';
 import { defaultConfig } from '../../src/core/config/defaults';
 import { validateConfig } from '../../src/core/config/schema';
 import type { Config, GroupRule, Rule, TabSnap } from '../../src/core/types';
@@ -122,19 +128,19 @@ describe('rules-model', () => {
 
 describe('unclaimedErrors', () => {
   it('keeps only errors no field shows', async () => {
-    const { unclaimedErrors } = await import('../../src/ui/rules-model');
+    const { unclaimedErrors } = await import('../../src/ui/rules/patterns');
     expect(unclaimedErrors(['/rules/2/actions/0/group/color bad', '/rules/0/actions/1/dedupe/mode bad', '/ must have x', '/rules/1/id duplicate rule id: x', '/dedupe/mode bad']))
       .toEqual(['/ must have x', '/rules/1/id duplicate rule id: x']);
   });
 
   it('claims the T15 form fields too: dryRun, title / all[url, title] match, close', async () => {
-    const { unclaimedErrors } = await import('../../src/ui/rules-model');
+    const { unclaimedErrors } = await import('../../src/ui/rules/patterns');
     expect(unclaimedErrors(['/rules/0/dryRun bad', '/rules/0/match/title bad', '/rules/0/match/all/0/url/1 bad', '/rules/0/match/all/1/title bad',
       '/rules/0/actions/1/close/after bad', '/rules/0/actions/1/close bad', '/rules/0/match/any/0/url bad'])).toEqual(['/rules/0/match/any/0/url bad']);
   });
 
   it('claims the T18 dedupe fields; urlTransforms (not editable on the form) stays unclaimed', async () => {
-    const { unclaimedErrors } = await import('../../src/ui/rules-model');
+    const { unclaimedErrors } = await import('../../src/ui/rules/patterns');
     expect(unclaimedErrors(['/dedupe/matchTitle bad', '/dedupe/fragmentOverrides/0/pattern bad', '/dedupe/titleOverrides/1/matchTitle bad',
       '/dedupe/urlTransforms/0/pattern regex too long'])).toEqual(['/dedupe/urlTransforms/0/pattern regex too long']);
   });
@@ -142,7 +148,8 @@ describe('unclaimedErrors', () => {
 
 describe('rules-model: YAML (M2 T15)', () => {
   it('yamlToRule(ruleToYaml(r)) round-trips every built-in rule (param defaults substituted)', async () => {
-    const { ruleToYaml, yamlToRule, ruleRows } = await import('../../src/ui/rules-model');
+    const { ruleRows } = await import('../../src/ui/rules/rows');
+    const { ruleToYaml, yamlToRule } = await import('../../src/ui/rules/yaml');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: true })) };
     const rows = ruleRows(c, builtinRecipes()).filter((r) => r.kind === 'recipe');
@@ -152,13 +159,13 @@ describe('rules-model: YAML (M2 T15)', () => {
   });
 
   it('round-trips a user rule', async () => {
-    const { ruleToYaml, yamlToRule } = await import('../../src/ui/rules-model');
+    const { ruleToYaml, yamlToRule } = await import('../../src/ui/rules/yaml');
     const r = cfg('a').rules[0]!;
     expect(yamlToRule(ruleToYaml(r))).toEqual({ ok: true, rule: r });
   });
 
   it('maps a schema error to its line: actions: [{ eval: x }] on line 4 → line 4', async () => {
-    const { yamlToRule } = await import('../../src/ui/rules-model');
+    const { yamlToRule } = await import('../../src/ui/rules/yaml');
     const r = yamlToRule("id: x\nname: X\nenabled: true\nactions: [{ eval: x }]\nmatch: { url: 'a.com/*' }\n");
     expect(r.ok).toBe(false);
     if (r.ok) return;
@@ -167,7 +174,7 @@ describe('rules-model: YAML (M2 T15)', () => {
   });
 
   it('an unknown top-level key points at that key\'s line; a bad color at the color line', async () => {
-    const { yamlToRule } = await import('../../src/ui/rules-model');
+    const { yamlToRule } = await import('../../src/ui/rules/yaml');
     const r = yamlToRule("id: x\nname: X\nenabled: true\nmatch:\n  url: a.com/*\nbogus: 1\nactions:\n  - group:\n      title: A\n      color: blue\n");
     expect(!r.ok && r.errors.map((e) => e.line)).toEqual([6]);
     const c = yamlToRule("id: x\nname: X\nenabled: true\nmatch:\n  url: a.com/*\nactions:\n  - group:\n      title: A\n      color: nope\n");
@@ -175,7 +182,7 @@ describe('rules-model: YAML (M2 T15)', () => {
   });
 
   it('reports YAML syntax errors with their line, and a non-mapping document', async () => {
-    const { yamlToRule } = await import('../../src/ui/rules-model');
+    const { yamlToRule } = await import('../../src/ui/rules/yaml');
     const r = yamlToRule('id: x\nname: [unclosed\n');
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]!.line).toBeGreaterThanOrEqual(2);
@@ -183,7 +190,7 @@ describe('rules-model: YAML (M2 T15)', () => {
   });
 
   it('runs the post-checks (pattern compile) too', async () => {
-    const { yamlToRule } = await import('../../src/ui/rules-model');
+    const { yamlToRule } = await import('../../src/ui/rules/yaml');
     const r = yamlToRule("id: x\nname: X\nenabled: true\nmatch:\n  url: '/(/'\nactions:\n  - group: { title: A, color: blue }\n");
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]).toMatchObject({ line: 5 });
@@ -192,7 +199,7 @@ describe('rules-model: YAML (M2 T15)', () => {
 
 describe('rules-model: order across user and recipe rules (M2 T15)', () => {
   it('reorder moves a recipe key above a user key (operates on order)', async () => {
-    const { reorder, ruleRows } = await import('../../src/ui/rules-model');
+    const { reorder, ruleRows } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const base = { ...cfg('a', 'b'), recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: r.id === 'finished' || r.enabled })) };
     const keys = (c: Config) => ruleRows(c, builtinRecipes()).map((r) => r.key);
@@ -207,14 +214,14 @@ describe('rules-model: order across user and recipe rules (M2 T15)', () => {
   });
 
   it('reorder keeps order entries it does not show (disabled recipes) in place', async () => {
-    const { reorder } = await import('../../src/ui/rules-model');
+    const { reorder } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...cfg('a', 'b'), order: ['user/a', 'finished/redirect', 'user/b'] };
     expect(reorder(c, 'user/b', 0, builtinRecipes()).order.slice(0, 3)).toEqual(['user/b', 'finished/redirect', 'user/a']);
   });
 
   it('ruleRows lists recipe rules of enabled recipes with params substituted, locked', async () => {
-    const { ruleRows } = await import('../../src/ui/rules-model');
+    const { ruleRows } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true, params: { delay: '9s' } } : r)) };
     const row = ruleRows(c, builtinRecipes()).find((r) => r.key === 'finished/oauth-callback')!;
@@ -224,7 +231,8 @@ describe('rules-model: order across user and recipe rules (M2 T15)', () => {
   });
 
   it('customizeRule copies a recipe rule into a user rule placed just above it, with a non-colliding id', async () => {
-    const { customizeRule, ruleRows } = await import('../../src/ui/rules-model');
+    const { ruleRows } = await import('../../src/ui/rules/rows');
+    const { customizeRule } = await import('../../src/ui/rules/customize');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: true })) };
     const once = customizeRule(c, 'finished/meet-ended', builtinRecipes());
@@ -239,7 +247,7 @@ describe('rules-model: order across user and recipe rules (M2 T15)', () => {
   });
 
   it('customizing again never adds a second copy: the existing one is found (also an older -N duplicate)', async () => {
-    const { customizeRule, customizedCopy } = await import('../../src/ui/rules-model');
+    const { customizeRule, customizedCopy } = await import('../../src/ui/rules/customize');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: true })) };
     expect(customizedCopy(c, 'finished/meet-ended', builtinRecipes())).toBeUndefined();
@@ -253,7 +261,7 @@ describe('rules-model: order across user and recipe rules (M2 T15)', () => {
   });
 
   it('a user rule that only shares the copy id (another name) is not a copy: Customize still makes one', async () => {
-    const { customizeRule, customizedCopy } = await import('../../src/ui/rules-model');
+    const { customizeRule, customizedCopy } = await import('../../src/ui/rules/customize');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const mine: Rule = { id: 'github-prs-group-by-repo', name: 'My thing', enabled: true, match: { url: 'x.com/*' }, actions: [] };
     const c = { ...defaultConfig(), rules: [mine], order: ['user/github-prs-group-by-repo'] };
@@ -266,7 +274,7 @@ describe('rules-model: order across user and recipe rules (M2 T15)', () => {
 
 describe('rules-model: form and helpers (M2 T15)', () => {
   it('ruleForm covers url/title match, group, dedupe mode, close, enabled and dryRun; null for nested any', async () => {
-    const { ruleForm } = await import('../../src/ui/rules-model');
+    const { ruleForm } = await import('../../src/ui/rules/form');
     const r = { id: 'x', name: 'X', enabled: true, dryRun: true, match: { all: [{ url: 'a.com/*' }, { title: '*Inbox*' }] },
       actions: [{ group: { title: 'A', color: 'blue' } }, { close: { after: '5s', mode: 'suggest' } }] } as Rule;
     expect(ruleForm(r)).toEqual({ name: 'X', enabled: true, dryRun: true, url: 'a.com/*', title: '*Inbox*',
@@ -277,7 +285,7 @@ describe('rules-model: form and helpers (M2 T15)', () => {
   });
 
   it('patchRuleForm rebuilds match and actions in place and leaves non-form rules alone', async () => {
-    const { patchRuleForm, ruleForm } = await import('../../src/ui/rules-model');
+    const { patchRuleForm, ruleForm } = await import('../../src/ui/rules/form');
     const c = cfg('a');
     const withTitle = patchRuleForm(c, 'a', { title: '*x*' });
     expect(withTitle.rules[0]!.match).toEqual({ all: [{ url: 'a.com/*' }, { title: '*x*' }] });
@@ -292,7 +300,7 @@ describe('rules-model: form and helpers (M2 T15)', () => {
   });
 
   it('a rule matching no URL (url: []) keeps matching nothing when edited in the form (#240)', async () => {
-    const { patchRuleForm } = await import('../../src/ui/rules-model');
+    const { patchRuleForm } = await import('../../src/ui/rules/form');
     const r = { id: 'n', name: 'N', enabled: true, match: { all: [{ url: [] }, { title: '*Inbox*' }] },
       actions: [{ group: { title: 'G', color: 'blue' } }] } as Rule;
     const c = { ...defaultConfig(), rules: [r], order: ['user/n'] } as Config;
@@ -308,7 +316,7 @@ describe('rules-model: form and helpers (M2 T15)', () => {
   });
 
   it("a rule with no URL condition ('') and a title saves as a title-only match", async () => {
-    const { patchRuleForm } = await import('../../src/ui/rules-model');
+    const { patchRuleForm } = await import('../../src/ui/rules/form');
     const r = { id: 't', name: 'T', enabled: true, match: { title: '*Inbox*' }, actions: [{ group: { title: 'G', color: 'blue' } }] } as Rule;
     const c = { ...defaultConfig(), rules: [r], order: ['user/t'] } as Config;
     expect(ruleForm(r)).toMatchObject({ url: '', title: '*Inbox*' });
@@ -318,7 +326,7 @@ describe('rules-model: form and helpers (M2 T15)', () => {
   });
 
   it('replaceRule swaps a rule by id, renames its order key, and refuses an id that collides', async () => {
-    const { replaceRule } = await import('../../src/ui/rules-model');
+    const { replaceRule } = await import('../../src/ui/rules/crud');
     const c = cfg('a', 'b');
     const r = replaceRule(c, 'a', { ...c.rules[0]!, id: 'z', name: 'Z' });
     expect(r.ok && r.config.rules.map((x) => x.id)).toEqual(['z', 'b']);
@@ -327,14 +335,14 @@ describe('rules-model: form and helpers (M2 T15)', () => {
   });
 
   it('ruleSummary describes a rule the form cannot show', async () => {
-    const { ruleSummary } = await import('../../src/ui/rules-model');
+    const { ruleSummary } = await import('../../src/ui/rules/form');
     const r = { id: 'x', name: 'X', enabled: true, match: { any: [{ url: 'a.com/*' }, { title: '*b*' }] },
       actions: [{ close: { after: '2s', mode: 'suggest' } }, { showInView: { view: 'finished' } }] } as Rule;
     expect(ruleSummary(r)).toEqual(['Match: any of (url a.com/*; title *b*)', 'Close after 2s (suggest)', 'Show in view finished']);
   });
 
   it('ruleSummary describes M3 sources, field conditions and assignProject (M3-R20)', async () => {
-    const { ruleSummary } = await import('../../src/ui/rules-model');
+    const { ruleSummary } = await import('../../src/ui/rules/form');
     const r = { id: 'x', name: 'X', enabled: true,
       source: { connection: 'github', query: 'github.pull_request', args: {}, fields: { mergedAt: 'mergedAt' } },
       match: { all: [{ url: 'a.com/*' }, { field: { field: 'source.mergedAt', op: '<', value: { ago: '24h' } } }, { field: { field: 'source.state', op: '==', value: 'merged' } }] },
@@ -349,7 +357,7 @@ describe('rules-model: form and helpers (M2 T15)', () => {
   });
 
   it('patternHints: exact-path patterns and open-ended host globs', async () => {
-    const { patternHints } = await import('../../src/ui/rules-model');
+    const { patternHints } = await import('../../src/ui/rules/patterns');
     const EXACT = 'matches only exactly this path; add * to include deeper pages';
     expect(patternHints('https://github.com/:repo')).toEqual([EXACT]);
     expect(patternHints('github.com/acme/repo')).toEqual([EXACT]);
@@ -401,7 +409,7 @@ describe('rules-model: pre-filled rules (M2 T16)', () => {
   });
 
   it('inactiveReason: a rule whose URL condition has no patterns can never match', async () => {
-    const { inactiveReason } = await import('../../src/ui/rules-model');
+    const { inactiveReason } = await import('../../src/ui/rules/rows');
     const r = (match: Rule['match']): Rule => ({ id: 'x', name: 'x', enabled: true, match, actions: [{ close: {} }] });
     expect(inactiveReason(r({ url: [] }))).toBe('no URL patterns');
     expect(inactiveReason(r({ url: '' }))).toBe('no URL patterns');
@@ -421,7 +429,7 @@ describe('rules-model: pre-filled rules (M2 T16)', () => {
   });
 
   it('ruleRuns: consecutive rows of one recipe form a run, split by any other row', async () => {
-    const { ruleRuns } = await import('../../src/ui/rules-model');
+    const { ruleRuns } = await import('../../src/ui/rules/rows');
     const u = (k: string) => ({ key: `user/${k}`, kind: 'user' as const, rule: { id: k } });
     const f = (k: string) => ({ key: `finished/${k}`, kind: 'recipe' as const, recipeId: 'finished' });
     const g = (k: string) => ({ key: `github-prs/${k}`, kind: 'recipe' as const, recipeId: 'github-prs' });
@@ -435,7 +443,7 @@ describe('rules-model: pre-filled rules (M2 T16)', () => {
   });
 
   it('ruleRuns: consecutive user rows of one section form a run; a row with neither ends it', async () => {
-    const { ruleRuns } = await import('../../src/ui/rules-model');
+    const { ruleRuns } = await import('../../src/ui/rules/rows');
     const u = (k: string) => ({ key: `user/${k}`, kind: 'user' as const, rule: { id: k } });
     const f = (k: string) => ({ key: `finished/${k}`, kind: 'recipe' as const, recipeId: 'finished' });
     const sectionOf = (id: string) => (id === 'a' || id === 'b' ? 'work' : undefined);
@@ -453,7 +461,7 @@ describe('rules-model: moving a run as one block (M4 rule sections T2)', () => {
   const base = () => ({ ...withOnlyFinished(cfg('u1', 'u2')), order: ['user/u1', 'finished/oauth-callback', 'finished/meet-ended', 'user/u2'] });
 
   it('moveBlock moves the shown rows as one block before a key, keeping their order', async () => {
-    const { moveBlock, ruleRows } = await import('../../src/ui/rules-model');
+    const { moveBlock, ruleRows } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const keys = (c: Config) => ruleRows(c, builtinRecipes()).map((r) => r.key);
     const c = base();
@@ -467,7 +475,7 @@ describe('rules-model: moving a run as one block (M4 rule sections T2)', () => {
   });
 
   it('moveBlock keeps the slots of order entries it does not show (a disabled recipe) in place', async () => {
-    const { moveBlock } = await import('../../src/ui/rules-model');
+    const { moveBlock } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...base(), order: ['user/u1', 'github-prs/group-by-repo', 'finished/oauth-callback', 'finished/meet-ended', 'user/u2'] };
     const moved = moveBlock(c, ['finished/oauth-callback', 'finished/meet-ended'], 'user/u1', builtinRecipes());
@@ -476,7 +484,7 @@ describe('rules-model: moving a run as one block (M4 rule sections T2)', () => {
   });
 
   it('moveBlock gathers a split block; no move, a target inside the block or an unknown target returns c', async () => {
-    const { moveBlock, ruleRows } = await import('../../src/ui/rules-model');
+    const { moveBlock, ruleRows } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const keys = (c: Config) => ruleRows(c, builtinRecipes()).map((r) => r.key);
     const c = { ...withOnlyFinished(cfg('u1')), order: ['finished/oauth-callback', 'user/u1', 'finished/meet-ended', 'finished/redirect'] };
@@ -492,7 +500,7 @@ describe('rules-model: moving a run as one block (M4 rule sections T2)', () => {
   });
 
   it('neighborUnit: the beforeKey that moves a unit past one adjacent unit (a whole run or one row)', async () => {
-    const { neighborUnit, ruleRows, ruleRuns } = await import('../../src/ui/rules-model');
+    const { neighborUnit, ruleRows, ruleRuns } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...base(), order: ['user/u1', 'finished/oauth-callback', 'finished/meet-ended', 'finished/redirect', 'user/u2'] };
     const rows = ruleRows(c, builtinRecipes());
@@ -507,7 +515,7 @@ describe('rules-model: moving a run as one block (M4 rule sections T2)', () => {
 
 describe('rules-model: sections (M4 rule sections T3)', () => {
   it('sectionOf maps rule ids to their section', async () => {
-    const { sectionOf } = await import('../../src/ui/rules-model');
+    const { sectionOf } = await import('../../src/ui/rules/sections');
     const of = sectionOf({ ...cfg('a', 'b'), sections: [{ id: 'work', name: 'Work', rules: ['a'] }] });
     expect(of('a')).toBe('work');
     expect(of('b')).toBeUndefined();
@@ -515,7 +523,7 @@ describe('rules-model: sections (M4 rule sections T3)', () => {
   });
 
   it('addSection makes an id from the name, suffixed like sanitizeRuleId; renameSection only renames', async () => {
-    const { addSection, renameSection } = await import('../../src/ui/rules-model');
+    const { addSection, renameSection } = await import('../../src/ui/rules/sections');
     const one = addSection(cfg('a'), 'Work');
     expect(one.sections).toEqual([{ id: 'work', name: 'Work', rules: [] }]);
     const two = addSection(one, 'Work');
@@ -526,7 +534,8 @@ describe('rules-model: sections (M4 rule sections T3)', () => {
   });
 
   it('assignSection joins a rule and moves it to the end of the section block; null leaves it in place', async () => {
-    const { assignSection, ruleRows } = await import('../../src/ui/rules-model');
+    const { ruleRows } = await import('../../src/ui/rules/rows');
+    const { assignSection } = await import('../../src/ui/rules/sections');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...cfg('a', 'x', 'b', 'c'), order: ['user/a', 'user/x', 'user/b', 'user/c'], sections: [{ id: 'work', name: 'Work', rules: ['a', 'b'] }] };
     const keys = (k: Config) => ruleRows(k, builtinRecipes()).map((r) => r.key).filter((r) => r.startsWith('user/'));
@@ -541,7 +550,8 @@ describe('rules-model: sections (M4 rule sections T3)', () => {
   });
 
   it('deleteSection keeps order byte-identical; removeRule and replaceRule keep membership in step', async () => {
-    const { deleteSection, removeRule, replaceRule } = await import('../../src/ui/rules-model');
+    const { removeRule, replaceRule } = await import('../../src/ui/rules/crud');
+    const { deleteSection } = await import('../../src/ui/rules/sections');
     const c = { ...cfg('a', 'b'), sections: [{ id: 'work', name: 'Work', rules: ['a', 'b'] }] };
     const d = deleteSection(c, 'work');
     expect(d.order).toBe(c.order);
@@ -552,7 +562,7 @@ describe('rules-model: sections (M4 rule sections T3)', () => {
   });
 
   it('gatherBlock joins a split block at the place of its first shown key', async () => {
-    const { gatherBlock } = await import('../../src/ui/rules-model');
+    const { gatherBlock } = await import('../../src/ui/rules/sections');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...cfg('p', 'a', 'x', 'b'), order: ['user/p', 'user/a', 'user/x', 'user/b'] };
     expect(gatherBlock(c, ['user/a', 'user/b'], builtinRecipes()).order).toEqual(['user/p', 'user/a', 'user/b', 'user/x']);
@@ -561,7 +571,8 @@ describe('rules-model: sections (M4 rule sections T3)', () => {
   });
 
   it('customizeRule leaves the new copy without a section', async () => {
-    const { customizeRule, sectionOf } = await import('../../src/ui/rules-model');
+    const { sectionOf } = await import('../../src/ui/rules/sections');
+    const { customizeRule } = await import('../../src/ui/rules/customize');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const base = { ...cfg('a'), recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: r.id === 'finished' })), sections: [{ id: 'work', name: 'Work', rules: ['a'] }] };
     const out = customizeRule(base, 'finished/oauth-callback', builtinRecipes());

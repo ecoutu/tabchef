@@ -8,7 +8,8 @@ import { evaluateTab } from '../../../src/core/lang/evaluate';
 import { explainTab, findShadowed } from '../../../src/core/lang/explain';
 import { validateRecipe, validateRule } from '../../../src/core/lang/schema';
 import { defaultConfig } from '../../../src/core/config/defaults';
-import { inactiveReason, ruleRows, ruleSummary } from '../../../src/ui/rules-model';
+import { inactiveReason, ruleRows } from '../../../src/ui/rules/rows';
+import { ruleSummary } from '../../../src/ui/rules/form';
 import type { Cond, Recipe, RecipeRef, Rule } from '../../../src/core/lang/types';
 import type { Config, TabSnap } from '../../../src/core/types';
 

@@ -298,7 +298,7 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
   });
 
   it('once customized, the button reads Edit copy: it adds nothing and moves focus to the copy', async () => {
-    const { customizeRule } = await import('../../src/ui/rules-model');
+    const { customizeRule } = await import('../../src/ui/rules/customize');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const once = customizeRule(withFinished(cfg(rule('a', 'a.com/*'))), 'finished/oauth-callback', builtinRecipes());
     const p = props(once);
@@ -485,7 +485,7 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
   });
 
   it('a customized copy is a user row: it splits the recipe run and stays visible above its original', async () => {
-    const { customizeRule } = await import('../../src/ui/rules-model');
+    const { customizeRule } = await import('../../src/ui/rules/customize');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const base = withFinished(cfg(rule('a', 'a.com/*')));
     const once = customizeRule(base, 'finished/meet-ended', builtinRecipes());

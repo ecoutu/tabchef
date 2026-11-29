@@ -11,11 +11,13 @@
   import { tick, untrack } from 'svelte';
   import type { Config, TabSnap } from '../../core/types';
   import type { Rule } from '../../core/lang/types';
-  import {
-    addRule, addSampleRule, RULE_SAMPLES, configPatternErrors, customizeRule, addSection, assignSection, customizedCopy, deleteSection, errorsForPath, gatherBlock, inactiveReason, moveBlock, neighborUnit, patchRuleForm,
-    removeRule, renameSection, reorder, sectionOf,
-    replaceRule, ruleForm, ruleIndex, ruleRows, ruleSummary, ruleRuns, setRecipeRuleOn, type RuleForm, type RuleRow, type RuleRun,
-  } from '../../ui/rules-model';
+  import { addRule, removeRule, replaceRule, ruleIndex } from '../../ui/rules/crud';
+  import { addSampleRule, RULE_SAMPLES } from '../../ui/rules/samples';
+  import { configPatternErrors, errorsForPath } from '../../ui/rules/patterns';
+  import { inactiveReason, moveBlock, neighborUnit, reorder, ruleRows, ruleRuns, type RuleRow, type RuleRun } from '../../ui/rules/rows';
+  import { addSection, assignSection, deleteSection, gatherBlock, renameSection, sectionOf } from '../../ui/rules/sections';
+  import { customizeRule, customizedCopy, setRecipeRuleOn } from '../../ui/rules/customize';
+  import { patchRuleForm, ruleForm, ruleSummary, type RuleForm } from '../../ui/rules/form';
   import { withRecipe } from '../../ui/recipes-model';
   import { builtinRecipes } from '../../recipes/load';
   import { send } from '../../ui/send';

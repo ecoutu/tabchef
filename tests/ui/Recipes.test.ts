@@ -19,8 +19,8 @@ vi.mock('../../src/ui/permissions', async (orig) => ({
   onPermissionsChanged: (cb: () => void) => { permListeners.list.push(cb); return () => { permListeners.list = permListeners.list.filter((x) => x !== cb); }; },
 }));
 const ruleRowsCalls = vi.hoisted(() => ({ n: 0 }));
-vi.mock('../../src/ui/rules-model', async (orig) => {
-  const m = await orig<typeof import('../../src/ui/rules-model')>();
+vi.mock('../../src/ui/rules/rows', async (orig) => {
+  const m = await orig<typeof import('../../src/ui/rules/rows')>();
   return { ...m, ruleRows: (...a: Parameters<typeof m.ruleRows>) => { ruleRowsCalls.n++; return m.ruleRows(...a); } };
 });
 import Recipes from '../../src/entrypoints/options/Recipes.svelte';
@@ -273,7 +273,7 @@ describe('Recipes: cards', () => {
 
   it('R57: rule status uses ruleOn, like the engine: a body rule without `enabled` counts as on', async () => {
     const { ruleOn } = await import('../../src/core/lang/compile');
-    const { ruleRows } = await import('../../src/ui/rules-model');
+    const { ruleRows } = await import('../../src/ui/rules/rows');
     const raw = { id: 'g', name: 'Group', match: { url: '*' }, actions: [{ group: { title: 'S', color: 'blue' } }] } as unknown as Recipe['rules'][number];
     const body: Recipe = { recipe: 'mine', version: 1, name: 'Mine', description: 'd', rules: [raw] };
     const ref: RecipeRef = { id: 'mine', enabled: true, params: {}, source: 'user', body };

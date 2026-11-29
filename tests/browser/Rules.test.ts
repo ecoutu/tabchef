@@ -4,7 +4,7 @@ import { tick } from 'svelte';
 vi.mock('../../src/ui/send', () => ({ send: vi.fn() }));
 import Rules from '../../src/entrypoints/options/Rules.svelte';
 import { defaultConfig } from '../../src/core/config/defaults';
-import { customizeRule } from '../../src/ui/rules-model';
+import { customizeRule } from '../../src/ui/rules/customize';
 import { builtinRecipes } from '../../src/recipes/load';
 import type { Config, GroupRule, TabSnap } from '../../src/core/types';
 import { withGroupRules } from '../helpers/config';

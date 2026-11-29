@@ -1,10 +1,11 @@
 <script lang="ts">
   // The form view of one user rule (M2 T15): match.url, match title, the group action, the dedupe mode, the close
   // action, and dry run (enabled and name sit in the row's bar, Rules.svelte). It edits the same Rule as the YAML view
-  // through RuleForm (src/ui/rules-model.ts); rules it cannot show never reach it (ruleForm returns null).
+  // through RuleForm (src/ui/rules/form.ts); rules it cannot show never reach it (ruleForm returns null).
   import type { DedupeMode, GroupColor, TabSnap } from '../../core/types';
   import type { CloseMode, GroupAction, Rule } from '../../core/lang/types';
-  import { actionPaths, errorsForPath, patternError, patternHints, previewMatches, type RuleForm } from '../../ui/rules-model';
+  import { actionPaths, errorsForPath, patternError, patternHints, previewMatches } from '../../ui/rules/patterns';
+  import type { RuleForm } from '../../ui/rules/form';
   import { compileTextPattern } from '../../core/match/pattern';
   import { DURATION } from '../../core/lang/duration';
   import Field from './Field.svelte';

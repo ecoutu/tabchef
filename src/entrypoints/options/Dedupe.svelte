@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Config, DedupeMode, DedupeSettings } from '../../core/types';
-  import { configPatternErrors, errorsForPath, patternError, patternHints } from '../../ui/rules-model';
+  import { configPatternErrors, errorsForPath, patternError, patternHints } from '../../ui/rules/patterns';
   import Field from './Field.svelte';
   import LinesField from './LinesField.svelte';
   import Permissions from './Permissions.svelte';

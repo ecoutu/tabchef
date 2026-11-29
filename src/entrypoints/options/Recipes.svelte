@@ -31,7 +31,7 @@
   import { onPermissionsChanged, requestNeeds } from '../../ui/permissions';
   import { previewThenApply } from '../../ui/preview-flow';
   import { completeParams, hostParams, paramErrors, requestedNeeds, withRecipe } from '../../ui/recipes-model';
-  import { inactiveReason, recipeBody, ruleRows } from '../../ui/rules-model';
+  import { inactiveReason, recipeBody, ruleRows } from '../../ui/rules/rows';
   import { builtinRecipes } from '../../recipes/load';
   import Field from './Field.svelte';
   import LinesField from './LinesField.svelte';

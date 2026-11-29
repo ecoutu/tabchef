@@ -2,7 +2,8 @@
   // The YAML view of one rule (M2 T15). It edits the same Rule object as the form: every valid edit goes out through
   // onChange; while the text is invalid, the errors are listed by line and the last valid rule stays in the config.
   import type { Rule } from '../../core/lang/types';
-  import { patternHints, ruleToYaml, ruleUrlPatterns, yamlToRule } from '../../ui/rules-model';
+  import { patternHints, ruleUrlPatterns } from '../../ui/rules/patterns';
+  import { ruleToYaml, yamlToRule } from '../../ui/rules/yaml';
 
   let { rule, onChange, onValidity }: {
     rule: Rule;

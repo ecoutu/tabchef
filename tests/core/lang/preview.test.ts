@@ -6,7 +6,7 @@ import { builtinRecipeRefs } from '../../../src/core/config/defaults';
 import type { Config, GroupSnap, Snapshot, TabSnap } from '../../../src/core/types';
 import type { Action, GroupAction, Program, Rule, TabFacts } from '../../../src/core/lang/types';
 import { programOf } from '../../helpers/config';
-import { customizeRule, setRecipeRuleOn } from '../../../src/ui/rules-model';
+import { customizeRule, setRecipeRuleOn } from '../../../src/ui/rules/customize';
 
 const tab = (id: number, url: string, o: Partial<TabSnap> = {}): TabSnap => ({
   id, windowId: 1, index: id, url, title: `t${id}`, pinned: false, groupId: -1, incognito: false, discarded: false,

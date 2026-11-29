@@ -7,7 +7,8 @@
   import type { CloseMode } from '../../core/lang/types';
   import { suggestPatterns } from '../../core/lang/suggest';
   import { DURATION } from '../../core/lang/duration';
-  import { addNewRule, groupRuleChoices, patternError, patternHints, previewMatches, type NewRuleSpec } from '../../ui/rules-model';
+  import { patternError, patternHints, previewMatches } from '../../ui/rules/patterns';
+  import { addNewRule, groupRuleChoices, type NewRuleSpec } from '../../ui/rules/new-rule';
 
   let { url, kind, config, tabs, saving, onSave }: {
     url: string; kind: string; config: Config; tabs: TabSnap[]; saving: boolean; onSave: (c: Config) => void;

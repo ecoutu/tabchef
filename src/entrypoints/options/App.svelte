@@ -4,7 +4,7 @@
   import { browser } from 'wxt/browser';
   import { send } from '../../ui/send';
   import { isConfigChangedMessage } from '../../engine/messages/protocol';
-  import { liveErrors, unclaimedErrors } from '../../ui/rules-model';
+  import { liveErrors, unclaimedErrors } from '../../ui/rules/patterns';
   import type { Config, TabSnap } from '../../core/types';
   import Rules from './Rules.svelte';
   import Recipes from './Recipes.svelte';

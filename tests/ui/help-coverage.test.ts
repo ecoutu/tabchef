@@ -20,7 +20,7 @@ import Recipes from '../../src/entrypoints/options/Recipes.svelte';
 import RuleFields from '../../src/entrypoints/options/RuleFields.svelte';
 import Rules from '../../src/entrypoints/options/Rules.svelte';
 import { defaultConfig } from '../../src/core/config/defaults';
-import { ruleForm } from '../../src/ui/rules-model';
+import { ruleForm } from '../../src/ui/rules/form';
 import { builtinRecipes } from '../../src/recipes/load';
 import type { Rule } from '../../src/core/lang/types';
 import type { Config } from '../../src/core/types';
