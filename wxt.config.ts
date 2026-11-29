@@ -5,7 +5,7 @@ import { defineConfig, type UserManifest } from 'wxt';
 export const manifestConfig: UserManifest = {
   name: 'Tabchef',
   // The store listing's summary (docs/store/listing.md), so the extensions page and the store say the same thing.
-  description: 'Group, de-duplicate and auto-close tabs with rules. Recipes for GitHub PRs, OAuth callbacks and Meet calls, or write your own.',
+  description: 'Group, de-duplicate and auto-close tabs with rules you can read. Recipes for GitHub PRs and issues, Jira tickets, or write your own.',
   // sidePanel is required (it has no install warning): granted at runtime as an optional permission, any later
   // sidePanel.open() crashes the whole browser (Chrome 156).
   permissions: ['tabs', 'tabGroups', 'storage', 'contextMenus', 'alarms', 'webNavigation', 'sidePanel'],
