@@ -22,11 +22,20 @@ Recipes for your tabs.
 
 ## Summary (max 132 characters)
 
-Group, de-duplicate and auto-close tabs with rules. Recipes for GitHub PRs, OAuth callbacks and Meet calls, or write your own.
+Group, de-duplicate and auto-close tabs with rules you can read. Recipes for GitHub PRs and issues, Jira tickets, or write your own.
 
 ## Description
 
-Tabchef manages your tabs with recipes: ready-made rules you can read, turn on with one switch, and customize.
+Tabchef manages your tabs with rules you can read. This one puts every tab whose address starts with github.com/acme/api into a blue tab group named api:
+
+match:
+  url: github.com/acme/api*
+actions:
+  - group:
+      title: api
+      color: blue
+
+Write rules like this in YAML or in a form, start from a sample rule, or turn on a recipe: a ready-made bundle of rules you can read, turn on with one switch, and customize.
 
 GROUP
 Put tabs into Chrome tab groups by URL, title or GitHub repo, with the names, colors and order you choose. Groups stay in that order, even after a restart.
@@ -40,21 +49,30 @@ Turn on the Finished recipe and OAuth callback pages, redirect pages you list, a
 MERGED PULL REQUESTS
 Connect GitHub and the Merged tab lists your open pull request tabs that have merged, so you can close them in one click, or have them close on their own.
 
-JIRA TICKETS AND THEIR PULL REQUESTS
-Group a Jira ticket's tab with the pull requests that name its key in their title or branch. The Projects tab and the side panel show each ticket with its status and pull requests, and offer to close the group once the ticket is done.
+PROJECTS: A TICKET OR ISSUE WITH ITS PULL REQUESTS
+Each Jira ticket or GitHub issue gets its own tab group, and the pull requests that name it in their title or branch join it. The Projects tab and the side panel show each one with its status and its pull requests, highlight the one you are on, and offer to close the group once the ticket is done or the issue is closed.
+
+SAVE, CLOSE AND REOPEN PROJECTS
+Save any tab group as a project, or start one with New project and add tabs by hand. Close a project's tabs when you switch tasks, reopen them later, and archive what is finished. Turn on project sync and your saved projects follow you to your other computers as bookmark folders.
 
 RECIPES
-Turn on a bundle of rules with one switch: Duplicates, Finished, GitHub pull requests, Merged PRs, and Jira ticket projects. Customize any rule in the form editor, or write your own, and keep your own rules in named sections you can collapse and move.
+Turn on a bundle of rules with one switch: Duplicates, Finished, GitHub pull requests, Merged PRs, GitHub issue projects, the Jira ticket projects and Manual projects. Customize any rule in the form editor, or write your own, and keep your own rules in named sections you can collapse and move. "Test against my open tabs" shows which tabs a rule would match, and the Rules page warns when a rule above a project recipe keeps tabs out of their project's group.
 
 SEE WHAT CHANGES, AND WHY
 Before a settings change moves or closes tabs, a preview shows exactly what will happen. History lists what was grouped or closed and by which rule, and "Why is this tab here?" names the rule behind any open tab.
 
+BACKUPS
+Export your settings, rules and projects to a file and import them on another computer.
+
 PRIVACY
-Your rules and tab data stay in your browser, and settings sync through your Chrome account. Tabchef has no servers and no analytics. If you connect GitHub or Jira, Tabchef asks those services directly from your browser for the state of the pull requests and tickets in your open tabs; tokens stay in this browser.
+Your rules and tab data stay in your browser, and settings sync through your Chrome account. Tabchef has no servers and no analytics. If you connect GitHub or Jira, Tabchef asks those services directly from your browser for the state of the pull requests, issues and tickets in your open tabs; tokens stay in this browser.
 Full privacy policy: https://github.com/ecoutu/tabchef/blob/main/PRIVACY.md
 
 OPEN SOURCE
 https://github.com/ecoutu/tabchef. Bug reports and recipe ideas are welcome.
+
+> Not part of the description: it opens with the rule screenshot 1 shows, and the store keeps line breaks and spaces,
+> so it reads as YAML. Check the indentation in the dashboard's preview after pasting.
 
 ## Category and language
 
@@ -66,7 +84,7 @@ https://github.com/ecoutu/tabchef. Bug reports and recipe ideas are welcome.
 
 Made by the store-art issue ([#48](https://github.com/ecoutu/tabchef/issues/48)) and the icon issue ([#47](https://github.com/ecoutu/tabchef/issues/47)); the designs are in the launch kit
 (https://claude.ai/artifact/RF913qNnKxbSjjQqTaFTVe). Screenshots come from the real extension, not mocks.
-`npm run store:assets` renders them, and each release re-renders them and commits the ones that changed in its
+Screenshot 1 and both promo tiles show the rule the description opens with. `npm run store:assets` renders them, and each release re-renders them and commits the ones that changed in its
 `chore(release)` commit, so the files here match the latest release. The dashboard still needs them uploaded by hand.
 
 | Field | Size | File |

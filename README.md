@@ -2,7 +2,25 @@
 
 Recipes for your tabs: a Chrome extension that groups, de-duplicates and closes tabs with rules you can read and change.
 
-![The popup's Duplicates tab: three pages open more than once, each with a button to close the extra copies](docs/store/images/screenshot-2-duplicates.png)
+A rule is a few lines of YAML. This one puts every tab whose address starts with `github.com/acme/api` into a blue
+tab group named **api**:
+
+```yaml
+id: api
+name: api
+enabled: true
+match:
+  url: github.com/acme/api*
+actions:
+  - group:
+      title: api
+      color: blue
+```
+
+![The rule above on the Rules page, under the tab bar it produced: groups api, web and docs](docs/store/images/screenshot-1-rules.png)
+
+Write rules in YAML or in a form, start from a sample rule, or turn on a recipe: a bundle of ready-made rules. The
+[guide to recipes and rules](docs/recipes.md) has the whole language.
 
 ## Install
 
@@ -19,30 +37,34 @@ on `chrome://extensions` (Developer mode on).
   after the call ends. Pinned and locked tabs are never closed, and a tab with unsaved form edits is never closed
   without asking. The popup's Finished tab also lists projects whose Jira ticket is done or whose GitHub issue is
   closed, so you can close their group.
-- **Recipes** bundle rules you turn on with one switch: Duplicates, Finished, GitHub pull requests, Merged PRs, the
-  Jira ticket projects and Manual projects (a named project you add tabs to by hand). Recipe rules are read-only;
-  Customize copies one into your own rules.
-- **Your own rules** are edited in a form or as YAML, ordered by priority, and can be kept in named sections that
-  collapse and move as one block.
+- **Recipes** bundle rules you turn on with one switch: Duplicates, Finished, GitHub pull requests, Merged PRs, GitHub
+  issue projects, the Jira ticket projects and Manual projects (a named project you add tabs to by hand). Recipe
+  rules are read-only; Customize copies one into your own rules.
+- **Your own rules** are edited in a form or as YAML, or started from a sample rule, ordered by priority, and can be
+  kept in named sections that collapse and move as one block. "Test against my open tabs" shows what a rule would
+  match, and the Rules page warns when a rule above a project recipe keeps tabs out of their project's group.
 - **Connections** to GitHub (device flow or a personal access token) and Jira (scoped or classic API token, or the
   browser's Jira session) let recipes read pull request and ticket status:
   - **Merged PRs** lists tabs of pull requests that have merged, and can close them.
   - **Jira ticket projects** group a ticket's tab with the pull requests that name its key in their title or branch.
-    The popup's Projects tab and the side panel show each ticket with its status.
+  - **GitHub issue projects** group an issue's tab with the pull requests whose branch names it or that close it.
+  - The popup's Projects tab and the side panel show each ticket and issue with its status and pull requests, and
+    highlight the project of the tab you are on.
+- **Projects** can be saved from any tab group, closed when you switch tasks, reopened later and archived. With
+  project sync on, saved projects reach your other computers as bookmark folders.
+- **Backups** export your settings, rules and projects to a file, to import on another computer.
 - **See what changes and why:** a preview before a change moves or closes tabs, a History of what happened and which
   rule did it, and "Why is this tab here?" for any open tab.
 
 <details>
 <summary>More screenshots</summary>
 
-![Rules grouping GitHub tabs by repository, shown above the rules page](docs/store/images/screenshot-1-rules.png)
-![The side panel's Projects: two Jira tickets, each with its status and its pull requests](docs/store/images/screenshot-3-projects.png)
+![The popup's Duplicates tab: three pages open more than once, each with a button to close the extra copies](docs/store/images/screenshot-2-duplicates.png)
+![The side panel's Projects: two Jira tickets and a GitHub issue, each with its status and its pull requests](docs/store/images/screenshot-3-projects.png)
 ![The popup's Merged tab: four pull requests that have merged, each with a Close button](docs/store/images/screenshot-4-merged.png)
 ![The preview shown before a settings change moves tabs](docs/store/images/screenshot-5-preview.png)
 
 </details>
-
-To change what a recipe does or write rules of your own, see the [guide to recipes and rules](docs/recipes.md).
 
 ## Privacy
 
