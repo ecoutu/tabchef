@@ -508,7 +508,7 @@ export function isRequest(m: unknown): m is Request {
     case 'dupes.resolve': return num(x.newTabId) && num(x.existingTabId) && (x.choice === 'switch' || x.choice === 'keep');
     case 'recent.undo': return str(x.id);
     case 'why.forTab': case 'tab.lock': case 'tab.unlock': case 'tab.focus': return num(x.tabId);
-    case 'import.preview': return isImportSource(x.source) && isCollapse(x.collapse);
+    case 'import.preview': return isImportSource(x.source) && 'data' in x && isCollapse(x.collapse);
     case 'import.apply': return isImportSource(x.source) && 'data' in x && str(x.baseRev) && isCollapse(x.collapse);
     case 'safety.pause': return x.d === '15m' || x.d === '1h' || x.d === 'restart';
     case 'recipes.enable': return str(x.id) && (x.params === undefined || isParams(x.params)) && optRev(x);
