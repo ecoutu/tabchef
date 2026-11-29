@@ -11,7 +11,6 @@ import { join, relative, resolve, sep } from 'node:path';
 const BUDGET = 800;
 /** Paths relative to the root, with the most lines each may have. Remove an entry when its split lands. */
 const EXCEPTIONS = {
-  'engine/projects.ts': 1471, // #273
   'ui/rules-model.ts': 808,
 };
 

@@ -376,7 +376,7 @@ function manualOwnGroup(defOf: ReadonlyMap<string, ProjectDef>, p: Project, proj
  * Whether a manual entry still has its own tab: a tab with its id is open (#150, M4-R53), whatever page it shows. While
  * it has, the entry takes no other tab: not one in its group (resolveProjects), not the tab an undo reopened
  * (ProjectService.bindUndone). Ids from an earlier browser session, which Chrome reuses for other tabs, are dropped
- * after the browser starts (runtime.onStartup, ProjectService.dropStaleIds), so an open id is the entry's own tab.
+ * after the browser starts (runtime.onStartup, dropStaleIds in engine/projects/repair.ts), so an open id is the entry's own tab.
  */
 export function hasOwnTab(tabId: number | undefined, live: ReadonlySet<number>): boolean {
   return tabId !== undefined && live.has(tabId);
