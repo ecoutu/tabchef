@@ -17,6 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run check:cycles
+      - run: npm run check:size
       - run: npm run check:terms
       - run: npm run check:contrast
       - run: npm run validate:recipes
