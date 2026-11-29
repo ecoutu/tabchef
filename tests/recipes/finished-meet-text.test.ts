@@ -8,7 +8,7 @@ import { compileProgram } from '../../src/core/lang/compile';
 import { evaluateTab } from '../../src/core/lang/evaluate';
 import { defaultConfig } from '../../src/core/config/defaults';
 import { startPageWatch } from '../../src/engine/page-watch';
-import type { PageFactsMessage, WatchConfigMessage } from '../../src/engine/messages';
+import type { PageFactsMessage, WatchConfigMessage } from '../../src/engine/messages/content';
 import { builtinRecipes } from '../../src/recipes/load';
 import type { Config, TabSnap } from '../../src/core/types';
 import type { Recipe } from '../../src/core/lang/types';

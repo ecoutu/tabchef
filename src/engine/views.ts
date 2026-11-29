@@ -1,5 +1,5 @@
 // Recipe-declared popup views (M2 T17). Read-only: computes what views.list / view.data report; the view actions
-// (view.close / view.keep) live in messages.ts and act through the existing engine paths.
+// (view.close / view.keep) live in messages/handlers/views.ts and act through the existing engine paths.
 //
 // - kind 'duplicates': the M1 duplicate sets and pending asks (computed by the handler, passed in as `dupes`).
 // - kind 'list': the tabs whose evaluateTab(...).views includes the view id (showInView, ruling R26), plus
@@ -29,7 +29,7 @@ import type { Config, Snapshot, TabSnap } from '../core/types';
 import { normalizeUrl } from '../core/url/normalize';
 import type { PendingAsk } from './ask';
 import type { CloseSuggestion } from './close-executor';
-import type { DupeSetView } from './messages';
+import type { DupeSetView } from './messages/protocol';
 import type { NeedStatus, PermissionsManager } from './permissions';
 
 export type DeclaredView = View & { recipeId: string };

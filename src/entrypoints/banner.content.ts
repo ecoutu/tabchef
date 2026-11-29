@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { bannerText, type BannerAck, type BannerChoice, type BannerShowMessage, type CloseChoiceMessage } from '../engine/messages';
+import { bannerText, type BannerAck, type BannerChoice, type BannerShowMessage, type CloseChoiceMessage } from '../engine/messages/content';
 import { sendQuietly } from '../engine/send-quietly';
 
 const HOST_ID = 'tabchef-dedupe-banner';

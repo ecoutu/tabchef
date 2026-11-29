@@ -4,7 +4,7 @@
   // (R48), paused ones show their reason (R45). Read-only.
   import { onMount } from 'svelte';
   import { send } from '../../ui/send';
-  import type { ExplainView } from '../../engine/messages';
+  import type { ExplainView } from '../../engine/messages/protocol';
   import type { ExplainEntry } from '../../core/lang/explain';
 
   let { tabId }: { tabId: number } = $props();

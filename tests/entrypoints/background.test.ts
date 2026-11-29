@@ -93,11 +93,20 @@ vi.mock('../../src/engine/ask', async (orig) => ({
     onNotificationButton: vi.fn(async () => {}), onNotificationClosed: vi.fn(async () => {}), resolvePending: vi.fn(async () => {}),
   })),
 }));
-vi.mock('../../src/engine/messages', async (orig) => ({
-  ...(await orig<typeof import('../../src/engine/messages')>()),
+vi.mock('../../src/engine/messages/badge', async (orig) => ({
+  ...(await orig<typeof import('../../src/engine/messages/badge')>()),
   refreshBadge: vi.fn(async () => {}),
+}));
+vi.mock('../../src/engine/messages/handler', async (orig) => ({
+  ...(await orig<typeof import('../../src/engine/messages/handler')>()),
   createHandler: vi.fn(() => vi.fn()),
+}));
+vi.mock('../../src/engine/messages/content-handler', async (orig) => ({
+  ...(await orig<typeof import('../../src/engine/messages/content-handler')>()),
   createContentHandler: vi.fn(() => vi.fn()),
+}));
+vi.mock('../../src/engine/messages/router', async (orig) => ({
+  ...(await orig<typeof import('../../src/engine/messages/router')>()),
   createOnMessage: vi.fn(() => vi.fn()),
 }));
 vi.mock('../../src/engine/context-menu', async (orig) => ({
@@ -141,7 +150,10 @@ vi.mock('../../src/engine/connections/token-auth', async (orig) => ({
 const { afterConfigChange } = await import('../../src/engine/close-executor');
 const { createProjectMenu, installMenus, onMenuClick, refreshMenus } = await import('../../src/engine/context-menu');
 const { createAskController } = await import('../../src/engine/ask');
-const { createContentHandler, createHandler, createOnMessage, refreshBadge } = await import('../../src/engine/messages');
+const { refreshBadge } = await import('../../src/engine/messages/badge');
+const { createHandler } = await import('../../src/engine/messages/handler');
+const { createContentHandler } = await import('../../src/engine/messages/content-handler');
+const { createOnMessage } = await import('../../src/engine/messages/router');
 const { setGitHubToken } = await import('../../src/engine/connections/token-auth');
 const background = (await import('../../src/entrypoints/background')).default;
 

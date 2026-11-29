@@ -4,10 +4,13 @@ import { AnchorService } from '../engine/anchors';
 import { createAskController } from '../engine/ask';
 import { RecentlyClosed } from '../core/safety/recently-closed';
 import { WhyLog } from '../core/safety/why-log';
-import {
-  adoptReport, configRev, createContentHandler, createDebounce, createHandler, createOnMessage, isBannerChoiceMessage, isUndoChoiceMessage, refreshBadge,
-  UNDO_NOTIFICATION_PREFIX, type ContentDeps,
-} from '../engine/messages';
+import { configRev } from '../engine/config-rev';
+import { createDebounce } from '../engine/debounce';
+import { refreshBadge } from '../engine/messages/badge';
+import { isBannerChoiceMessage, isUndoChoiceMessage, UNDO_NOTIFICATION_PREFIX } from '../engine/messages/content';
+import { adoptReport, createContentHandler, type ContentDeps } from '../engine/messages/content-handler';
+import { createHandler } from '../engine/messages/handler';
+import { createOnMessage } from '../engine/messages/router';
 import { listPendingAsks } from '../engine/ask';
 import { afterConfigChange, CLOSE_ALARM_PREFIX, CLOSE_SUGGESTIONS_KEY, CloseExecutor } from '../engine/close-executor';
 import { DONE_PROJECTS_KEY } from '../engine/done-projects';
@@ -33,7 +36,7 @@ import { RateLimiter } from '../engine/connections/rate-limiter';
 import { GitHubDeviceAuth } from '../engine/connections/github-auth';
 import { TokenAuth, setGitHubToken } from '../engine/connections/token-auth';
 import { JiraAuth, JiraSessionAuth, setJiraSession, setJiraToken } from '../engine/connections/jira-auth';
-import type { ConnectionsChangedMessage } from '../engine/messages';
+import type { ConnectionsChangedMessage } from '../engine/messages/protocol';
 import { refreshPeriodMinutes, SourceService, SOURCES_ALARM } from '../engine/sources';
 
 export default defineBackground(() => {

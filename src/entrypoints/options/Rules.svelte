@@ -22,7 +22,7 @@
   import { RECIPES_GUIDE_URL, recipeHash } from '../../ui/routes';
   import { previewCounts } from '../../core/lang/preview';
   import { shadowText } from '../../core/lang/explain';
-  import type { ShadowedRule } from '../../engine/messages';
+  import type { ShadowedRule } from '../../engine/messages/protocol';
   import RuleFields from './RuleFields.svelte';
   import RuleYaml from './RuleYaml.svelte';
   import Field from './Field.svelte';

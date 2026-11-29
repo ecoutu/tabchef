@@ -2,7 +2,7 @@
 // and client-side param checks.
 import type { Config, RecipeRef } from '../core/types';
 import type { ParamDef, Recipe } from '../core/lang/types';
-import type { RecipeListItem } from '../engine/messages';
+import type { RecipeListItem } from '../engine/messages/protocol';
 import type { Needs } from '../engine/permissions';
 import { conflictingRecipes, paramProblem } from '../core/lang/compile';
 import { matchPatternProblem } from '../core/lang/schema';

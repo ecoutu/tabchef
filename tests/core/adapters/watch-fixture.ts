@@ -3,7 +3,7 @@
 import { vi } from 'vitest';
 import { startPageWatch } from '../../../src/engine/page-watch';
 import { PageFacts } from '../../../src/engine/page-facts';
-import type { PageFactsMessage } from '../../../src/engine/messages';
+import type { PageFactsMessage } from '../../../src/engine/messages/content';
 import type { Program, Rule } from '../../../src/core/lang/types';
 import { defaultConfig } from '../../../src/core/config/defaults';
 import { programOf } from '../../helpers/config';

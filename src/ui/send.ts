@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import type { Request, ResponseFor } from '../engine/messages';
+import type { Request, ResponseFor } from '../engine/messages/protocol';
 
 /** Typed request to the background worker. Resolves to an error response if the worker is unreachable. */
 export async function send<R extends Request>(req: R): Promise<ResponseFor<R>> {

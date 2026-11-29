@@ -3,7 +3,7 @@ import { normalizeUrl } from '../core/url/normalize';
 import type { Config, TabSnap } from '../core/types';
 import type { Program } from '../core/lang/types';
 import type { BrowserPort } from '../platform/browser-port';
-import type { BannerChoice, BannerShowMessage } from './messages';
+import type { BannerChoice, BannerShowMessage } from './messages/content';
 import { dedupeDecision, openerOf, withFragment, type LogEntry, type RecentlyClosedEntry } from './dedupe-handler';
 
 export const PENDING_KEY = 'dedupe.pending';

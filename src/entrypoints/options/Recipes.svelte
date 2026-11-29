@@ -23,7 +23,7 @@
   import type { Config } from '../../core/types';
   import type { ParamDef, Rule } from '../../core/lang/types';
   import { ruleOn } from '../../core/lang/compile';
-  import { isConnectionsChangedMessage, type RecipeListItem } from '../../engine/messages';
+  import { isConnectionsChangedMessage, type RecipeListItem } from '../../engine/messages/protocol';
   import type { LevelStatus, NeedStatus } from '../../engine/permissions';
   import type { PreviewResult } from '../../core/lang/preview';
   import { send } from '../../ui/send';

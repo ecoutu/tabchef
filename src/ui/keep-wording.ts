@@ -1,7 +1,7 @@
 // Keep named for what it does (#157), shared by Project home and the popup's Done prompt. With project sync on
 // (projects.sync.status `enabled`: the toggle on and the bookmarks permission granted) a kept project is written to the
 // Tabchef bookmark folder, so the words say bookmarks; otherwise keeping only saves the project.
-import type { Response, ResponseData } from '../engine/messages';
+import type { Response, ResponseData } from '../engine/messages/protocol';
 
 /**
  * Project sync is on, from a projects.sync.status answer. A failed read keeps `last` (the last known value), so one

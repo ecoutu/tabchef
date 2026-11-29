@@ -1,6 +1,6 @@
 <script lang="ts">
   import { send } from '../../../ui/send';
-  import type { DupeSetView } from '../../../engine/messages';
+  import type { DupeSetView } from '../../../engine/messages/protocol';
   import type { PendingAsk } from '../../../engine/ask';
 
   let { data, onChange }: { data: { sets: DupeSetView[]; pending: PendingAsk[]; locked?: number[] }; onChange: () => void } = $props();

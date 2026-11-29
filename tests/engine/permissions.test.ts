@@ -6,7 +6,10 @@ import { createWatchScripting, WATCH_SCRIPT_ID, type WatchRegistrationApi } from
 import { ProgramCache } from '../../src/engine/program-cache';
 import { PageFacts } from '../../src/engine/page-facts';
 import { Reconciler } from '../../src/engine/reconciler';
-import { configRev, createHandler, type HandlerDeps, type RecipeListItem } from '../../src/engine/messages';
+import { configRev } from '../../src/engine/config-rev';
+import { createHandler } from '../../src/engine/messages/handler';
+import type { HandlerDeps } from '../../src/engine/messages/handlers/deps';
+import type { RecipeListItem } from '../../src/engine/messages/protocol';
 import { builtinRecipes } from '../../src/recipes/load';
 import { defaultConfig } from '../../src/core/config/defaults';
 import { FakeBrowserPort } from '../../src/platform/fake-port';

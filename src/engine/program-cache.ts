@@ -2,7 +2,7 @@
 // dedupe (Reconciler, DedupeHandler, ask controller, badge, duplicates list) gets `get` as its getProgram.
 import { compileProgram, type CompileError } from '../core/lang/compile';
 import { builtinRecipes } from '../recipes/load';
-import { configRev } from './messages';
+import { configRev } from './config-rev';
 import type { Config } from '../core/types';
 import type { Program, Recipe } from '../core/lang/types';
 

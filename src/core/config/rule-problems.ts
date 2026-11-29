@@ -12,7 +12,7 @@ import type { ValidateError } from './validate-config.generated.js';
 /** The 9 Chrome tab-group colors. */
 export const COLORS: ReadonlySet<string> = new Set<string>(['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'] satisfies GroupColor[]);
 const DURATION_MSG = 'must be a duration like 500ms, 30s, 15m, 2h or 1d';
-/** Caps on what the watch content script can report (MAX_FACT_TEXT in src/engine/messages.ts; core can't import it). */
+/** Caps on what the watch content script can report (MAX_FACT_TEXT in src/engine/messages/content.ts; core can't import it). */
 export const MAX_PAGE_TEXT = 500;
 export const MAX_EXTRACT_NAME = 64;
 const PAGE_TEXT_MSG = `must be at most ${MAX_PAGE_TEXT} characters`;
@@ -132,7 +132,7 @@ function condProblems(c: Cond, path: string, out: Problem[], rule?: Rule, params
       if (v !== undefined && !DURATION.test(v)) out.push({ path: `${path}/age/${k}`, message: DURATION_MSG });
     }
   } else if ('pageText' in c) {
-    // I2: the watch reports needles up to MAX_FACT_TEXT (src/engine/messages.ts); a longer one could never match.
+    // I2: the watch reports needles up to MAX_FACT_TEXT (src/engine/messages/content.ts); a longer one could never match.
     const long = (n: string) => n.length > MAX_PAGE_TEXT;
     if (Array.isArray(c.pageText)) c.pageText.forEach((n, i) => { if (long(n)) out.push({ path: `${path}/pageText/${i}`, message: PAGE_TEXT_MSG }); });
     else if (long(c.pageText)) out.push({ path: `${path}/pageText`, message: PAGE_TEXT_MSG });

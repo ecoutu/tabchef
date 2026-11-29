@@ -9,7 +9,7 @@
   import { send } from '../../ui/send';
   import { requestPermissions } from '../../ui/permissions';
   import { connectionRows, endOfLocalDay, hostName, type ConnectionRow } from '../../ui/connections-model';
-  import { isConnectionsChangedMessage } from '../../engine/messages';
+  import { isConnectionsChangedMessage } from '../../engine/messages/protocol';
   import { builtinConnectionDefs, isJiraSite, jiraDef } from '../../core/connections/builtin';
   import type { ConnectionDef, ConnectionStatus } from '../../core/connections/types';
   import type { Config } from '../../core/types';

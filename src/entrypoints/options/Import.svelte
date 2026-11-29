@@ -1,6 +1,6 @@
 <script lang="ts">
   import { send } from '../../ui/send';
-  import type { ImportPreview, ImportSource } from '../../engine/messages';
+  import type { ImportPreview, ImportSource } from '../../engine/messages/protocol';
   import type { Rule } from '../../core/lang/types';
   import type { PreviewResult } from '../../core/lang/preview';
   import { previewThenApply } from '../../ui/preview-flow';

@@ -8,7 +8,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { defaultConfig } from '../../src/core/config/defaults';
 import type { Config } from '../../src/core/types';
 import type { Recipe, RecipeRef } from '../../src/core/lang/types';
-import type { RecipeListItem } from '../../src/engine/messages';
+import type { RecipeListItem } from '../../src/engine/messages/protocol';
 import type { PreviewResult } from '../../src/core/lang/preview';
 
 const send = vi.fn();

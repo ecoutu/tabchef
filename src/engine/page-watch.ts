@@ -1,7 +1,7 @@
 // The page side of the watch content script (M2 T7); src/entrypoints/watch.content.ts only wires it to the page.
 // Pulls its config with watch.hello (ruling R12), then reports page.facts whenever they change: which needles the
 // page text contains (never the text itself), selector extract values, and whether a form field was edited.
-import { MAX_EXTRACT_VALUE, MAX_FACT_ITEMS, MAX_FACT_TEXT, type PageFactsMessage, type WatchConfigMessage, type WatchHelloMessage } from './messages';
+import { MAX_EXTRACT_VALUE, MAX_FACT_ITEMS, MAX_FACT_TEXT, type PageFactsMessage, type WatchConfigMessage, type WatchHelloMessage } from './messages/content';
 import type { WatchConfig } from './page-facts';
 import { foldText } from '../core/lang/fold-text';
 

@@ -4,7 +4,7 @@ import type { RecentlyClosed, RecentlyClosedInput } from '../core/safety/recentl
 import type { TabSnap, WindowSnap } from '../core/types';
 import type { BrowserPort } from '../platform/browser-port';
 import type { AskApi } from './ask';
-import { PROTECTED_CLOSE_TEXT, UNDO_NOTIFICATION_PREFIX, undoText } from './messages';
+import { PROTECTED_CLOSE_TEXT, UNDO_NOTIFICATION_PREFIX, undoText } from './messages/content';
 
 export const RESUME_ALARM = 'resume';
 export const LOCKS_KEY = 'locks';

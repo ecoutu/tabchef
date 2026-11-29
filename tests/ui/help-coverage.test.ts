@@ -24,7 +24,7 @@ import { ruleForm } from '../../src/ui/rules-model';
 import { builtinRecipes } from '../../src/recipes/load';
 import type { Rule } from '../../src/core/lang/types';
 import type { Config } from '../../src/core/types';
-import type { RecipeListItem } from '../../src/engine/messages';
+import type { RecipeListItem } from '../../src/engine/messages/protocol';
 
 afterEach(cleanup);
 

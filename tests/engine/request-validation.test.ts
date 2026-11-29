@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isRequest, type Request } from '../../src/engine/messages';
+import type { Request } from '../../src/engine/messages/protocol';
+import { isRequest } from '../../src/engine/messages/validate';
 
 /**
  * One valid message per request type, with its required keys only (no optional ones: the tests drop each key in turn).

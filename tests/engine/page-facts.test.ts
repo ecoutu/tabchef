@@ -3,7 +3,7 @@ import { PAGE_FACTS_KEY, PAGE_HOLD_MS, PageFacts, usesPageFacts } from '../../sr
 import { defaultConfig } from '../../src/core/config/defaults';
 import type { Program, Rule } from '../../src/core/lang/types';
 import { programOf } from '../helpers/config';
-import { createContentHandler } from '../../src/engine/messages';
+import { createContentHandler } from '../../src/engine/messages/content-handler';
 import { GITHUB_PR_PAGE } from '../../src/core/adapters/github-pr-page';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 

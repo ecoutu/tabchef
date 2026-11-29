@@ -3,7 +3,7 @@
 // lifecycle actions (M4 T9: reopen, Keep, archive, unarchive, delete) and the live refresh. Each surface passes
 // its own reload and state setters, so nothing here knows about a component.
 import { browser } from 'wxt/browser';
-import { isConfigChangedMessage, type Request } from '../engine/messages';
+import { isConfigChangedMessage, type Request } from '../engine/messages/protocol';
 import { send } from './send';
 
 export const LIVE_MS = 5000;

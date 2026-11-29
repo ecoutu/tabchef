@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  adoptReport, configRev, badgeCount, createContentHandler, createDebounce, createHandler, createOnMessage, isCloseChoiceMessage, isPageFactsMessage, isRequest, isWatchHello,
-  type ContentDeps, type HandlerDeps,
-} from '../../src/engine/messages';
+import { configRev } from '../../src/engine/config-rev';
+import { createDebounce } from '../../src/engine/debounce';
+import { badgeCount } from '../../src/engine/messages/badge';
+import { isCloseChoiceMessage, isPageFactsMessage, isWatchHello } from '../../src/engine/messages/content';
+import { adoptReport, createContentHandler, type ContentDeps } from '../../src/engine/messages/content-handler';
+import { createHandler } from '../../src/engine/messages/handler';
+import type { HandlerDeps } from '../../src/engine/messages/handlers/deps';
+import { createOnMessage } from '../../src/engine/messages/router';
+import { isRequest } from '../../src/engine/messages/validate';
 import { PageFacts } from '../../src/engine/page-facts';
 import { defaultConfig } from '../../src/core/config/defaults';
 import { FakeBrowserPort } from '../../src/platform/fake-port';
@@ -337,7 +342,7 @@ describe('createContentHandler', () => {
 
   it('the TS rule cap on pageText needles equals the guard bound (I2)', async () => {
     const { MAX_PAGE_TEXT } = await import('../../src/core/config/schema');
-    const { MAX_FACT_TEXT } = await import('../../src/engine/messages');
+    const { MAX_FACT_TEXT } = await import('../../src/engine/messages/content');
     expect(MAX_PAGE_TEXT).toBe(MAX_FACT_TEXT);
   });
 

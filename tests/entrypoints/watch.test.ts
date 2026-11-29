@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startPageWatch, WATCH_SCAN_MS, MAX_EXTRACT_CHARS } from '../../src/engine/page-watch';
-import { isPageFactsMessage, MAX_FACT_ITEMS, MAX_FACT_TEXT, type PageFactsMessage, type WatchConfigMessage } from '../../src/engine/messages';
+import { isPageFactsMessage, MAX_FACT_ITEMS, MAX_FACT_TEXT, type PageFactsMessage, type WatchConfigMessage } from '../../src/engine/messages/content';
 
 type Sent = { type: string; [k: string]: unknown };
 

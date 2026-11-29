@@ -1,6 +1,8 @@
 // Recipe views (M2 T17): views.list / view.data (read-only) and the view actions view.close / view.keep.
 import { describe, expect, it, vi } from 'vitest';
-import { badgeCount, createHandler, refreshBadge, type HandlerDeps } from '../../src/engine/messages';
+import { badgeCount, refreshBadge } from '../../src/engine/messages/badge';
+import { createHandler } from '../../src/engine/messages/handler';
+import type { HandlerDeps } from '../../src/engine/messages/handlers/deps';
 import { pausedReason } from '../../src/engine/permissions';
 import { afterConfigChange } from '../../src/engine/close-executor';
 import { defaultConfig } from '../../src/core/config/defaults';
