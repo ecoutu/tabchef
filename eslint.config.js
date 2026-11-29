@@ -16,6 +16,38 @@ const dynamicImports = ({ dirs, message }) => [
 const UPWARD_DYNAMIC = dynamicImports({ dirs: ['ui', 'entrypoints'], message: UPWARD.message });
 const FROM_CORE_DYNAMIC = dynamicImports({ dirs: ['engine', 'storage', 'platform', 'recipes'], message: FROM_CORE.message });
 
+/**
+ * #286: the worker's setup functions (src/entrypoints/background) read a service that is built later through the
+ * `late` registry (late.ts). That is safe only inside a closure, which runs after every service is built. This rule
+ * reports a read made directly in a setup function's body (`late.safety.isPaused()`, `const { safety } = late`,
+ * `{ ...late }`), which compiles but throws when the worker starts. Assigning a field (`late.safety = safety`) and
+ * passing `late` on are fine.
+ * It counts enclosing functions and follows no calls: a closure that the setup body itself runs (an immediately
+ * invoked function, a `.map` callback, a local function called there) is not reported, nor is a read through an alias
+ * or a cast (`const l = late`, `(late as T).x`). The registry's own error at worker start still catches those.
+ * For the same reason a helper declared at module level that reads `late` in its own body is reported: whether that is
+ * safe depends on who calls it. The rule goes by the name `late`, so keep that name for the registry alone.
+ */
+const lateReads = {
+  meta: { type: 'problem', schema: [], messages: { early: '`late.{{name}}` is read here before that service is built. Move the read into a closure that runs after startup.' } },
+  create(context) {
+    const isLate = (n) => n?.type === 'Identifier' && n.name === 'late';
+    /** Functions around the node: the setup function is one, a closure in it makes two. */
+    const depth = (node) => context.sourceCode.getAncestors(node)
+      .filter((a) => a.type === 'ArrowFunctionExpression' || a.type === 'FunctionExpression' || a.type === 'FunctionDeclaration').length;
+    const report = (node, name) => { if (depth(node) < 2) context.report({ node, messageId: 'early', data: { name } }); };
+    return {
+      MemberExpression(node) {
+        if (!isLate(node.object)) return;
+        if (node.parent.type === 'AssignmentExpression' && node.parent.left === node && node.parent.operator === '=') return;
+        report(node, node.computed ? '[…]' : node.property.name);
+      },
+      VariableDeclarator(node) { if (isLate(node.init) && node.id.type === 'ObjectPattern') report(node, '…'); },
+      SpreadElement(node) { if (isLate(node.argument)) report(node, '…'); },
+    };
+  },
+};
+
 export default tseslint.config(
   { ignores: ['.output/**', '.output-e2e-open/**', '.wxt/**', 'node_modules/**', 'fixtures/**', 'scripts/**', 'spikes/**', '**/*.generated.js'] },
   ...tseslint.configs.recommended,
@@ -37,6 +69,12 @@ export default tseslint.config(
       'no-restricted-imports': ['error', { patterns: [UPWARD, FROM_CORE] }],
       'no-restricted-syntax': ['error', ...UPWARD_DYNAMIC, ...FROM_CORE_DYNAMIC],
     },
+  },
+  {
+    files: ['src/entrypoints/background.{ts,tsx}', 'src/entrypoints/background/**/*.{ts,tsx}'],
+    ignores: ['src/entrypoints/background/late.ts'],
+    plugins: { tabchef: { rules: { 'late-reads-in-closures': lateReads } } },
+    rules: { 'tabchef/late-reads-in-closures': 'error' },
   },
   {
     // Content scripts run in web pages; they never touch connection secrets or the code that reads them.
