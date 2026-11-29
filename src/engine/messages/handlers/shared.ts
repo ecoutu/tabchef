@@ -1,4 +1,4 @@
-import type { TabSnap } from '../../../core/types';
+import type { Snapshot, TabSnap } from '../../../core/types';
 import type { NeverCloseReason } from '../../../core/safety/never-close';
 import type { PendingAsk } from '../../ask';
 import type { BadgeDeps } from '../badge';
@@ -21,5 +21,6 @@ export interface HandlerShared {
   never: (t: TabSnap) => NeverCloseReason | undefined;
   /** Badge deps for refreshes after an action. */
   badgeDeps: BadgeDeps;
-  dupesData: () => Promise<{ sets: DupeSetView[]; pending: PendingAsk[] }>;
+  /** `of`: the snapshot the caller already has, so its other counts and the duplicates describe the same tabs. */
+  dupesData: (of?: Snapshot) => Promise<{ sets: DupeSetView[]; pending: PendingAsk[] }>;
 }

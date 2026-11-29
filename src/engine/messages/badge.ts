@@ -1,4 +1,4 @@
-import type { Config } from '../../core/types';
+import type { Config, Snapshot } from '../../core/types';
 import { neverCloseReason } from '../../core/safety/never-close';
 import { findDuplicateSets } from '../../core/dedupe/find';
 import type { PendingAsk } from '../ask';
@@ -13,9 +13,14 @@ export type BadgeDeps = Pick<HandlerDeps, 'port' | 'getSettings' | 'getProgram' 
   getConfig?: () => Promise<Config>;
 };
 
-/** Duplicate sets of the open tabs: each tab's winning dedupe override applied when the Program is known (R25). */
-export async function duplicateSets(deps: Pick<HandlerDeps, 'port' | 'getSettings' | 'getProgram' | 'now'>): Promise<DupeSet[]> {
-  const snap = await deps.port.snapshot();
+/**
+ * Duplicate sets of the open tabs: each tab's winning dedupe override applied when the Program is known (R25).
+ * `of`: the snapshot the caller already has, so that its other counts and the duplicates describe the same tabs.
+ */
+export async function duplicateSets(
+  deps: Pick<HandlerDeps, 'port' | 'getSettings' | 'getProgram' | 'now'>, of?: Snapshot,
+): Promise<DupeSet[]> {
+  const snap = of ?? await deps.port.snapshot();
   if (!deps.getProgram) return findDuplicateSets(snap.tabs, await deps.getSettings());
   const p = await deps.getProgram();
   const at = (deps.now ?? Date.now)();
@@ -24,8 +29,8 @@ export async function duplicateSets(deps: Pick<HandlerDeps, 'port' | 'getSetting
 }
 
 /** Duplicate sets with their closable extras (pinned and `isLocked` tabs are never closed) and the pending asks. */
-export async function dupesDataOf(deps: BadgeDeps): Promise<{ sets: DupeSetView[]; pending: PendingAsk[] }> {
-  const [sets, pending] = await Promise.all([duplicateSets(deps), deps.ask.listPending()]);
+export async function dupesDataOf(deps: BadgeDeps, of?: Snapshot): Promise<{ sets: DupeSetView[]; pending: PendingAsk[] }> {
+  const [sets, pending] = await Promise.all([duplicateSets(deps, of), deps.ask.listPending()]);
   return { sets: sets.map((s) => ({ ...s, closable: s.tabs.slice(1).filter((t) => !neverCloseReason(t, deps)).length })), pending };
 }
 
@@ -47,7 +52,7 @@ export async function refreshBadge(deps: BadgeDeps): Promise<void> {
   else {
     const [snap, config] = await Promise.all([deps.port.snapshot(), deps.getConfig?.()]);
     const views = await readViews(deps.views, {
-      snap, now: (deps.now ?? Date.now)(), dupes: () => dupesDataOf(deps), noStatus: true, ...(config && { config }),
+      snap, now: (deps.now ?? Date.now)(), dupes: () => dupesDataOf(deps, snap), noStatus: true, ...(config && { config }),
     });
     n = views.reduce((sum, v) => sum + (v.summary.kind === 'projects' ? 0 : v.summary.count), 0); // projects: not items to act on
   }

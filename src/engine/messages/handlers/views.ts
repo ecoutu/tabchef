@@ -10,7 +10,7 @@ const VIEW_CLOSE_REASONS: Record<string, string> = { 'merged-prs/merged': 'merge
 /** views.list / view.* : the listed views (or only `only`), computed from the snapshot, Program and stored config. */
 async function listViews({ deps, now, dupesData }: Pick<HandlerShared, 'deps' | 'now' | 'dupesData'>, d: ViewsDeps, only?: string) {
   const [snap, config] = await Promise.all([deps.port.snapshot(), deps.store.get()]);
-  return { snap, views: await readViews(d, { snap, config, now: now(), dupes: dupesData, ...(only !== undefined && { only }) }) };
+  return { snap, views: await readViews(d, { snap, config, now: now(), dupes: () => dupesData(snap), ...(only !== undefined && { only }) }) };
 }
 
 /**

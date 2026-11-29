@@ -300,6 +300,39 @@ describe('toolbar badge (R20): M1 badgeCount + Finished suggestions, nothing cou
     const views = ((await s.handle({ type: 'views.list' }, ui)) as Loose).data as { count: number }[];
     expect(views.reduce((n, v) => n + v.count, 0)).toBe(2); // the popup header total agrees with the badge
   });
+
+  it('one badge refresh reads the open tabs once: the duplicates are counted on the snapshot the views use (#290)', async () => {
+    const s = setup({ suggestions: [oauth] });
+    await s.setCfg(enable(defaultConfig(), 'finished'));
+    s.mk(2, CB); s.mk(3, CB);
+    // A tab that opens between two reads: counted from one snapshot, the badge cannot mix the two states.
+    const snapshot = s.port.snapshot.bind(s.port);
+    let reads = 0;
+    s.port.snapshot = async () => {
+      const snap = await snapshot();
+      if (++reads === 1) s.mk(4, CB);
+      return snap;
+    };
+    await refreshBadge({ ...s.deps, getConfig: s.deps.store.get, isLocked: () => false });
+    expect(reads).toBe(1);
+    expect(s.port.badge).toBe('2'); // tabs 2 and 3 only: one duplicate extra, one suggestion
+  });
+
+  it('a view listing reads the open tabs once too (#290)', async () => {
+    const s = setup({ suggestions: [oauth] });
+    await s.setCfg(enable(defaultConfig(), 'finished'));
+    s.mk(2, CB); s.mk(3, CB);
+    const snapshot = s.port.snapshot.bind(s.port);
+    let reads = 0;
+    s.port.snapshot = async () => {
+      const snap = await snapshot();
+      if (++reads === 1) s.mk(4, CB);
+      return snap;
+    };
+    const views = ((await s.handle({ type: 'views.list' }, ui)) as Loose).data as { count: number }[];
+    expect(reads).toBe(1);
+    expect(views.reduce((n, v) => n + v.count, 0)).toBe(2); // as the badge: tab 4 opened after the read
+  });
 });
 
 describe('R59 / R60: Finished shown whenever suggestions exist; the badge counts only shown views', () => {

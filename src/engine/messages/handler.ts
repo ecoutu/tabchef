@@ -1,4 +1,4 @@
-import type { TabSnap } from '../../core/types';
+import type { Snapshot, TabSnap } from '../../core/types';
 import { neverCloseReason } from '../../core/safety/never-close';
 import type { Recipe } from '../../core/lang/types';
 import type { PendingAsk } from '../ask';
@@ -29,8 +29,8 @@ export function createHandler(deps: HandlerDeps): (req: unknown, sender: Message
   /** Badge deps for refreshes after an action: kept = locked or anchor, and the stored config (R60). */
   const badgeDeps: BadgeDeps = { ...deps, isLocked: kept, getConfig: () => deps.store.get() };
 
-  function dupesData(): Promise<{ sets: DupeSetView[]; pending: PendingAsk[] }> {
-    return dupesDataOf(badgeDeps);
+  function dupesData(of?: Snapshot): Promise<{ sets: DupeSetView[]; pending: PendingAsk[] }> {
+    return dupesDataOf(badgeDeps, of);
   }
 
   /** What the domain handlers (./handlers) share. */
