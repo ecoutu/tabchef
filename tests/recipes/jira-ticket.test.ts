@@ -42,7 +42,7 @@ const TICKET = 'https://acme.atlassian.net/browse/ABC-1';
 const PR = 'https://github.com/acme/api/pull/5';
 const PR2 = 'https://github.com/acme/web/pull/9';
 /** Text only the ticket fold's pattern holds (either ticket path, #300). */
-const FOLD = '/(?:jira/)?browse/';
+const FOLD = '/(?:jira/)?browse/(';
 const JK = { pattern: '{params.keyPattern}', allow: '{params.projectPrefixes}', ignore: '{params.ignoredPrefixes}' };
 
 const tab = (tid: number, url: string, title: string, o: Partial<TabSnap> = {}): TabSnap => ({
@@ -235,13 +235,22 @@ describe('jira-ticket: dedupe key of a ticket tab (#179)', () => {
     }
   });
 
-  it('a /jira/browse/<KEY> URL with Jira\'s own query or fragment is that ticket page itself, in every variant (#300)', () => {
+  it('a /jira/browse/<KEY> URL, with or without Jira\'s own query or fragment, is the same ticket as /browse/<KEY>, in every variant (#300, #303)', () => {
     const cloud = 'https://acme.atlassian.net/jira/browse/ABC-1';
     for (const v of VARIANTS) {
       const key = keyOf(v);
-      for (const u of [cloud, `${cloud}?atlOrigin=eyJpIjoiMTIzIn0`, `${cloud}?focusedCommentId=1&page=x#c`, `${cloud}/`]) expect(key(u), `${v}: ${u}`).toBe(cloud);
+      for (const u of [cloud, `${cloud}?atlOrigin=eyJpIjoiMTIzIn0`, `${cloud}?focusedCommentId=1&page=x#c`, `${cloud}/`, 'https://acme.atlassian.net/JIRA/BROWSE/ABC-1', 'https://acme.atlassian.net/Browse/ABC-1?a=1']) {
+        expect(key(u), `${v}: ${u}`).toBe(key(TICKET));
+      }
+      expect(key(TICKET), v).toBe(TICKET);
       expect(key('https://acme.atlassian.net/wiki/jira/browse/ABC-1?a=1'), v).toBe('https://acme.atlassian.net/wiki/jira/browse/ABC-1?a=1');
+      expect(key('https://acme.atlassian.net/jira/browse/ABC-2'), v).toBe('https://acme.atlassian.net/browse/ABC-2');
     }
+  });
+
+  it('a self-hosted site with a context path folds both of its ticket paths to its own /browse/<KEY> (#303)', () => {
+    const key = keyOf('title', { jiraSite: 'jira.acme.com/tools' });
+    for (const u of ['https://jira.acme.com/tools/browse/ABC-1?a=1', 'https://jira.acme.com/tools/jira/browse/ABC-1']) expect(key(u), u).toBe('https://jira.acme.com/tools/browse/ABC-1');
   });
 
   it('folds a ticket\'s #fragment even when duplicate detection keeps fragments', () => {

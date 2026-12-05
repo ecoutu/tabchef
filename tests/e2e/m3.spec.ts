@@ -346,6 +346,25 @@ test.describe('M3 with mocked services', () => {
     expect(await recentUrls()).toContain(`${ticketUrl}?atlOrigin=eyJpIjoiMTIzIn0`);
   });
 
+  test('(i2) #303: a copy of a /jira/browse/<KEY> ticket opened at /browse/<KEY> closes into the ticket tab', async () => {
+    mock.jira.setIssue('ABC-8', issue('Two paths', 'In Progress'));
+    await send(h, { type: 'connections.disconnect', id: 'github' });
+    await send(h, { type: 'connections.disconnect', id: 'jira' });
+    await setConfig(h, withRecipe(jiraRecipe(mock.origin)));
+    await waitPastStartupGrace(h);
+    const ticketUrl = `${mock.origin}/jira/browse/ABC-8`;
+    const ticket = await openTab(h, ticketUrl);
+    await expect.poll(async () => (await tabById(ticket))?.groupId ?? -1, { timeout: 10_000 }).toBeGreaterThanOrEqual(0);
+    await new Promise((r) => setTimeout(r, 11_000)); // the ticket older than NEW_TAB_AGE_MS: only the copy is new
+
+    const copyUrl = `${mock.origin}/browse/ABC-8?atlOrigin=eyJpIjoiMTIzIn0`;
+    const copy = await openTab(h, copyUrl);
+    await expect.poll(() => tabById(copy), { timeout: 8000 }).toBeUndefined();
+    const kept = await h.sw.evaluate(async (id) => { const t = await chrome.tabs.get(id); return { url: t.url, active: t.active }; }, ticket);
+    expect(kept).toEqual({ url: ticketUrl, active: true });
+    expect(await recentUrls()).toContain(copyUrl);
+  });
+
   test('(j) #179: a board copy from a shared link (&atlOrigin=) closes into the board tab, before Jira strips the param', async () => {
     mock.jira.setIssue('SCRUM-1', issue('Login', 'In Progress'));
     await send(h, { type: 'connections.disconnect', id: 'jira' });
