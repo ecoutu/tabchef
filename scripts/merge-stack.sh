@@ -23,7 +23,10 @@
 # Every PR title must be a Conventional Commit (same regex as .github/workflows/pr-title.yml); it becomes the squash
 # commit title. Validation happens before anything is touched.
 #
-# Usage: scripts/merge-stack.sh [--fast-forward|--single-release|--bottom-up] [--dry-run] PR1 PR2 ... PRN
+# Usage: scripts/merge-stack.sh [--fast-forward|--single-release|--bottom-up] [--dry-run] [PR1 PR2 ... PRN]
+# With no PR numbers it lands the chain of open PRs from main up. It starts from your PR on main (the one another PR
+# is stacked on, when you have several there), then refuses where more than one PR targets the same branch, or where
+# the chain reaches a draft or a PR not assigned to you.
 # A PR that GitHub closed because its base branch was force-pushed can't be reopened; the script says so and prints
 # the command for a replacement PR.
 #
@@ -46,7 +49,6 @@ for arg in "$@"; do
     *) prs+=("$arg") ;;
   esac
 done
-[ "${#prs[@]}" -ge 1 ] || { echo "usage: $0 [--fast-forward|--single-release|--bottom-up] [--dry-run] PR..." >&2; exit 2; }
 
 run() { if [ "$dry" = 1 ]; then echo "+ $*"; else "$@"; fi; }
 
@@ -70,15 +72,61 @@ closed_by_base_push() {
 }
 
 # Verify the chain and titles before touching anything (one gh call for the whole stack).
-listing=$(gh pr list --state all --limit 1000 --json number,state,baseRefName,headRefName,headRefOid,title \
-  --jq '.[] | [.number, .state, .baseRefName, .headRefName, .headRefOid, .title] | @tsv')
+row_jq='.[] | [.number, .state, .baseRefName, .headRefName, .headRefOid, .title, ([.assignees[].login] | join(","))'
+row_jq+=', .isDraft]'
+listing=$(gh pr list --state all --limit 1000 \
+  --json number,state,baseRefName,headRefName,headRefOid,title,assignees,isDraft --jq "$row_jq | @tsv")
+if [ "${#prs[@]}" -eq 0 ]; then
+  # Walk the chain up from main through every open PR (anyone's): the PR based on main, then the one based on its
+  # branch, and so on. A PR that isn't yours, or a draft, stops it: landing only the PRs below would delete the branch
+  # the next PR is based on.
+  me=$(gh api user --jq .login)
+  open=$(awk -F'\t' '$2 == "OPEN"' <<<"$listing")
+  mine=$(awk -F'\t' -v me="$me" '("," $7 ",") ~ ("," me ",")' <<<"$open")
+  [ -n "$mine" ] || { echo "no open PRs assigned to $me" >&2; exit 1; }
+  # Other PRs on main (Renovate's, other people's, your standalone ones) don't block: landing the stack never deletes
+  # main. Of yours on main, the stack starts from the one another PR is stacked on.
+  row=$(awk -F'\t' '$3 "" == "main"' <<<"$mine")
+  [ -n "$row" ] || { echo "none of your open PRs targets main: pass the PRs in order" >&2; exit 1; }
+  if [ "$(wc -l <<<"$row")" -gt 1 ]; then
+    stacked=$(awk -F'\t' -v bases="$(cut -f3 <<<"$open")" \
+      'BEGIN { n = split(bases, b, "\n"); for (i = 1; i <= n; i++) based[b[i]] = 1 } ($4 in based)' <<<"$row")
+    [ -z "$stacked" ] || row=$stacked
+    [ "$(wc -l <<<"$row")" -eq 1 ] || {
+      echo "more than one of your open PRs on main could start the stack ($(cut -f1 <<<"$row" | sed 's/^/#/' |
+        paste -sd' ')): pass the PRs to land in order" >&2
+      exit 1
+    }
+  fi
+  base=main
+  while [ -n "$row" ]; do
+    [ "$(wc -l <<<"$row")" -eq 1 ] || {
+      echo "more than one open PR targets $base ($(cut -f1 <<<"$row" | sed 's/^/#/' | paste -sd' ')):" \
+        "restack them into one line, or pass the PRs to land in order" >&2
+      exit 1
+    }
+    # cut, not read: an empty assignee column would shift the fields after it.
+    n=$(cut -f1 <<<"$row"); head=$(cut -f4 <<<"$row")
+    [[ ",$(cut -f7 <<<"$row")," == *",$me,"* ]] || {
+      echo "#$n ($base -> $head) isn't assigned to you: pass the PRs to land in order" >&2
+      exit 1
+    }
+    [ "$(cut -f8 <<<"$row")" != true ] || { echo "#$n is a draft: mark it ready, or pass the PRs to land" >&2; exit 1; }
+    for p in "${prs[@]}"; do [ "$p" != "$n" ] || { echo "the PR chain loops at #$n" >&2; exit 1; }; done
+    prs+=("$n"); base=$head
+    row=$(awk -F'\t' -v b="$base" '$3 "" == b ""' <<<"$open")
+  done
+  echo "Stack from main: ${prs[*]/#/#}"
+  left=$(( $(wc -l <<<"$mine") - ${#prs[@]} ))
+  [ "$left" -eq 0 ] || echo "note: $left of your open PRs are not in the chain from main and are left out" >&2
+fi
 titles=(); heads=(); oids=()
 prev_head=""
 for i in "${!prs[@]}"; do
   pr=${prs[$i]}
   row=$(awk -F'\t' -v n="$pr" '$1 == n' <<<"$listing")
   [ -n "$row" ] || { echo "PR #$pr not found" >&2; exit 1; }
-  IFS=$'\t' read -r _ state base head oid title <<<"$row"
+  IFS=$'\t' read -r _ state base head oid title _ <<<"$row"
   case "$state" in
     OPEN) ;;
     MERGED) echo "PR #$pr is already merged" >&2; exit 1 ;;

@@ -8,17 +8,19 @@ const SCRIPT = 'scripts/merge-stack.sh';
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-// A fake `gh`: `pr list` prints $FAKE_PRS, `api` prints $FAKE_FORCE_PUSHED; every call is logged to $FAKE_LOG.
+// A fake `gh`: `pr list` prints $FAKE_PRS, `api user` prints "me", any other `api` call prints $FAKE_FORCE_PUSHED;
+// every call is logged to $FAKE_LOG.
 const FAKE_GH = `#!/usr/bin/env bash
 echo "$*" >> "$FAKE_LOG"
 case "$1 $2" in
   "pr list") printf '%s' "$FAKE_PRS" ;;
+  "api user") echo me ;;
   "api "*) echo "\${FAKE_FORCE_PUSHED:-false}" ;;
   *) echo "unexpected gh call: $*" >&2; exit 9 ;;
 esac
 `;
 
-type Pr = [number: number, state: string, base: string, head: string, title: string];
+type Pr = [number: number, state: string, base: string, head: string, title: string, assignee?: string, draft?: boolean];
 
 /** Runs a --single-release dry run of `args` against the fake gh listing `prs`. */
 function run(prs: Pr[], args: string[], forcePushed = false) {
@@ -27,7 +29,8 @@ function run(prs: Pr[], args: string[], forcePushed = false) {
   writeFileSync(join(dir, 'gh'), FAKE_GH, { mode: 0o755 });
   const log = join(dir, 'calls.log');
   writeFileSync(log, '');
-  const tsv = prs.map(([n, s, b, h, t]) => [n, s, b, h, `oid${n}`, t].join('\t') + '\n').join('');
+  const tsv = prs.map(([n, s, b, h, t, a = 'me', d = false]) => [n, s, b, h, `oid${n}`, t, a, d].join('\t') + '\n')
+    .join('');
   const r = spawnSync('bash', [SCRIPT, '--single-release', '--dry-run', ...args], {
     encoding: 'utf8',
     env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAKE_PRS: tsv, FAKE_LOG: log,
@@ -76,6 +79,79 @@ describe('merge-stack.sh validation', () => {
     expect(r.status).toBe(1);
     expect(r.out).toContain('PR #2 is closed');
     expect(r.out).not.toContain('force-pushed');
+  });
+});
+
+describe('merge-stack.sh with no PR numbers', () => {
+  it('lands the chain of your open PRs from main', () => {
+    const r = run([...STACK].reverse(), []);
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('Stack from main: #1 #2 #3');
+    expect(r.out).toContain('Done (single-release).');
+  });
+  it('leaves out PRs that are merged, assigned to someone else, or off the chain', () => {
+    const r = run([...STACK, [4, 'MERGED', 'main', 'd', 'fix: four'], [5, 'OPEN', 'elsewhere', 'e', 'fix: five', 'other'],
+      [6, 'OPEN', 'gone', 'f', 'fix: six']], []);
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('Stack from main: #1 #2 #3');
+    expect(r.out).toContain('1 of your open PRs are not in the chain from main');
+  });
+  it('refuses when more than one open PR targets the same branch', () => {
+    const r = run([...STACK, [4, 'OPEN', 'a', 'd', 'fix: four']], []);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('more than one open PR targets a (#2 #4)');
+    expect(r.out).not.toContain('Done');
+  });
+  it('starts from your PR on main that another PR is stacked on, ignoring other PRs on main', () => {
+    const r = run([...STACK, [8, 'OPEN', 'main', 'renovate/x', 'chore(deps): bump', ''],
+      [9, 'OPEN', 'main', 'lone', 'fix: nine']], []);
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('Stack from main: #1 #2 #3');
+    expect(r.out).toContain('Done (single-release).');
+  });
+  it('lands your only PR on main, ignoring PRs on main that are not yours', () => {
+    const r = run([[9, 'OPEN', 'main', 'lone', 'fix: nine'], [8, 'OPEN', 'main', 'renovate/x', 'chore(deps): bump', '']],
+      []);
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('Stack from main: #9');
+  });
+  it('refuses when more than one of your PRs on main has a PR stacked on it', () => {
+    const r = run([...STACK, [5, 'OPEN', 'main', 'five', 'fix: five'], [6, 'OPEN', 'five', 'six', 'fix: six']], []);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('more than one of your open PRs on main could start the stack (#1 #5)');
+  });
+  it('refuses when several of your PRs on main stand alone', () => {
+    const r = run([FIRST, [5, 'OPEN', 'main', 'five', 'fix: five']], []);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('more than one of your open PRs on main could start the stack (#1 #5)');
+  });
+  it('compares branch names as text, not numbers', () => {
+    const r = run([[1, 'OPEN', 'main', '1.0', 'fix: one'], [2, 'OPEN', '1', 'b', 'fix: two']], []);
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('Stack from main: #1\n');
+  });
+  it('refuses a chain broken by a PR not assigned to you, instead of landing the PRs below it', () => {
+    const r = run([FIRST, [2, 'OPEN', 'a', 'b', 'feat(x): two', ''], [3, 'OPEN', 'b', 'c', 'fix: three']], []);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("#2 (a -> b) isn't assigned to you");
+    expect(r.out).not.toContain('Done');
+  });
+  it('refuses when someone else\'s PR is stacked on top of yours', () => {
+    const r = run([...STACK, [4, 'OPEN', 'c', 'd', 'fix: four', 'other']], []);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("#4 (c -> d) isn't assigned to you");
+    expect(r.out).not.toContain('Done');
+  });
+  it('refuses a draft in the stack', () => {
+    const r = run([FIRST, [2, 'OPEN', 'a', 'b', 'feat(x): two', 'me', true]], []);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('#2 is a draft');
+    expect(r.out).not.toContain('Done');
+  });
+  it('refuses when none of your open PRs targets main', () => {
+    const r = run([[2, 'OPEN', 'a', 'b', 'feat(x): two']], []);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('none of your open PRs targets main');
   });
 });
 
