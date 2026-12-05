@@ -669,6 +669,68 @@ describe('Reconciler: updateGroup {title} (M3-R41), through project overrides (T
   });
   const projectsOf = (m: Map<number, GroupTarget | null>) => ({ targets: vi.fn(async () => m), previewTargets: vi.fn(async () => m) });
 
+  // #299: after a browser restart or an extension update, storage.session is empty, so Tabchef knows a restored
+  // project group only while a tab targets it. Once the project is gone, its group must still be Tabchef's, so its
+  // tab moves on to the group of the rule it matches now, and is not left behind in what looks like a user's group.
+  it('a restored project group is remembered while targeted, so its tab moves to its rule\'s group once the project is gone (#299)', async () => {
+    const repoCfg: Config = withGroupRules([{ ...rule('gh', 'github.com/:org/:repo/*', '{repo}', 'grey'), name: 'Repos' }]);
+    const f = world();
+    f.addTab(tab(1, 'https://github.com/acme/api/issues/7', { groupId: 7 }));
+    // Already as the project wants it (title and color), so the first pass changes nothing: no op adopts it.
+    f.addGroup({ id: 7, windowId: 1, title: 'acme/api#7 · Fix login', color: 'blue', collapsed: false });
+    // The project ranks above the repository rule, as github-issue/issue does above github-prs/group-by-repo.
+    const targets = new Map<number, GroupTarget | null>([[1, { ...target('acme/api#7 · Fix login', 'acme/api#7'), ruleIndex: -1 }]]);
+    const r = new Reconciler(f, async () => programOf(repoCfg), { projects: projectsOf(targets) });
+    const st = await r.liveState();
+    expect(st.managedTitles.size).toBe(0); // nothing remembered: a fresh session
+    await r.flush();
+    expect(groupOf(f, 1)).toBe('acme/api#7 · Fix login');
+    expect(mutations(f)).toEqual([]);
+
+    // The tab goes to the repository's pull request list: it is no longer the issue, so the project is gone.
+    setUrl(f, 1, 'https://github.com/acme/api/pulls');
+    targets.clear();
+    await r.flush();
+    expect(groupOf(f, 1)).toBe('api');
+    expect(f.state.groups.map((g) => g.title)).toEqual(['api']);
+  });
+
+  // #299: a project group restored after the first flush (a late session restore, a window reopened from history) or
+  // targeted only on a later flush (its tab held while loading, Tabchef paused) is Tabchef's all the same.
+  it('a project group that is first targeted on a later flush still moves its tab on once the project is gone (#299)', async () => {
+    const repoCfg: Config = withGroupRules([{ ...rule('gh', 'github.com/:org/:repo/*', '{repo}', 'grey'), name: 'Repos' }]);
+    const f = world();
+    const targets = new Map<number, GroupTarget | null>();
+    const r = new Reconciler(f, async () => programOf(repoCfg), { projects: projectsOf(targets) });
+    await r.flush(); // the session state is made: no group is open yet
+    f.addTab(tab(1, 'https://github.com/acme/api/issues/7', { groupId: 7 }));
+    f.addGroup({ id: 7, windowId: 1, title: 'acme/api#7 · Fix login', color: 'blue', collapsed: false });
+    targets.set(1, { ...target('acme/api#7 · Fix login', 'acme/api#7'), ruleIndex: -1 });
+    await r.flush();
+    expect(mutations(f)).toEqual([]); // already as the project wants it: no op adopts it
+
+    setUrl(f, 1, 'https://github.com/acme/api/pulls');
+    targets.clear();
+    await r.flush();
+    expect(groupOf(f, 1)).toBe('api');
+    expect(f.state.groups.map((g) => g.title)).toEqual(['api']);
+  });
+
+  // M4 T8: a group the user saved as a Manual project stays theirs: once nothing targets it, its tabs stay.
+  it('leaves a group saved as a Manual project, once its project no longer targets it (#299)', async () => {
+    const f = world();
+    f.addTab(tab(1, OTHER, { groupId: 7 }));
+    f.addGroup({ id: 7, windowId: 1, title: 'Trip', color: 'blue', collapsed: false });
+    const targets = new Map<number, GroupTarget | null>([[1, { ...target('Trip', 'manual-project:trip'), strict: false, unordered: true }]]);
+    const r = new Reconciler(f, async () => programOf(config), { projects: projectsOf(targets) });
+    await r.flush();
+    expect(mutations(f)).toEqual([]);
+    targets.clear(); // e.g. the Manual projects recipe is turned off
+    await r.flush();
+    expect(mutations(f)).toEqual([]);
+    expect(groupOf(f, 1)).toBe('Trip');
+  });
+
   it('passes the title to the port, adopts the new title and re-keys its creation number', async () => {
     const f = world();
     f.addTab(tab(1, OTHER, { groupId: 7 }));
@@ -866,6 +928,58 @@ describe('Reconciler: titles of groups that are gone (stale managedTitles)', () 
     const before = f.calls.length;
     await r.flush();
     expect(mutations({ calls: f.calls.slice(before) } as FakeBrowserPort)).toEqual([]);
+    expect([groupOf(f, 2), groupOf(f, 3)]).toEqual(['Media', 'Media']);
+  });
+
+  // #299 must not claim a hand-made group: only a project's target claims a group, never a plain rule's.
+  const LOOSE: Config = withGroupRules([{ ...rule('media', 'https://youtube.com/**', 'Media', 'blue'), strict: false }]);
+  /** A hand-made "Media" group, the rule's color, with a tab the non-strict rule targets and one it does not. */
+  const handMadeMedia = (f: FakeBrowserPort): void => {
+    f.addTab(tab(2, YT, { groupId: 50 }));
+    f.addTab(tab(3, OTHER, { groupId: 50 }));
+    f.addGroup({ id: 50, windowId: 1, title: 'Media', color: 'blue', collapsed: false });
+  };
+
+  it('leaves a hand-made group the user\'s when a rule targets it but changes nothing, once the rule is removed (#299, #126)', async () => {
+    const f = world();
+    let cfg = LOOSE;
+    const r = new Reconciler(f, async () => programOf(cfg));
+    await r.flush(); // the session state is made: no group is open
+    handMadeMedia(f);
+    await r.flush();
+    expect(mutations(f)).toEqual([]); // targeted, but nothing to change: no op adopts it
+    expect((await rt()).managedTitles).not.toContain('Media');
+    cfg = config; // the rule is removed: nothing targets "Media" any more
+    await r.flush();
+    expect(mutations(f)).toEqual([]);
+    expect([groupOf(f, 2), groupOf(f, 3)]).toEqual(['Media', 'Media']);
+  });
+
+  it('leaves a hand-made group open at a browser restart that a rule targets, once the rule is removed (#299, #126)', async () => {
+    const f = world();
+    let cfg = LOOSE;
+    handMadeMedia(f); // already open when the session state is made, as after a browser restart
+    const r = new Reconciler(f, async () => programOf(cfg));
+    await r.flush();
+    expect(mutations(f)).toEqual([]); // targeted, but nothing to change: no op adopts it
+    expect((await rt()).managedTitles).not.toContain('Media');
+    cfg = config; // the rule is removed: nothing targets "Media" any more
+    await r.flush();
+    expect(mutations(f)).toEqual([]);
+    expect([groupOf(f, 2), groupOf(f, 3)]).toEqual(['Media', 'Media']);
+  });
+
+  it('leaves a hand-made group the user\'s across a service-worker restart, once the rule that targeted it is removed (#299, #126)', async () => {
+    const f = world();
+    let cfg = LOOSE;
+    await new Reconciler(f, async () => programOf(cfg)).flush();
+    handMadeMedia(f);
+    const r = new Reconciler(f, async () => programOf(cfg)); // the worker restarts: state comes from storage.session
+    await r.flush();
+    expect((await rt()).managedTitles).not.toContain('Media');
+    cfg = config;
+    await r.flush();
+    expect(mutations(f)).toEqual([]);
     expect([groupOf(f, 2), groupOf(f, 3)]).toEqual(['Media', 'Media']);
   });
 

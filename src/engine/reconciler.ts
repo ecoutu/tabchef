@@ -397,6 +397,7 @@ export class Reconciler {
   private track(snap: Snapshot, st: LiveState, pre: Targets, firstPass: boolean): void {
     const { managed } = pre;
     st.managedTabs = new Map(snap.tabs.filter((t) => managed.has(t.groupId)).map((t) => [t.id, t.groupId]));
+    this.claimProjectGroups(snap, st, pre);
     const pendingTitles = [...st.pendingTitles.values()].map((p) => p.title);
     syncCreationOrder(snap, managed, st.creationOrder, { pendingTitles, absent: st.creationAbsent, count: firstPass });
     this.pruneManagedTitles(snap, st, new Set(pendingTitles), firstPass);
@@ -407,6 +408,21 @@ export class Reconciler {
       else if (!st.leaveAloneUrls.has(id)) st.leaveAloneUrls.set(id, withoutFragment(url));
     }
     for (const id of st.leaveAloneUrls.keys()) if (!st.leaveAlone.has(id)) st.leaveAloneUrls.delete(id);
+  }
+
+  /**
+   * #299: Tabchef remembers the groups it made in storage.session, which a browser restart, an extension reload or an
+   * update empties. A group a project's tab targets by its exact title is Tabchef's, as adopt() would make it on any op,
+   * so it stays Tabchef's once its project is gone and its tabs move on to the group they match now. Only the targets of
+   * a recipe that joins by rules claim this way (a tab added to such a project by hand too): their titles name one issue
+   * or ticket, where a plain rule's ("Media") may be a group the user made (#126), and a Manual-only project's
+   * (`unordered`) may be the user's own group they saved (M4 T8).
+   * Claiming by title alone takes nothing new: while targeted, every group with that title is already managed and
+   * strict (planTargets, ruleFor), and its tab either sits in it or an op joins it and adopts the title.
+   */
+  private claimProjectGroups(snap: Snapshot, st: LiveState, pre: Targets): void {
+    const titles = new Set([...pre.matches.values()].flatMap((m) => (m.titleMatches && !m.unordered ? [m.title] : [])));
+    for (const g of snap.groups) if (pre.managed.has(g.id) && titles.has(g.title)) st.managedTitles.add(g.title);
   }
 
   /**
