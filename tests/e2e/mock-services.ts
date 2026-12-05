@@ -22,6 +22,8 @@ export interface MockServices {
     setIssue(key: string, info: MockGhIssue): void;
     /** The next API request (any endpoint) answers `status` with `headers` instead. One-shot. */
     failNext(status: number, headers?: Record<string, string>): void;
+    /** While set, every API request (any endpoint) answers `status`, after failNext's one-shot failures; undefined stops it. */
+    failAll(status: number | undefined): void;
     /** API requests received so far (/graphql and /user; page loads are not counted). */
     readonly requests: number;
   };
@@ -91,6 +93,7 @@ export async function startMockServices(): Promise<MockServices> {
   const prs = new Map<string, MockPr>();
   const ghIssues = new Map<string, MockGhIssue>();
   const failures: { status: number; headers: Record<string, string> }[] = [];
+  let failing: number | undefined;
   let requests = 0;
   const issues = new Map<string, MockIssue>();
   let jiraRequests = 0;
@@ -103,7 +106,7 @@ export async function startMockServices(): Promise<MockServices> {
     };
     if (url.pathname === '/graphql' || url.pathname === '/user') {
       requests++;
-      const fail = failures.shift();
+      const fail = failures.shift() ?? (failing !== undefined ? { status: failing, headers: {} } : undefined);
       if (fail) {
         const message = fail.status === 401 ? 'Bad credentials' : fail.status === 403 ? 'You have exceeded a secondary rate limit.' : 'Error';
         json(fail.status, { message }, fail.headers);
@@ -211,6 +214,7 @@ setTimeout(() => { const u = new URL(location.href); u.searchParams.delete('atlO
       setPr: (key, info) => { prs.set(key, info); },
       setIssue: (key, info) => { ghIssues.set(key.toLowerCase(), info); },
       failNext: (status, headers = {}) => { failures.push({ status, headers }); },
+      failAll: (status) => { failing = status; },
       get requests() { return requests; },
     },
     close: () => new Promise<void>((r) => {
