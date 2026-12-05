@@ -11,8 +11,12 @@ name: Project board
 on:
   issues:
     types: [opened, reopened, transferred, closed]
-  # pull_request_target: no checkout, so code from the PR never runs; it only reads PR metadata.
-  pull_request_target:
+  # pull_request, not pull_request_target: GitHub blocks pull_request_target on public repositories by default (#304).
+  # A PR from a branch of this repository gets PROJECT_TOKEN and a write GITHUB_TOKEN; fork PRs, and events Dependabot
+  # triggers, get neither, so the job skips them (below). Unlike pull_request_target, pull_request doesn't run while a
+  # PR has a merge conflict: a conflicted PR isn't added, moved or given a milestone until the conflict is resolved and
+  # one of these events fires again, and one closed without merging stays where it was on the board.
+  pull_request:
     types: [opened, reopened, ready_for_review, converted_to_draft, edited, closed]
 
 permissions:
@@ -24,7 +28,9 @@ concurrency:
 
 jobs:
   board:
-    if: ${{ vars.PROJECT_NUMBER != '' }}
+    if: >-
+      ${{ vars.PROJECT_NUMBER != '' && (github.event_name != 'pull_request'
+          || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Milestone from the closed issue
