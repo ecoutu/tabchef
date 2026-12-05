@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ERROR_RETRY_ALARM, ErrorRetry } from '../../../src/engine/connections/error-retry';
 import type { ConnectionState } from '../../../src/core/connections/types';
+import { fakeAlarms, sessionArea } from '../../helpers/worker-state';
 
 type Status = { id: string; state: ConnectionState };
 
@@ -13,46 +14,31 @@ type Status = { id: string; state: ConnectionState };
 function rig(o: { period?: number } = {}) {
   let clock = Date.parse('2026-12-05T10:00:00Z');
   const states: Record<string, ConnectionState> = { github: 'error', jira: 'ok' };
-  const alarms = new Map<string, { delay: number; scheduledTime: number }>();
-  const session: Record<string, unknown> = {};
-  const create = vi.fn(async (name: string, info: { delayInMinutes: number }) => {
-    alarms.set(name, { delay: info.delayInMinutes, scheduledTime: clock + info.delayInMinutes * 60_000 });
-  });
-  const clear = vi.fn(async (name: string) => alarms.delete(name));
-  const get = vi.fn(async (name: string) => { const a = alarms.get(name); return a && { name, scheduledTime: a.scheduledTime }; });
-  const sessionGet = vi.fn(async (k: string | string[]) => (typeof k === 'string' && k in session ? { [k]: structuredClone(session[k]) } : {}));
+  const alarms = fakeAlarms(() => clock);
+  const session = sessionArea();
   const refresh = vi.fn(async () => {});
   const statesFn = vi.fn(async (): Promise<Status[]> => Object.entries(states).map(([id, state]) => ({ id, state })));
   const periodMinutes = vi.fn(async () => o.period ?? 5);
-  const worker = () => new ErrorRetry({
-    alarms: { create, clear, get },
-    session: {
-      get: sessionGet,
-      set: async (items) => { Object.assign(session, structuredClone(items)); },
-      remove: async (k) => { for (const x of [k].flat()) delete session[x]; },
-    },
-    states: statesFn,
-    refresh,
-    periodMinutes,
-  });
+  const worker = () => new ErrorRetry({ alarms, session, states: statesFn, refresh, periodMinutes });
   const status = (id: string): Status => ({ id, state: states[id]! });
-  const pending = () => alarms.get(ERROR_RETRY_ALARM)?.delay;
+  const pending = () => alarms.alarms.get(ERROR_RETRY_ALARM)?.delayInMinutes;
   /**
    * The retry alarm fires: Chrome removes it, then (in a fresh worker by default) the startup re-emit of every
    * connection and the alarm event. Returns the next retry's delay.
    */
   const fire = async (w = worker(), reemit: 'before' | 'during' | 'none' = 'before') => {
-    const a = alarms.get(ERROR_RETRY_ALARM)!;
-    expect(a).toBeDefined();
+    const a = alarms.take(ERROR_RETRY_ALARM);
     clock = a.scheduledTime;
-    alarms.delete(ERROR_RETRY_ALARM);
     const all = Object.keys(states).map(status);
     if (reemit === 'before') for (const s of all) await w.statusChanged(s);
     if (reemit === 'during') refresh.mockImplementationOnce(async () => { for (const s of all) void w.statusChanged(s); });
     await w.onAlarm(a.scheduledTime);
     return pending();
   };
-  return { worker, fire, status, pending, states, alarms, session, create, clear, get, refresh, statesFn, sessionGet, periodMinutes };
+  return {
+    worker, fire, status, pending, states, refresh, statesFn, periodMinutes,
+    alarms: alarms.alarms, create: alarms.create, clear: alarms.clear, get: alarms.get, session: session.data, sessionGet: session.get,
+  };
 }
 
 describe('ErrorRetry', () => {

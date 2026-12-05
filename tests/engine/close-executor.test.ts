@@ -12,6 +12,7 @@ import type { Config, TabSnap } from '../../src/core/types';
 import type { Program, Rule } from '../../src/core/lang/types';
 import type { WhyEntry } from '../../src/core/safety/why-log';
 import { programOf } from '../helpers/config';
+import { fakeAlarms, sessionKv } from '../helpers/worker-state';
 
 type NewTab = Omit<TabSnap, 'index' | 'groupId'> & Partial<Pick<TabSnap, 'index' | 'groupId'>>;
 const CB = 'https://example.com/cb?code=1';
@@ -24,8 +25,8 @@ const closeRule = (close: { after?: string; mode?: 'auto' | 'suggest' } = { afte
 });
 const cfgOf = (rules: Rule[]): Config => ({ ...defaultConfig(), rules, order: rules.map((r) => `user/${r.id}`) });
 
-/** One worker: a CloseExecutor over a real SafetyService, sharing `store` (storage.session) and `port` across restarts. */
-function worker(env: { port: FakeBrowserPort; store: Map<string, unknown>; cfg: { c: Config } }, over: Partial<CloseExecutorDeps> = {}, program?: Program) {
+/** One worker: a CloseExecutor over a real SafetyService, sharing `store` (storage.session), `alarms` and `port` across restarts. */
+function worker(env: Env, over: Partial<CloseExecutorDeps> = {}, program?: Program) {
   const { port, store, cfg } = env;
   const logs: WhyEntry[] = [];
   const recentlyClosed = new RecentlyClosed();
@@ -36,13 +37,13 @@ function worker(env: { port: FakeBrowserPort; store: Map<string, unknown>; cfg: 
   });
   const toast = vi.spyOn(safety, 'toast').mockResolvedValue();
   const banner = vi.fn(async () => true);
-  const alarms = new Map<string, number>();
-  const alarmApi = { create: vi.fn((n: string, when: number) => { alarms.set(n, when); }), clear: vi.fn((n: string) => { alarms.delete(n); }) };
+  const alarms = env.alarms.alarms;
+  const alarmApi = env.alarms.at;
   const facts = new Map<number, { texts: string[]; extracts: Record<string, string>; formEdited: boolean }>();
   const deps: CloseExecutorDeps = {
     safety, recentlyClosed, log: { add: (e) => { logs.push(e); } }, facts: { get: (id) => facts.get(id) }, banner,
     alarms: alarmApi,
-    session: { get: async (k) => structuredClone(store.get(k)), set: async (k, v) => { store.set(k, structuredClone(v)); } },
+    session: store,
     ...over,
   };
   const ex = new CloseExecutor(port, async () => program ?? programOf(cfg.c), deps);
@@ -50,11 +51,12 @@ function worker(env: { port: FakeBrowserPort; store: Map<string, unknown>; cfg: 
   return { ex, safety, toast, banner, alarms, alarmApi, logs, recentlyClosed, facts, closes };
 }
 
+type Env = ReturnType<typeof env>;
 function env(rules: Rule[] = [closeRule()]) {
   const port = new FakeBrowserPort();
   port.addWindow(1, { focused: true });
   port.addWindow(2);
-  return { port, store: new Map<string, unknown>(), cfg: { c: cfgOf(rules) } };
+  return { port, store: sessionKv(), alarms: fakeAlarms(() => Date.now()), cfg: { c: cfgOf(rules) } };
 }
 
 describe('CloseExecutor', () => {
@@ -72,7 +74,7 @@ describe('CloseExecutor', () => {
     const w = worker(e);
     await w.ex.onCommitted(2);
     await w.ex.evaluate(2);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toEqual([expect.objectContaining({ tabId: 2, url: CB, ruleKey: 'user/cb', fireAt: 1_003_000 })]);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual([expect.objectContaining({ tabId: 2, url: CB, ruleKey: 'user/cb', fireAt: 1_003_000 })]);
     await vi.advanceTimersByTimeAsync(2_999);
     expect(w.closes()).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
@@ -80,7 +82,7 @@ describe('CloseExecutor', () => {
     expect(w.recentlyClosed.list()).toEqual([expect.objectContaining({ url: CB, reason: 'Callback', ruleId: 'user/cb', windowId: 1, tabId: 2 })]);
     expect(w.logs).toContainEqual(expect.objectContaining({ tabId: 2, ruleId: 'user/cb', action: 'auto-close' }));
     expect(w.toast).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ url: CB }), expect.objectContaining({ id: 1 }));
-    expect(e.store.get(PENDING_CLOSES_KEY)).toEqual([]);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual([]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(w.closes()).toEqual([2]);
   });
@@ -107,10 +109,10 @@ describe('CloseExecutor', () => {
     const factsFor = vi.fn((id: number, u?: string) => (id === 2 && u === url ? { 'rec/merged': { data: { state } } } : undefined));
     const w = worker(e, { sources: { factsFor } }, program);
     await w.ex.evaluate(2);
-    expect(e.store.get(PENDING_CLOSES_KEY) ?? []).toEqual([]);
+    expect(e.store.data[PENDING_CLOSES_KEY] ?? []).toEqual([]);
     state = 'merged';
     await w.ex.evaluate(2);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toEqual([expect.objectContaining({ tabId: 2, ruleKey: 'rec/merged' })]);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual([expect.objectContaining({ tabId: 2, ruleKey: 'rec/merged' })]);
     expect(factsFor).toHaveBeenCalledWith(2, url);
   });
 
@@ -136,7 +138,7 @@ describe('CloseExecutor', () => {
       const factsFor = (id: number) => (id === 2 && src.entry ? { 'rec/merged': src.entry } : undefined);
       const w = worker(e, { sources: { factsFor } }, sourceProgram(match, mode));
       const skips = () => w.logs.filter((l) => l.action === 'close-skipped');
-      return { e, w, src, skips, pending: () => (e.store.get(PENDING_CLOSES_KEY) as unknown[] | undefined) ?? [] };
+      return { e, w, src, skips, pending: () => (e.store.data[PENDING_CLOSES_KEY] as unknown[] | undefined) ?? [] };
     }
 
     it('a merged entry that is stale is not scheduled; the skip is logged once per page', async () => {
@@ -227,7 +229,7 @@ describe('CloseExecutor', () => {
         if (mode === 'suggest') {
           expect(w.ex.suggestions()).toEqual([expect.objectContaining({ tabId: 2, ruleKey: 'user/all-prs' })]);
         } else {
-          expect((e.store.get(PENDING_CLOSES_KEY) as unknown[])).toEqual([expect.objectContaining({ tabId: 2, ruleKey: 'user/all-prs' })]);
+          expect((e.store.data[PENDING_CLOSES_KEY] as unknown[])).toEqual([expect.objectContaining({ tabId: 2, ruleKey: 'user/all-prs' })]);
           await vi.advanceTimersByTimeAsync(2_000);
           expect(w.closes()).toEqual([2]);
           expect(w.recentlyClosed.list()).toEqual([expect.objectContaining({ ruleId: 'user/all-prs' })]);
@@ -318,7 +320,7 @@ describe('CloseExecutor', () => {
     await vi.advanceTimersByTimeAsync(3_000);
     expect(w.closes()).toEqual([]);
     expect(w.banner).not.toHaveBeenCalled();
-    expect(e.store.get(PENDING_CLOSES_KEY)).toEqual([]);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual([]);
   });
 
   it('Review Focus #4: a worker restart and rearm() close exactly once; a second rearm() does not close again', async () => {
@@ -363,7 +365,7 @@ describe('CloseExecutor', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(w.closes()).toEqual([]);
     expect(w.ex.suggestions()).toEqual([{ tabId: 2, url: CB, ruleKey: 'user/cb', reason: 'Callback' }]);
-    expect(e.store.get(CLOSE_SUGGESTIONS_KEY)).toEqual([expect.objectContaining({ tabId: 2, ruleKey: 'user/cb' })]);
+    expect(e.store.data[CLOSE_SUGGESTIONS_KEY]).toEqual([expect.objectContaining({ tabId: 2, ruleKey: 'user/cb' })]);
     const w2 = worker(e);
     await w2.ex.ready;
     expect(w2.ex.suggestions()).toEqual([{ tabId: 2, url: CB, ruleKey: 'user/cb', reason: 'Callback' }]);
@@ -384,7 +386,7 @@ describe('CloseExecutor', () => {
     await w.ex.evaluate(2);
     await w.ex.onTabRemoved(3);
     expect(w.ex.suggestions()).toEqual([]);
-    expect(e.store.get(CLOSE_SUGGESTIONS_KEY)).toEqual([]);
+    expect(e.store.data[CLOSE_SUGGESTIONS_KEY]).toEqual([]);
   });
 
   it('dry run: no closeTab, the why-log has a dry-run entry', async () => {
@@ -422,7 +424,7 @@ describe('CloseExecutor', () => {
     const w = worker(e);
     await w.ex.onCommitted(2);
     await w.ex.evaluate(2);
-    expect(w.alarms.get(`${CLOSE_ALARM_PREFIX}2`)).toBe(1_000_000 + 120_000);
+    expect(w.alarms.get(`${CLOSE_ALARM_PREFIX}2`)?.scheduledTime).toBe(1_000_000 + 120_000);
     await vi.advanceTimersByTimeAsync(120_000);
     expect(w.closes()).toEqual([]); // no setTimeout
     await w.ex.onAlarm(`${CLOSE_ALARM_PREFIX}2`);
@@ -450,13 +452,13 @@ describe('CloseExecutor', () => {
     w.safety.pause('15m');
     await vi.advanceTimersByTimeAsync(3_000);
     expect(w.closes()).toEqual([]);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toHaveLength(1);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toHaveLength(1);
     w.safety.resume();
     paused.add('user/cb');
     await w.ex.rearm();
     await vi.advanceTimersByTimeAsync(0);
     expect(w.closes()).toEqual([]);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toHaveLength(1);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toHaveLength(1);
     paused.clear();
     await w.ex.rearm();
     await vi.advanceTimersByTimeAsync(0);
@@ -473,7 +475,7 @@ describe('CloseExecutor', () => {
     paused.add('user/cb');
     e.cfg.c = cfgOf([]); // as compiled without the paused rule
     await w.ex.onFacts(2);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toHaveLength(1);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toHaveLength(1);
   });
 
   it('the rule no longer wins at fire time: dropped', async () => {
@@ -485,7 +487,7 @@ describe('CloseExecutor', () => {
     e.cfg.c = cfgOf([closeRule({ after: '3s' }, { id: 'other' }), closeRule()]);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(w.closes()).toEqual([]);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toEqual([]);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual([]);
   });
 
   it('anchors are never auto-closed', async () => {
@@ -637,7 +639,7 @@ describe('CloseExecutor', () => {
     await w.ex.evaluate(2);
     await w.ex.onTabRemoved(2);
     expect(w.alarms.size).toBe(0);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toEqual([]);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual([]);
   });
 
   it('waits for beforeRun (locks / page facts loaded) before deciding', async () => {
@@ -648,10 +650,10 @@ describe('CloseExecutor', () => {
     const w = worker(e, { beforeRun: () => gate });
     const done = w.ex.evaluate(2);
     await vi.advanceTimersByTimeAsync(0);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toBeUndefined();
+    expect(e.store.data[PENDING_CLOSES_KEY]).toBeUndefined();
     release();
     await done;
-    expect(e.store.get(PENDING_CLOSES_KEY)).toHaveLength(1);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toHaveLength(1);
   });
 
   it('restart before the permissions sync: a rule paused meanwhile stays pending (beforeRun awaits PermissionsManager.ready)', async () => {
@@ -673,7 +675,7 @@ describe('CloseExecutor', () => {
     await rearmed;
     await vi.advanceTimersByTimeAsync(0);
     expect(w2.closes()).toEqual([]);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toHaveLength(1);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toHaveLength(1);
   });
 
   it('restart without a recorded commit: a re-evaluated background tab counts as used since load (unobservable form state)', async () => {
@@ -717,7 +719,7 @@ describe('CloseExecutor: age conditions (R66, M3-R3)', () => {
   });
   afterEach(() => { vi.useRealTimers(); });
   const H = 3_600_000;
-  const pendingIds = (e: ReturnType<typeof env>) => (e.store.get(PENDING_CLOSES_KEY) as { tabId: number }[]).map((x) => x.tabId);
+  const pendingIds = (e: ReturnType<typeof env>) => (e.store.data[PENDING_CLOSES_KEY] as { tabId: number }[]).map((x) => x.tabId);
 
   it('a close rule age > 1h schedules a tab created over an hour ago (exact or lower bound), not a younger one', async () => {
     const e = env([closeRule({ after: '3s' }, { match: { age: { gt: '1h' } } })]);
@@ -761,8 +763,8 @@ describe('CloseExecutor robustness (M2 polish P1)', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await w.ex.onAlarm(`${CLOSE_ALARM_PREFIX}2`); // a stale alarm of an earlier entry
     expect(w.closes()).toEqual([]);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toEqual([expect.objectContaining({ tabId: 2, fireAt: 1_120_000 })]);
-    expect(w.alarms.get(`${CLOSE_ALARM_PREFIX}2`)).toBe(1_120_000);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual([expect.objectContaining({ tabId: 2, fireAt: 1_120_000 })]);
+    expect(w.alarms.get(`${CLOSE_ALARM_PREFIX}2`)?.scheduledTime).toBe(1_120_000);
     await vi.advanceTimersByTimeAsync(110_000);
     await w.ex.onAlarm(`${CLOSE_ALARM_PREFIX}2`);
     expect(w.closes()).toEqual([2]);
@@ -771,14 +773,13 @@ describe('CloseExecutor robustness (M2 polish P1)', () => {
   it('a close fired by a timer after a restart also clears the alarm an earlier worker armed', async () => {
     const e = env([closeRule({ after: '2m' })]);
     e.port.addTab(tab(2, CB));
-    const alarms = new Map<string, number>();
-    const shared = { create: (n: string, when: number) => { alarms.set(n, when); }, clear: (n: string) => { alarms.delete(n); } };
-    const w1 = worker(e, { alarms: shared });
+    const alarms = e.alarms.alarms;
+    const w1 = worker(e);
     await w1.ex.onCommitted(2);
     await w1.ex.evaluate(2);
     expect(alarms.has(`${CLOSE_ALARM_PREFIX}2`)).toBe(true);
     vi.setSystemTime(1_100_000); // the worker was torn down; a new one starts 20 s before the fire time
-    const w2 = worker(e, { alarms: shared });
+    const w2 = worker(e);
     await w2.ex.rearm();
     await vi.advanceTimersByTimeAsync(20_000);
     expect(w2.closes()).toEqual([2]);
@@ -789,33 +790,28 @@ describe('CloseExecutor robustness (M2 polish P1)', () => {
     const e = env();
     const other = 'https://example.com/cb?code=other';
     // Tab 3's close was due while no worker ran (its setTimeout died with the old worker): no alarm exists for it.
-    e.store.set(PENDING_CLOSES_KEY, [
+    e.store.data[PENDING_CLOSES_KEY] = [
       { tabId: 3, url: other, ruleKey: 'user/cb', fireAt: 999_000, committedAt: 0, activated: false },
       { tabId: 5, url: other, ruleKey: 'user/cb', fireAt: 9_000_000, committedAt: 0, activated: true },
-    ]);
-    e.store.set(CLOSE_SUGGESTIONS_KEY, [{ tabId: 4, url: other, ruleKey: 'user/cb', reason: 'Callback' }]);
+    ];
+    e.store.data[CLOSE_SUGGESTIONS_KEY] = [{ tabId: 4, url: other, ruleKey: 'user/cb', reason: 'Callback' }];
     e.port.addTab(tab(2, CB));
     e.port.addTab(tab(3, other));
     e.port.addTab(tab(4, other));
     e.port.addTab(tab(5, other));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    let fail = 3; // the three gets of the first load
-    const w = worker(e, {
-      session: {
-        get: async (k) => { if (fail > 0) { fail--; throw new Error('session unavailable'); } return structuredClone(e.store.get(k)); },
-        set: async (k, v) => { e.store.set(k, structuredClone(v)); },
-      },
-    });
+    for (let i = 0; i < 3; i++) e.store.get.mockRejectedValueOnce(new Error('session unavailable')); // the three gets of the first load
+    const w = worker(e);
     await w.ex.onCommitted(2);
     await w.ex.evaluate(2);
-    expect(e.store.get(PENDING_CLOSES_KEY)).toEqual(expect.arrayContaining([
+    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual(expect.arrayContaining([
       expect.objectContaining({ tabId: 5 }), expect.objectContaining({ tabId: 2 }),
     ]));
     expect(w.ex.suggestions()).toEqual([expect.objectContaining({ tabId: 4 })]);
     // The retried load armed the entries it merged, as rearm() would have: tab 3, already due, closes.
     await vi.advanceTimersByTimeAsync(0);
     expect(w.closes()).toEqual([3]);
-    expect(w.alarms.get(`${CLOSE_ALARM_PREFIX}5`)).toBe(9_000_000);
+    expect(w.alarms.get(`${CLOSE_ALARM_PREFIX}5`)?.scheduledTime).toBe(9_000_000);
   });
 
   it('a failed alarm create is reported, not swallowed', async () => {
@@ -929,7 +925,7 @@ describe('fire-time protection order (R13 as amended by R71; the list atop close
     const got = w.closes().length ? 'closed'
       : w.banner.mock.calls.length ? 'banner'
         : w.ex.suggestions().length ? 'suggested'
-          : ((e.store.get(PENDING_CLOSES_KEY) as unknown[] | undefined) ?? []).length ? 'pending' : 'nothing';
+          : ((e.store.data[PENDING_CLOSES_KEY] as unknown[] | undefined) ?? []).length ? 'pending' : 'nothing';
     expect(got).toBe(outcome);
   });
 });
@@ -946,7 +942,7 @@ describe('config change re-evaluates open tabs (ruling R51)', () => {
   const finished = (on: boolean, params: Record<string, unknown> = {}): Config => ({
     ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: on, params } : r)),
   });
-  const pending = (e: ReturnType<typeof env>) => e.store.get(PENDING_CLOSES_KEY) as { tabId: number; ruleKey: string; fireAt: number }[] | undefined;
+  const pending = (e: ReturnType<typeof env>) => e.store.data[PENDING_CLOSES_KEY] as { tabId: number; ruleKey: string; fireAt: number }[] | undefined;
 
   it('enabling `finished` with a localhost callback tab already open schedules its close', async () => {
     const e = env();
