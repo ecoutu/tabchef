@@ -2,7 +2,7 @@
 // Needs the e2e build (`npm run e2e:m3`: WXT_E2E_LOCALHOST=1 adds host_permissions http://localhost/* and lets the
 // connection layer use a localhost apiBaseUrl, M3-R35 / M3-R86). Under plain `npm run e2e` the mocked tests skip; the
 // production-build guard (e) runs in both.
-// (b) Jira ticket grouping at the Titles level (no connection), (b2) the Done prompt with a Jira token connection on the mock.
+// (b) Jira ticket grouping at the Titles level (no connection), (b3) at Jira Cloud's /jira/browse/ path, (b2) the Done prompt with a Jira token connection on the mock.
 import { expect, test, type Route } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -140,6 +140,26 @@ test.describe('M3 with mocked services', () => {
     // Titles level: neither a Jira nor a GitHub request went out.
     expect(mock.jira.requests).toBe(jiraRequests);
     expect(mock.github.requests).toBe(githubRequests);
+  });
+
+  test('(b3) #300: a ticket tab at Jira Cloud\'s /jira/browse/<KEY> makes its project, and the PR naming its key joins its group', async () => {
+    mock.jira.setIssue('ABC-9', issue('Cloud path', 'In Progress'));
+    mock.github.setPr(prKey('acme/api', 9), openPr('ABC-9 fix'));
+    await send(h, { type: 'connections.disconnect', id: 'github' });
+    await send(h, { type: 'connections.disconnect', id: 'jira' });
+    await setConfig(h, withRecipe(jiraRecipe(mock.origin)));
+    const ticket = await openTab(h, `${mock.origin}/jira/browse/ABC-9`);
+    const pr = await openTab(h, prUrl(9));
+
+    const members = async () => {
+      const gs = await groups(h);
+      return (await tabs(h)).filter((t) => t.id === ticket || t.id === pr).map((t) => gs.find((g) => g.id === t.groupId)?.title ?? null);
+    };
+    await expect.poll(members, { timeout: 10_000 }).toEqual(['ABC-9', 'ABC-9']);
+    expect(new Set((await tabs(h)).filter((t) => t.id === ticket || t.id === pr).map((t) => t.groupId)).size).toBe(1);
+    const cards = await send<{ id: string; tabs: { tabId: number }[] }[]>(h, { type: 'projects.list' });
+    expect(cards.map((c) => ({ id: c.id, tabs: c.tabs.map((t) => t.tabId).sort() })))
+      .toEqual([{ id: `${JIRA_RECIPE_ID}:ABC-9`, tabs: [ticket, pr].sort() }]);
   });
 
   test('(b2) with a Jira token connection on the mock, a Done ticket shows the close prompt data', async () => {

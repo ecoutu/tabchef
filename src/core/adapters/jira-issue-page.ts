@@ -1,6 +1,7 @@
 // The Jira issue page adapter (M3 T10): an issue's status and summary read from the Jira Cloud issue view itself. This
 // is the only file with Jira DOM knowledge. Same contract as github-pr-page.ts.
 import type { JiraIssue } from '../sources/types';
+import { JIRA_TICKET_PATH_RE } from '../url/jira-ticket';
 import { adapterKey, cleanText, type Adapter, type AdapterSelector } from './types';
 
 /**
@@ -9,7 +10,8 @@ import { adapterKey, cleanText, type Adapter, type AdapterSelector } from './typ
  */
 export const JIRA_ISSUE_PAGE = {
   id: 'jira.issuePage',
-  urlPattern: '*.atlassian.net/browse/:key*',
+  // A ticket page at either of its paths (/browse/<KEY>, Jira Cloud's /jira/browse/<KEY>, #300) on an Atlassian site.
+  urlPattern: `/^https?://(?:[^/?#@]+\\.)?atlassian\\.net${JIRA_TICKET_PATH_RE}[^/?#]+/i`,
   selectors: {
     status: [
       { selector: '[data-testid="issue.views.issue-base.foundation.status.status-field-wrapper"] button' },

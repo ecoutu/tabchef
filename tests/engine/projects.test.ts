@@ -861,6 +861,17 @@ describe('ProjectService: project status fixes (#30)', () => {
     expect((await h.store.list())[0]!.site).toBe('other.atlassian.net');
   });
 
+  it('a ticket tab at Jira Cloud\'s /jira/browse/<KEY> gives the project its site too (#300)', async () => {
+    // The built-in recipes' ticket rule matches both paths; here only the site comes from the service.
+    const cloud = { any: [{ url: '*.atlassian.net/browse/*' }, { url: '*.atlassian.net/jira/browse/*' }] };
+    const base = sourced();
+    const p: Program = { ...base, rules: base.rules.map((r) => (r.rule.id === 'ticket' ? { ...r, rule: { ...r.rule, match: cloud } } : r)) };
+    const h = harness({ program: p });
+    h.f.addTab(tab(1, 'https://other.atlassian.net/jira/browse/ABC-1', '[ABC-1] Their ticket - Jira'));
+    await h.r.flush();
+    expect((await h.store.list()).map((p) => p.site)).toEqual(['other.atlassian.net']);
+  });
+
   it('site does not depend on assignment order: the lowest tab id\'s ticket host, whichever tab comes first', async () => {
     for (const order of [[5, 3], [3, 5]]) {
       const h = harness({ program: sourced() });

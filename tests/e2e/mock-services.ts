@@ -26,7 +26,7 @@ export interface MockServices {
     readonly requests: number;
   };
   jira: {
-    /** Defines issue `key` (e.g. 'ABC-1'): the search answers it and /browse/<key> is titled `[KEY] <summary> - Jira`. */
+    /** Defines issue `key` (e.g. 'ABC-1'): the search answers it and /browse/<key> (or /jira/browse/<key>) is titled `[KEY] <summary> - Jira`. */
     setIssue(key: string, issue: MockIssue): void;
     /** Jira API requests received so far (/rest/* and /_edge/*). */
     readonly requests: number;
@@ -176,8 +176,8 @@ setTimeout(() => { const u = new URL(location.href); u.searchParams.delete('atlO
 </script>`);
       return;
     }
-    // Jira issue pages: /browse/<KEY> is titled like a real one.
-    const b = /^\/browse\/([A-Z][A-Z0-9]*-\d+)/.exec(url.pathname);
+    // Jira issue pages: /browse/<KEY> and Jira Cloud's /jira/browse/<KEY> (#300) are titled like a real one.
+    const b = /^(?:\/jira)?\/browse\/([A-Z][A-Z0-9]*-\d+)/.exec(url.pathname);
     if (b) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(`<!doctype html><title>${esc(`[${b[1]}] ${issues.get(b[1]!)?.summary ?? 'Issue'} - Jira`)}</title><p>tabchef e2e mock</p>`);
