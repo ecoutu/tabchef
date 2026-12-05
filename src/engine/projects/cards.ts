@@ -8,7 +8,8 @@ import type { DoneProject, Project, ProjectCardData, ProjectDef, ProjectHomeData
 import type { GithubIssueInfo, JiraIssue, PrInfo, PrState, SourceEntry } from '../../core/sources/types';
 import type { Snapshot, TabSnap } from '../../core/types';
 import type { ProjectContext } from './context';
-import { hostOf, isArchived, isObj, isTicketOf, LINKED_REFRESH_MS, norm, openPrefixes, prTitleOf, strings, tabBarOrder, ticketSites, urlOf } from './helpers';
+import { isJiraTicketPage } from '../../core/url/jira-ticket';
+import { hostOf, isArchived, isObj, LINKED_REFRESH_MS, norm, openPrefixes, prTitleOf, strings, tabBarOrder, ticketSites, urlOf } from './helpers';
 import { resolve } from './resolve';
 
 const PILLS = new Set<PrState>(['open', 'draft', 'merged', 'closed']);
@@ -163,13 +164,13 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
 
 /**
  * Ticket status through SourceService.issues for the Jira projects (not GitHub issue keys) on the Jira connection's site only (M3-R110): a ticket
- * tab (`/browse/<key>`) on that site, else the project's ticket site (stored, else its ticket tab's now) is it, or
+ * tab (its ticket page) on that site, else the project's ticket site (stored, else its ticket tab's now) is it, or
  * none is known (a PR-only project). Any other page of that site (a dashboard) says nothing about the ticket. A
  * same-key ticket on another site is another issue: its status comes from its own tab's page.
  */
 async function fetchIssues(ctx: ProjectContext, open: Project[], tabsOf: Map<string, TabSnap[]>, sites: Map<string, string>): Promise<{ issues: Map<string, SourceEntry<JiraIssue>>; asked: Set<string> }> {
   const site = await ctx.deps.sources.jiraSite();
-  const on = site === undefined ? [] : open.filter((p) => !parseIssueKey(p.key)).filter((p) => tabsOf.get(p.id)!.some((t) => hostOf(urlOf(t)) === site && isTicketOf(urlOf(t), p.key)) || (p.site ?? sites.get(p.id) ?? site) === site);
+  const on = site === undefined ? [] : open.filter((p) => !parseIssueKey(p.key)).filter((p) => tabsOf.get(p.id)!.some((t) => hostOf(urlOf(t)) === site && isJiraTicketPage(urlOf(t), p.key)) || (p.site ?? sites.get(p.id) ?? site) === site);
   const issues = on.length ? await ctx.deps.sources.issues(on.map((p) => p.key)) : new Map<string, SourceEntry<JiraIssue>>();
   return { issues, asked: new Set(on.map((p) => p.id)) };
 }

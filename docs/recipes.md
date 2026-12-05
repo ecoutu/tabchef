@@ -200,7 +200,7 @@ turns on. If you turn down access that only one rule needs, the recipe still tur
 "Paused: needs access to meet.google.com". **Disable** turns it off again.
 
 Only one of the three Jira ticket projects recipes can be on at a time. Enabling one turns the others off.
-A ticket's own page (`/browse/ABC-123`) joins its group. A Jira board showing a ticket in its popup stays where it is
+A ticket's own page (`/browse/ABC-123`, or `/jira/browse/ABC-123` on Jira Cloud) joins its group. A Jira board showing a ticket in its popup stays where it is
 unless you turn on **Group a board when it shows a ticket**; then the board joins the ticket's group while the popup is
 open and leaves it when you close the popup.
 GitHub issue projects can be on together with any of them. When a pull request could join both a Jira ticket's
@@ -229,6 +229,7 @@ rules:
     match:
       any:
         - url: '{params.jiraSite}/browse/*'
+        - url: '{params.jiraSite}/jira/browse/*'
         - all:
             - url: '{params.jiraSite}/*selectedIssue=*'
             - field: {field: params.boardPopups, op: '==', value: true}
