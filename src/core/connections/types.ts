@@ -21,6 +21,8 @@ export interface ConnectionStatus {
   state: ConnectionState;
   lastUsedAt?: number;
   lastError?: string;
+  /** When the last network or timeout error was recorded (state error); cleared by a success (#297). */
+  lastErrorAt?: number;
   blockedUntil?: number;
   ssoRequired: { org: string; url: string }[];
   expiresInDays?: number;
