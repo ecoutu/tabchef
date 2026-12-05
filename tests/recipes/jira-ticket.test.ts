@@ -41,6 +41,8 @@ const JIRA = 'https://*.atlassian.net/*';
 const TICKET = 'https://acme.atlassian.net/browse/ABC-1';
 const PR = 'https://github.com/acme/api/pull/5';
 const PR2 = 'https://github.com/acme/web/pull/9';
+/** Text only the ticket fold's pattern holds (either ticket path, #300). */
+const FOLD = '/(?:jira/)?browse/';
 const JK = { pattern: '{params.keyPattern}', allow: '{params.projectPrefixes}', ignore: '{params.ignoredPrefixes}' };
 
 const tab = (tid: number, url: string, title: string, o: Partial<TabSnap> = {}): TabSnap => ({
@@ -98,6 +100,7 @@ describe('jira-ticket recipes: shape', () => {
     for (const v of VARIANTS) {
       expect(rule(v, 'ticket').match, v).toEqual({ any: [
         { url: '{params.jiraSite}/browse/*' },
+        { url: '{params.jiraSite}/jira/browse/*' },
         { all: [{ url: '{params.jiraSite}/*selectedIssue=*' }, { field: { field: 'params.boardPopups', op: '==', value: true } }] },
       ] });
     }
@@ -202,6 +205,16 @@ describe('jira-ticket: the ticket rule', () => {
     expect(evalTicket('https://example.com/browse/ABC-1', '[ABC-1] x - Jira')).toBeUndefined();
     expect(evalTicket('https://acme.atlassian.net/jira/your-work', 'Your work - Jira')).toBeUndefined();
   });
+  // #300: Jira Cloud serves a ticket's own page at /jira/browse/<KEY>; it is the ticket as much as /browse/<KEY> is.
+  it.each(VARIANTS)('%s: a /jira/browse/<KEY> tab is the ticket too, and only under the site', (v) => {
+    const cloud = 'https://acme.atlassian.net/jira/browse/ABC-1';
+    expect(evaluateTab(program(v), { tab: tab(1, cloud, '[ABC-1] Login fails - Jira') }, NOW).project)
+      .toEqual([{ key: 'ABC-1', ruleKey: `${id(v)}/ticket`, index: expect.any(Number), create: true, summary: 'Login fails' }]);
+    for (const u of ['https://example.com/jira/browse/ABC-1', 'https://acme.atlassian.net/wiki/jira/browse/ABC-1']) {
+      expect(evaluateTab(program(v), { tab: tab(1, u, '[ABC-1] x - Jira') }, NOW).project, u).toBeUndefined();
+    }
+    expect(keys(program(v), [tab(1, cloud, '[ABC-1] x - Jira'), tab(2, TICKET, '[ABC-1] x - Jira')]).byTab).toEqual({ 1: 'ABC-1', 2: 'ABC-1' });
+  });
   it('jiraSite narrows the match', () => {
     const p = program('title', { jiraSite: 'other.atlassian.net' });
     expect(evaluateTab(p, { tab: tab(1, TICKET, 'x') }, NOW).project).toBeUndefined();
@@ -219,6 +232,15 @@ describe('jira-ticket: dedupe key of a ticket tab (#179)', () => {
         TICKET, `${TICKET}?atlOrigin=eyJpIjoiMTIzIn0`, `${TICKET}?focusedCommentId=10001`, `${TICKET}?focusedCommentId=1&page=x#c`,
         `${TICKET}/`, 'http://acme.atlassian.net/browse/ABC-1?a=1',
       ]) expect(key(u), `${v}: ${u}`).toBe(u.startsWith('http:') ? 'http://acme.atlassian.net/browse/ABC-1' : TICKET);
+    }
+  });
+
+  it('a /jira/browse/<KEY> URL with Jira\'s own query or fragment is that ticket page itself, in every variant (#300)', () => {
+    const cloud = 'https://acme.atlassian.net/jira/browse/ABC-1';
+    for (const v of VARIANTS) {
+      const key = keyOf(v);
+      for (const u of [cloud, `${cloud}?atlOrigin=eyJpIjoiMTIzIn0`, `${cloud}?focusedCommentId=1&page=x#c`, `${cloud}/`]) expect(key(u), `${v}: ${u}`).toBe(cloud);
+      expect(key('https://acme.atlassian.net/wiki/jira/browse/ABC-1?a=1'), v).toBe('https://acme.atlassian.net/wiki/jira/browse/ABC-1?a=1');
     }
   });
 
@@ -252,7 +274,7 @@ describe('jira-ticket: dedupe key of a ticket tab (#179)', () => {
   it('an empty or unusable jiraSite drops the fold: it never folds every host', () => {
     for (const jiraSite of ['', '*', '*.*', 'a b', '*:8080', 'acme.com:*', '*.*.*.*.atlassian.net', '*.x/a*b*c*d']) {
       const { program: p } = compileProgram(config('title', { jiraSite }), builtinRecipes());
-      expect(p.dedupe.urlTransforms.filter((t) => t.pattern.includes('/browse/')), jiraSite).toEqual([]);
+      expect(p.dedupe.urlTransforms.filter((t) => t.pattern.includes(FOLD)), jiraSite).toEqual([]);
       expect(normalizeUrl(`${TICKET}?atlOrigin=x`, p.dedupe)?.key, jiraSite).toBe(`${TICKET}?atlOrigin=x`);
     }
     expect(compileProgram(config('title', { jiraSite: '*' }), builtinRecipes()).errors).toEqual([]); // the rules still run
@@ -295,7 +317,7 @@ describe('jira-ticket: a jiraSite with a path or upper case folds nothing outsid
   it('a host that is only wildcards never folds, even with a path', () => {
     for (const jiraSite of ['*/jira', '*.*/jira', '/jira', '**/jira']) {
       const { program: p } = compileProgram(config('title', { jiraSite }), builtinRecipes());
-      expect(p.dedupe.urlTransforms.filter((t) => t.pattern.includes('/browse/')), jiraSite).toEqual([]);
+      expect(p.dedupe.urlTransforms.filter((t) => t.pattern.includes(FOLD)), jiraSite).toEqual([]);
     }
   });
   it('Acme.atlassian.net folds only acme.atlassian.net', () => {
@@ -315,13 +337,13 @@ describe('jira-ticket: the fold stays fast on a page-controlled URL, whatever ji
   };
   it('the default *.atlassian.net folds a long, adversarial URL quickly', () => {
     const c = config('title', { jiraSite: '*.atlassian.net' });
-    expect(compileProgram(c, builtinRecipes()).program.dedupe.urlTransforms.some((t) => t.pattern.includes('/browse/'))).toBe(true);
+    expect(compileProgram(c, builtinRecipes()).program.dedupe.urlTransforms.some((t) => t.pattern.includes(FOLD))).toBe(true);
     expect(timed(c, `https://${'a.'.repeat(1000)}x.atlassian.ne/browse/ABC-1?x`)).toBeLessThan(200);
     expect(timed(c, `https://${'a.'.repeat(1000)}atlassian.net/browse/ABC-1?${'x'.repeat(2000)}`)).toBeLessThan(200);
   });
   it('a *.<host> with a path folds a long, adversarial URL quickly', () => {
     const c = config('title', { jiraSite: '*.example.com/jira' });
-    expect(compileProgram(c, builtinRecipes()).program.dedupe.urlTransforms.some((t) => t.pattern.includes('/browse/'))).toBe(true);
+    expect(compileProgram(c, builtinRecipes()).program.dedupe.urlTransforms.some((t) => t.pattern.includes(FOLD))).toBe(true);
     expect(timed(c, `https://${'a.'.repeat(1000)}example.co/jira/browse/ABC-1?x`)).toBeLessThan(200);
   });
 });
@@ -343,7 +365,7 @@ describe('jira-ticket: :443 and IDN jiraSite values match no ticket, so neither 
     expect(() => compilePattern('*.bücher.example/browse/*')).toThrow();
     for (const jiraSite of ['acme.atlassian.net:443', 'bücher.example', '*.bücher.example']) {
       const { program: p } = compileProgram(config('title', { jiraSite }), builtinRecipes());
-      expect(p.dedupe.urlTransforms.filter((t) => t.pattern.includes('/browse/')), jiraSite).toEqual([]);
+      expect(p.dedupe.urlTransforms.filter((t) => t.pattern.includes(FOLD)), jiraSite).toEqual([]);
     }
   });
 });
@@ -434,7 +456,7 @@ describe('jira-ticket: Jira\'s ?atlOrigin= tracking param is dropped on any page
   it('runs after the ticket fold, and every variant ships the same transforms', () => {
     for (const v of VARIANTS) {
       const t = body(v).dedupe!.urlTransforms!;
-      expect(t[0]!.pattern, v).toContain('/browse/');
+      expect(t[0]!.pattern, v).toContain(FOLD);
       expect(t.slice(1).map((x) => x.pattern), v).toEqual(body('title').dedupe!.urlTransforms!.slice(1).map((x) => x.pattern));
       expect(t.slice(1).length, v).toBe(2);
     }
