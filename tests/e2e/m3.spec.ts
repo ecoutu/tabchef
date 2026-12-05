@@ -449,6 +449,38 @@ test.describe('M3 with mocked services', () => {
     expect(mock.github.requests).toBe(sent);
     expect(Date.now() - startedAt).toBeLessThan(60_000);
   });
+
+  test('(f) #297: a 5xx puts the connection in error, arms a retry in 30 s, and the retry recovers it without Test connection', async () => {
+    test.setTimeout(75_000);
+    mock.github.setPr(prKey('acme/api', 6), openPr('Add retries'));
+    await connectAndEnable();
+    const alarmAt = (name: string) => h.sw.evaluate(async (n) => (await chrome.alarms.get(n))?.scheduledTime, name);
+    // Every request fails until the retry is due: no tab refresh can recover the connection, and `error` cannot be missed.
+    mock.github.failAll(502);
+    try {
+      const startedAt = Date.now();
+      await openTab(h, prUrl(6));
+      await expect.poll(async () => (await github())?.state, { timeout: 10_000 }).toBe('error');
+      // Armed when the status turned error: 30 s out.
+      const at = await alarmAt('sources.retry');
+      expect(at).toBeDefined();
+      expect(at!).toBeGreaterThan(startedAt + 25_000);
+      expect(at!).toBeLessThanOrEqual(Date.now() + 31_000);
+      // The regular sources alarm (5 min period, re-created by connectAndEnable) is not due in this window.
+      expect((await alarmAt('sources.refresh')) ?? Infinity).toBeGreaterThan(at! + 15_000);
+      // Still error just before the retry: tab refreshes (debounced, at most 5 s after the tab's events) did not recover it.
+      await expect.poll(() => Date.now(), { timeout: 35_000, intervals: [500] }).toBeGreaterThan(at! - 2000);
+      expect((await github())?.state).toBe('error');
+      mock.github.failAll(undefined);
+      // Only the retry alarm sends now: it recovers the connection and, back to ok, the retry is cleared.
+      await expect.poll(async () => (await github())?.state, { timeout: at! - Date.now() + 10_000, intervals: [500] }).toBe('ok');
+      expect(Date.now()).toBeGreaterThanOrEqual(at! - 500);
+      expect((await github())?.lastError).toBeUndefined();
+      await expect.poll(() => alarmAt('sources.retry'), { timeout: 5000 }).toBeUndefined();
+    } finally {
+      mock.github.failAll(undefined);
+    }
+  });
 });
 
 test.describe('production build', () => {
