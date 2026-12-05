@@ -1,3 +1,11 @@
+## [1.13.2](https://github.com/ecoutu/tabchef/compare/v1.13.1...v1.13.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **connections:** keep retrying GitHub and Jira after a timeout or network error ([f241a51](https://github.com/ecoutu/tabchef/commit/f241a513b8e19f0d6c96ac41f93dd8e5cabea887)), closes [#297](https://github.com/ecoutu/tabchef/issues/297)
+* **connections:** retry a failed GitHub or Jira lookup within 30 s after waking ([43c73e2](https://github.com/ecoutu/tabchef/commit/43c73e24eecf033a9d1acc0f192186bf85b75286)), closes [#297](https://github.com/ecoutu/tabchef/issues/297)
+
 ## [1.13.1](https://github.com/ecoutu/tabchef/compare/v1.13.0...v1.13.1) (2026-12-05)
 
 
