@@ -1,3 +1,11 @@
+## [1.13.1](https://github.com/ecoutu/tabchef/compare/v1.13.0...v1.13.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **dedupe:** treat a Jira ticket's /browse/ and /jira/browse/ addresses as one page ([19aee44](https://github.com/ecoutu/tabchef/commit/19aee4400c937647e98ab458118b8e313a83fe44)), closes [#303](https://github.com/ecoutu/tabchef/issues/303)
+* **recipes:** group a Jira ticket opened at its /jira/browse/ address with its project ([888a2f3](https://github.com/ecoutu/tabchef/commit/888a2f3ea18422fe888bb3e3fd8647d470783176)), closes [#300](https://github.com/ecoutu/tabchef/issues/300)
+
 # [1.13.0](https://github.com/ecoutu/tabchef/compare/v1.12.1...v1.13.0) (2026-12-05)
 
 
