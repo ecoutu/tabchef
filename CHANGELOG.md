@@ -1,3 +1,16 @@
+# [1.13.0](https://github.com/ecoutu/tabchef/compare/v1.12.1...v1.13.0) (2026-12-05)
+
+
+### Bug Fixes
+
+* **badge:** count duplicates on the same tabs as the other views ([fc2a781](https://github.com/ecoutu/tabchef/commit/fc2a78164bf0986967434c6f135de581ac78a591))
+* **rules:** refuse to save a new rule into a group whose rule is gone ([51fa6b5](https://github.com/ecoutu/tabchef/commit/51fa6b54f2a481d892a60916c1f5c9afb14bc6d0))
+
+
+### Features
+
+* **history:** show what set off each grouping change ([150a122](https://github.com/ecoutu/tabchef/commit/150a122d12c8c54774ab2ce6313d785723f9e479))
+
 ## [1.12.1](https://github.com/ecoutu/tabchef/compare/v1.12.0...v1.12.1) (2026-11-23)
 
 
