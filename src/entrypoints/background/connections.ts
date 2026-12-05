@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { GitHubDeviceAuth } from '../../engine/connections/github-auth';
 import { JiraAuth, JiraSessionAuth, setJiraSession, setJiraToken } from '../../engine/connections/jira-auth';
+import { ErrorRetry } from '../../engine/connections/error-retry';
 import { ConnectionManager } from '../../engine/connections/manager';
 import { RateLimiter } from '../../engine/connections/rate-limiter';
 import { SecretStore, type KeyValueArea } from '../../engine/connections/secret-store';
@@ -53,6 +54,16 @@ export function setupConnections(late: LateServices, deps: Core & SafetyAndClose
   // Tell open extension pages (Connections) a status changed; they re-list. "No receiver" rejections are expected.
   // The capability levels follow (M3 T12): a rule that gains or loses its last alternative pauses / resumes, which
   // recompiles the Program through onPausedChanged.
+  // #297: a connection error (e.g. a laptop waking before its network is back) is retried sooner than the next sources
+  // alarm: 30 s, then 1, 2 and 4 min while a connection stays in error, once per outage of each connection (kept in
+  // storage.session). Its alarm is routed in worker-events.ts.
+  const errorRetry = new ErrorRetry({
+    alarms: browser.alarms,
+    session: sessionArea,
+    states: () => connections.status(),
+    refresh: () => late.sources.refresh('alarm'),
+    periodMinutes: async () => refreshPeriodMinutes(await getProgram()),
+  });
   connections.onStatusChange((s) => {
     const m: ConnectionsChangedMessage = { type: 'connections.changed', id: s.id };
     Promise.resolve(browser.runtime.sendMessage(m)).catch(() => {});
@@ -61,6 +72,7 @@ export function setupConnections(late: LateServices, deps: Core & SafetyAndClose
     // start re-emits every connection (syncPermissions), so it clears the back-off too: one request per failing batch
     // per wake, not a loop (a polling view keeps the worker awake).
     late.sources.connectionChanged(s.id).catch(warn('source back-off'));
+    errorRetry.statusChanged(s).catch(warn('connection retry'));
   });
   // Source lookups of recipe rules (M3 T11), cached in storage.local. Changed data re-plans, re-evaluates closes of
   // the changed tabs and recounts the badge (list views may show source fields).
@@ -102,5 +114,5 @@ export function setupConnections(late: LateServices, deps: Core & SafetyAndClose
     knownSecrets: () => secrets.knownSecrets(),
   };
 
-  return { localArea, sessionArea, connections, connectionRequests, sources, startSourcesAlarm };
+  return { localArea, sessionArea, connections, connectionRequests, sources, startSourcesAlarm, errorRetry };
 }

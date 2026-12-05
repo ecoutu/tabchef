@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { CLOSE_ALARM_PREFIX } from '../../engine/close-executor';
+import { ERROR_RETRY_ALARM } from '../../engine/connections/error-retry';
 import { onMenuClick } from '../../engine/context-menu';
 import { UNDO_NOTIFICATION_PREFIX } from '../../engine/messages/content';
 import { SOURCES_ALARM } from '../../engine/sources';
@@ -15,13 +16,15 @@ import type { Menu, Projects } from './projects';
  */
 export function registerWorkerEvents(deps: Core & SafetyAndCloses & Menu & Connections & Projects) {
   const { warn, permissions, reconciler, askController, syncAgeTick, safety, closeExecutor } = deps;
-  const { refreshMenu, refreshActiveMenu, connections, sources, startSourcesAlarm, projectMenu, projects, projectSync } = deps;
+  const { refreshMenu, refreshActiveMenu, connections, sources, startSourcesAlarm, errorRetry, projectMenu, projects, projectSync } = deps;
   const openOptions = async (hash: string) => { await browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}${hash}` }); };
   // Alarms are routed by name prefix: `close:<tabId>` to the CloseExecutor, `age.tick` re-evaluates age conditions
-  // (M3-R5), `sources.refresh` refreshes source data (M3 T11), the rest (resume) to SafetyService.
+  // (M3-R5), `sources.refresh` refreshes source data (M3 T11), `sources.retry` retries it after a connection error (#297),
+  // the rest (resume) to SafetyService.
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name.startsWith(CLOSE_ALARM_PREFIX)) void closeExecutor.onAlarm(alarm.name);
     else if (alarm.name === SOURCES_ALARM) sources.refresh('alarm').catch(warn('source refresh'));
+    else if (alarm.name === ERROR_RETRY_ALARM) errorRetry.onAlarm(alarm.scheduledTime).catch(warn('connection retry'));
     else if (alarm.name === AGE_TICK_ALARM) {
       reconciler.schedule('age');
       void closeExecutor.evaluateAll();

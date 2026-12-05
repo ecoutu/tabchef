@@ -13,6 +13,8 @@ import type { Config, Snapshot, TabSnap } from '../../src/core/types';
 
 const RID = 'jira-ticket-either';
 const NOW = Date.parse('2026-11-02T10:00:00Z');
+/** SourceService's clock: setup resets it to NOW. */
+let clock = NOW;
 const TICKET = 'https://acme.atlassian.net/browse/ABC-1';
 const OTHER = 'https://other.atlassian.net/browse/ABC-1';
 const PR = 'https://github.com/acme/api/pull/5';
@@ -33,6 +35,7 @@ const tab = (id: number, url: string, title: string): TabSnap => ({
 
 /** The either recipe enabled, a PermissionsManager over it, and a SourceService reading its levels. */
 async function setup(conn: Record<string, ConnectionState>, tabs: TabSnap[], fetch: (connection: string) => Promise<ApiResult> = async () => ({ ok: true, status: 200, data: { issues: [] } })) {
+  clock = NOW;
   const port = new FakeBrowserPort();
   const cfg: Config = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === RID ? { ...r, enabled: true } : r)) };
   const holder: { pm?: PermissionsManager } = {};
@@ -55,7 +58,7 @@ async function setup(conn: Record<string, ConnectionState>, tabs: TabSnap[], fet
     },
     getProgram: () => programs.get(), levelFor: (k, without) => pm.levelFor(k, without),
     port: { snapshot: async () => structuredClone(snap), hasPermission: (q) => port.hasPermission(q) },
-    facts: { get: () => undefined }, local: { get: async () => ({}), set: async () => {} }, now: () => NOW, onUpdated: () => {},
+    facts: { get: () => undefined }, local: { get: async () => ({}), set: async () => {} }, now: () => clock, onUpdated: () => {},
   });
   holderSvc.svc = svc;
   await pm.onChanged();
@@ -132,6 +135,7 @@ describe('#30: R107: kind-only level change refreshes sources once', () => {
     expect(ticket()).toMatchObject({ via: 'api', stale: false });
     fail = true;
     conn.jira = 'error';
+    clock += 6 * 60_000; // past freshness: the refetch fails and the entry goes stale
     await t.svc.refresh('manual');
     expect(ticket()).toMatchObject({ via: 'api', stale: true, data: { status: 'Done' } });
     conn.github = 'not-configured'; // the pr rule drops to titles; the ticket rule's kind is unchanged

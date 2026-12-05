@@ -14,8 +14,9 @@
 //
 // Capability levels (M3 T12): a needs entry with `anyOf` runs at its first granted alternative (core/lang/needs.ts
 // needsLevel), from the granted permissions plus the connection states (`connections`; a connection counts unless it
-// is not-configured: needs-reauth, rate limits and errors keep the level, M3-R89 / M3-R70; SourceService still calls
-// the API only while the connection is ok, so cached data turns stale and the page fallback is used where granted).
+// is not-configured: needs-reauth, rate limits and errors keep the level, M3-R89 / M3-R70; SourceService calls the
+// API only while the connection is ok or in error (#297: an error is retried), so under needs-reauth or a rate limit
+// cached data turns stale and the page fallback is used where granted, as it is for a request that finds the API down).
 // No granted alternative pauses the key like any unmet need (M3-R16 wording). A recipe's `levels` are positional (M3-R69): levels[i] means LEVEL_KINDS[i]; a level
 // is available when none of its rules is paused and at least one runs at that kind or better. compileProgram stays
 // free of this state (R45, M3-R63).

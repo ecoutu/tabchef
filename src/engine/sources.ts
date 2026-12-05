@@ -4,19 +4,19 @@
 //
 // Resolution per lookup: 1. the cache (a `final` entry is never refetched, a fresh one (freshnessMs) not unless the
 // tab's page shows another state, e.g. an issue closed there: then once per such page reading); 2. the
-// API, when a rule asking for it runs at its connection alternative (`levelFor`, M3-R65) and the connection is `ok`;
-// 3. the page adapter (`fallback`) of a loaded, live tab on a granted host, for rules whose level allows page access
+// API, when a rule asking for it runs at its connection alternative (`levelFor`, M3-R65) and the connection is `ok` or
+// `error` (#297: an error is retried; within one refresh a connection found down is not asked again, and its lookups
+// go on to 3); 3. the page adapter (`fallback`) of a loaded, live tab on a granted host, for rules whose level allows page access
 // (connection or page); 4. `via: 'none'`. Failures keep the previous data with `stale: true` and `error`: good data never becomes unknown.
 import { adapterOf } from '../core/adapters';
 import type { AdapterId } from '../core/adapters';
-import type { ApiRequest, ApiResult, ConnErrorKind, ConnectionDef, ConnectionState } from '../core/connections/types';
+import type { ApiRequest, ApiResult, ConnErrorKind } from '../core/connections/types';
 import { issueKey, parseIssueKey, type IssueRef } from '../core/keys/github-issue';
-import { DEFAULT_KEY_PATTERN } from '../core/keys/jira-key';
 import { evalCond } from '../core/lang/cond';
 import { DURATION, parseDuration } from '../core/lang/duration';
 import { varsOf } from '../core/lang/evaluate';
 import type { NeedsKind } from '../core/lang/needs';
-import type { CompiledRule, Cond, Program, Rule, SourceQueryKind, TabFacts } from '../core/lang/types';
+import type { CompiledRule, Program, Rule, SourceQueryKind, TabFacts } from '../core/lang/types';
 import { matchesPattern } from '../core/match/pattern';
 import { renderTemplate } from '../core/match/template';
 import { buildKeySearchQuery, buildPrStateQuery, parseKeySearchResponse, parsePrStateResponse, prKey, type PrRef } from '../core/sources/github';
@@ -32,6 +32,8 @@ import { resourceFor, type RateLimiter } from './connections/rate-limiter';
 import type { KeyValueArea } from './connections/secret-store';
 import type { PageFacts } from './page-facts';
 import { hasData, publicOf, SourceCache, type CacheEntry } from './source-cache';
+import { askable, cacheKey, chunks, detailOf, DOWN, heldAfterError, issueId, KEY_RE, NO_DATA, optimistic, optimisticOf, SERVER_ERROR_HOLD_MS, siteOf, stateError, type Target, targetOf, UNREACHABLE } from './sources/helpers';
+export { LISTING_ERROR_HOLD_MS, SERVER_ERROR_HOLD_MS } from './sources/helpers';
 
 export { CACHE_MAX, SOURCE_CACHE_KEY } from './source-cache';
 export const SOURCES_ALARM = 'sources.refresh';
@@ -71,11 +73,13 @@ const GITHUB = 'github';
 const JIRA = 'jira';
 
 export type RefreshReason = 'alarm' | 'popup' | 'tabs' | 'manual';
+/** Refreshes whose requests count against the background budget. */
+const BACKGROUND: ReadonlySet<RefreshReason> = new Set(['alarm', 'tabs']);
+interface QueuedRefresh { reason: RefreshReason; keys?: Set<string>; p: Promise<void> }
 /**
  * A Jira issue names its site (the tab's host, M3-R110): only the connected site's issues are looked up through the
  * API. A GitHub issue (`ghIssue`) is lower-cased like a PR (M3-R61).
  */
-type Target = { pr: PrRef } | { ghIssue: IssueRef } | { issue: string; site: string };
 /** One tab's lookup for one rule. `key` is the cache key (connection, query and the normalized target). */
 export interface SourceRequest {
   tabId: number; url: string; ruleKey: string; connection: string; query: SourceQueryKind; key: string; target: Target;
@@ -102,80 +106,6 @@ export interface SourceServiceDeps {
   onUpdated: (tabIds: number[]) => void;
 }
 
-const KEY_RE = new RegExp(`^${DEFAULT_KEY_PATTERN}$`);
-const NAME_RE = /^[A-Za-z0-9_.-]+$/;
-const TRUE: Cond = { all: [] };
-const NO_DATA = '[]';
-
-function hasField(c: Cond): boolean {
-  if ('field' in c) return true;
-  if ('all' in c) return c.all.some(hasField);
-  if ('any' in c) return c.any.some(hasField);
-  if ('not' in c) return hasField(c.not);
-  return false;
-}
-/** `c` with every `field` condition (and every `not` over one) true: the captures of a match the data may still allow. */
-function optimistic(c: Cond): Cond {
-  if ('field' in c) return TRUE;
-  if ('all' in c) return { all: c.all.map(optimistic) };
-  if ('any' in c) return { any: c.any.map(optimistic) };
-  if ('not' in c) return hasField(c.not) ? TRUE : c;
-  return c;
-}
-const optimisticOf = new WeakMap<Rule, Cond>();
-
-/** The Jira site a connection talks to (its `jira.site`, else its base host), or undefined (an unset template). */
-function siteOf(def: ConnectionDef | undefined): string | undefined {
-  if (!def) return undefined;
-  if (def.jira?.site) return def.jira.site;
-  try {
-    return new URL(def.baseUrl).host;
-  } catch {
-    return undefined;
-  }
-}
-const issueId = (site: string, key: string) => `${site}/${key}`;
-
-/**
- * The lookup target of rendered `args` on a tab at `url`, or undefined (missing / malformed args, or a query rules
- * cannot name). A jira.issue target is keyed by the tab's host too: the same key on two sites is two issues (M3-R110).
- */
-function targetOf(query: SourceQueryKind, a: Record<string, string>, url: string): { target: Target; id: string } | undefined {
-  if (query === 'github.pull_request') {
-    const [owner, repo, n] = [a.owner?.toLowerCase(), a.repo?.toLowerCase(), a.number]; // M3-R61
-    if (!owner || !repo || !NAME_RE.test(owner) || !NAME_RE.test(repo) || !n || !/^[1-9]\d{0,9}$/.test(n)) return undefined;
-    const pr = { owner, repo, number: Number(n) };
-    return { target: { pr }, id: prKey(pr) };
-  }
-  if (query === 'github.issue') {
-    const [owner, repo, n] = [a.owner?.toLowerCase(), a.repo?.toLowerCase(), a.number]; // M3-R61
-    if (!owner || !repo || !NAME_RE.test(owner) || !NAME_RE.test(repo) || !n || !/^[1-9]\d{0,9}$/.test(n)) return undefined;
-    const ghIssue = { owner, repo, number: Number(n) };
-    return { target: { ghIssue }, id: issueKey(ghIssue) };
-  }
-  if (query === 'jira.issue' && a.key && KEY_RE.test(a.key)) {
-    let site: string;
-    try {
-      site = new URL(url).host;
-    } catch {
-      return undefined;
-    }
-    return { target: { issue: a.key, site }, id: issueId(site, a.key) };
-  }
-  return undefined;
-}
-const cacheKey = (connection: string, query: SourceQueryKind, id: string) => `${connection}|${query}|${id}`;
-
-/** The error of an entry whose connection is not `ok`, or not usable at its rules' level ('ok' → not-configured; M3-R62: stale and none entries always carry one). */
-function stateError(s: ConnectionState | undefined): ConnErrorKind {
-  if (s === 'needs-reauth') return 'unauthorized';
-  if (s === 'rate-limited') return 'rate-limited';
-  if (s === 'error') return 'server';
-  return 'not-configured';
-}
-const detailOf = (r: { retryAt?: number; sso?: { org: string; url: string } }): IssueFailureDetail =>
-  ({ ...(r.retryAt !== undefined && { retryAt: r.retryAt }), ...(r.sso && { sso: r.sso }) });
-const chunks = <T>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 export class SourceService {
   private readonly cache: SourceCache;
@@ -202,6 +132,17 @@ export class SourceService {
    */
   private challenged = new Map<string, string>();
   private chain: Promise<unknown> = Promise.resolve();
+  /** #297: per connection, the UNREACHABLE answer it gave in the serialized task running now; later sends reuse it. */
+  private down = new Map<string, ApiResult & { ok: false }>();
+  /** #297: per connection, when its last 5xx answer came (SERVER_ERROR_HOLD_MS); a success clears it. In memory only. */
+  private serverErrorAt = new Map<string, number>();
+  /**
+   * #297: the refresh waiting behind the running task, per slot: background (alarm, tabs: one budget class), popup and
+   * manual. A later refresh of that slot joins it instead of queueing its own. Popup and manual wait apart: a popup run
+   * is held right after an error (heldAfterError), a manual one asks. An alarm joining a queued tabs refresh makes it
+   * an alarm one, which asks: a retry right after an error is not spent held.
+   */
+  private queued: Partial<Record<RefreshReason | 'background', QueuedRefresh>> = {};
   /** The program last read (getProgram): its `refreshEvery` caps how long a status is reused (freshnessMs). */
   private latest?: Program;
   private readonly now: () => number;
@@ -371,11 +312,32 @@ export class SourceService {
       if (this.now() - this.lastPopup < POPUP_THROTTLE_MS) return Promise.resolve();
       this.lastPopup = this.now();
     }
-    return this.serial(() => this.run(reason, needsKeys));
+    // #297: one refresh per slot waits at most (3 in all). A later one of its slot joins it with the widest scope (no
+    // keys: every rule). A slot keeps one budget class, and popup and manual one reason each, so whose budget its
+    // requests use never changes by joining. In the background slot an alarm wins: tabs refreshes are held right after
+    // an error, alarm ones (the sources alarm, ErrorRetry) are not, and both are unscoped, so the alarm run covers both.
+    const slot = BACKGROUND.has(reason) ? 'background' : reason;
+    const q = this.queued[slot];
+    if (q) {
+      if (!needsKeys) delete q.keys;
+      else if (q.keys) for (const k of needsKeys) q.keys.add(k);
+      if (reason === 'alarm') q.reason = 'alarm';
+      return q.p;
+    }
+    const next: QueuedRefresh = { reason, ...(needsKeys && { keys: new Set(needsKeys) }), p: Promise.resolve() };
+    next.p = this.serial(() => {
+      if (this.queued[slot] === next) delete this.queued[slot];
+      return this.run(next.reason, next.keys && [...next.keys]);
+    });
+    this.queued[slot] = next;
+    return next.p;
   }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.chain.then(fn);
+    const run = this.chain.then(() => {
+      this.down.clear();
+      return fn();
+    });
     this.chain = run.catch(() => {});
     return run;
   }
@@ -390,8 +352,9 @@ export class SourceService {
 
   private async resolve(reqs: SourceRequest[], reason: RefreshReason): Promise<void> {
     const now = this.now();
-    const background = reason === 'alarm' || reason === 'tabs';
-    const states = new Map((await this.deps.conn.status()).map((s) => [s.id, s.state]));
+    const background = BACKGROUND.has(reason);
+    const statuses = new Map((await this.deps.conn.status()).map((s) => [s.id, s]));
+    const states = new Map([...statuses].map(([id, s]) => [id, s.state]));
     const kinds = new Map<string, NeedsKind | undefined>();
     for (const r of reqs) if (!kinds.has(r.ruleKey)) kinds.set(r.ruleKey, await this.deps.levelFor(r.ruleKey));
     const byKey = new Map<string, SourceRequest[]>();
@@ -403,14 +366,21 @@ export class SourceService {
       const e = this.cache.touch(key, now);
       const state = states.get(r.connection);
       const blocked = (e?.retryAt ?? 0) > now;
+      // #297: the popup waits on its refresh, and the Projects list queues behind every refresh: right after a network
+      // error or timeout, popup and tab refreshes do not ask, as listings do not (the alarms do); what they hold stays
+      // as it is, the rest reads its page. Tab refreshes also wait SERVER_ERROR_HOLD_MS after a 5xx.
+      const st = statuses.get(r.connection);
+      const held = ((reason === 'popup' || reason === 'tabs') && heldAfterError(st, now))
+        || (reason === 'tabs' && st?.state === 'error' && now - (this.serverErrorAt.get(r.connection) ?? -Infinity) < SERVER_ERROR_HOLD_MS);
       // M3-R65: the API only for a rule at its connection alternative; the page for one whose level allows page access.
-      const api = state === 'ok' && rs.some((x) => kinds.get(x.ruleKey) === 'connection');
+      const api = !held && askable(state) && rs.some((x) => kinds.get(x.ruleKey) === 'connection');
       // #193: a fresh API entry the tab's page contradicts (closed or reopened there) is asked again at once.
       const recheck = api && !blocked && e !== undefined && !e.final && this.fresh(e, r.query, now) && await this.pageDisagrees(key, e, rs, kinds);
       if (recheck) challenged.set(key, e);
       else if (e && (e.final || this.fresh(e, r.query, now))) {
-        if (!api) this.cache.markStale(e, stateError(state));
-        else this.cache.unstale(e); // a final entry, usable again
+        // Held: left as it is (the connection may be back; nothing says this data is wrong).
+        if (!held && !api) this.cache.markStale(e, stateError(state));
+        else if (!held) this.cache.unstale(e); // a final entry, usable again
         continue;
       }
       if (api && !blocked) {
@@ -446,7 +416,11 @@ export class SourceService {
         for (const x of all) if (!offKinds.has(x.ruleKey)) offKinds.set(x.ruleKey, await this.deps.levelFor(x.ruleKey, [connection]));
         await this.fallBack(r.key, all, offKinds, 'not-found', {}, now);
       }
-      if (site && on.length) await this.fetchIssues(connection, site, on.map((r) => (r.target as { issue: string }).issue), background, now);
+      if (site && on.length) {
+        const keyOf = (k: string) => cacheKey(connection, 'jira.issue', issueId(site, k));
+        await this.fetchIssues(connection, site, on.map((r) => (r.target as { issue: string }).issue), background, now, false,
+          (k, kind, d) => this.fallBack(keyOf(k), byKey.get(keyOf(k))!, kinds, kind, d, now));
+      }
     }
     // Not sent (the background budget said no): the entry is as it was, so the next refresh asks again.
     for (const [key, e] of challenged) if (this.cache.get(key) === e && !e.stale) this.challenged.delete(key);
@@ -543,11 +517,21 @@ export class SourceService {
 
   private async send(connection: string, req: ApiRequest, background: boolean): Promise<ApiResult | undefined> {
     if (background && this.deps.limiter && !(await this.deps.limiter.canSend(connection, true, resourceFor(req.path))).ok) return undefined;
+    const known = this.down.get(connection);
+    if (known) return known;
+    let res: ApiResult;
     try {
-      return await this.deps.conn.fetch(connection, { ...req, background });
+      res = await this.deps.conn.fetch(connection, { ...req, background });
     } catch (e) {
+      // ConnectionManager answers every network failure: a throw is a local fault it never recorded. It fails this
+      // lookup only: it says nothing of whether the connection is reachable.
+      console.warn(`[tabchef] source lookup through ${connection} threw`, e);
       return { ok: false, kind: 'network', message: e instanceof Error ? e.message : String(e) };
     }
+    if (!res.ok && UNREACHABLE.has(res.kind)) this.down.set(connection, res);
+    if (res.ok) this.serverErrorAt.delete(connection);
+    else if (res.kind === 'server') this.serverErrorAt.set(connection, this.now());
+    return res;
   }
 
   /** `failed`: what a PR the API answered for without its data becomes (default: a failed lookup). */
@@ -563,7 +547,11 @@ export class SourceService {
       const { res, parsed } = await post(batch.map(prOf), true);
       if (!res) return; // background budget spent: leave the rest as they are
       if (!res.ok) {
-        for (const r of batch) this.fail(r.key, r.target, res.kind, detailOf(res), now); // keeps retryAt (rate limits)
+        // Down: each PR reads its page where it may (#297). Refused: a failed lookup (keeps retryAt, rate limits).
+        for (const r of batch) {
+          if (DOWN.has(res.kind)) await failed(r, res.kind, detailOf(res));
+          else this.fail(r.key, r.target, res.kind, detailOf(res), now);
+        }
         continue;
       }
       if (!parsed) continue; // never: an ok answer is parsed
@@ -578,7 +566,10 @@ export class SourceService {
           for (const r of batch) {
             if (!lost.has(prKey(prOf(r)))) continue;
             skip.add(r.key); // refused: left as they are; failed: a failed lookup (keeps retryAt)
-            if (again.res && !again.res.ok) this.fail(r.key, r.target, again.res.kind, detailOf(again.res), now);
+            if (again.res && !again.res.ok) {
+              if (DOWN.has(again.res.kind)) await failed(r, again.res.kind, detailOf(again.res));
+              else this.fail(r.key, r.target, again.res.kind, detailOf(again.res), now);
+            }
           }
         } else if (again.parsed) {
           for (const [k, info] of again.parsed.prs) parsed.prs.set(k, info);
@@ -621,7 +612,11 @@ export class SourceService {
       if (!res) return; // background budget spent: leave the rest as they are
       const key = (ref: IssueRef) => cacheKey(connection, 'github.issue', issueKey(ref));
       if (!res.ok) {
-        for (const ref of batch) this.fail(key(ref), { ghIssue: ref }, res.kind, detailOf(res), now, tried); // keeps retryAt (rate limits)
+        // Down: as an issue the API answered without (its page where it may, #297). Refused: a failed lookup (keeps retryAt).
+        for (const ref of batch) {
+          if (DOWN.has(res.kind)) await failed(ref, res.kind, detailOf(res));
+          else this.fail(key(ref), { ghIssue: ref }, res.kind, detailOf(res), now, tried);
+        }
         continue;
       }
       const parsed = parseIssueResponse(res.data, q.aliases);
@@ -639,9 +634,11 @@ export class SourceService {
 
   /**
    * jira.issue lookups of `keys` on `site` (the connection's) in batches (bad requests bisected, M3-R31); stops when the
-   * background budget is spent. `tried`: a listing's lookups (`due()`): a failed answer backs off.
+   * background budget is spent. `tried`: a listing's lookups (`due()`): a failed answer backs off. `down`: what a key
+   * becomes when the connection is down (DOWN; default: a failed lookup), e.g. its page reading (#297).
    */
-  private async fetchIssues(connection: string, site: string, keys: string[], background: boolean, now: number, tried = false): Promise<void> {
+  private async fetchIssues(connection: string, site: string, keys: string[], background: boolean, now: number, tried = false,
+    down?: (k: string, kind: ConnErrorKind, d: IssueFailureDetail) => Promise<void>): Promise<void> {
     let revalidated = false;
     for (const batch of chunks(keys, SOURCE_QUERIES['jira.issue'].batch)) {
       let spent = false;
@@ -660,24 +657,28 @@ export class SourceService {
       for (const k of batch) {
         const key = cacheKey(connection, 'jira.issue', issueId(site, k));
         const issue = r.issues.get(k);
+        const kind = r.errors.get(k) ?? 'not-found';
         if (issue) this.cache.put(key, { data: issue, via: 'api', fetchedAt: now, final: false, stale: false }, now);
-        else this.fail(key, { issue: k, site }, r.errors.get(k) ?? 'not-found', r.details.get(k) ?? {}, now, tried);
+        else if (down && DOWN.has(kind)) await down(k, kind, r.details.get(k) ?? {});
+        else this.fail(key, { issue: k, site }, kind, r.details.get(k) ?? {}, now, tried);
       }
     }
   }
 
   /**
-   * Keys whose entry is due a fetch on an `ok` connection (not fresh, final, before its retryAt, or backing off);
+   * Keys whose entry is due a fetch on an askable (`ok` or `error`) connection (not fresh, final, before its retryAt, or
+   * backing off; none while the connection's error is under LISTING_ERROR_HOLD_MS old);
    * touches them. #190: a key the API answered for without its data (`triedAt`) waits a freshness window, as a found
    * one does, so a list view polling every few seconds does not ask again each time (these calls skip the limiter).
    */
   private async due(connection: string, keys: string[], query: SourceQueryKind, key: (k: string) => string, now: number): Promise<string[]> {
     const [st] = await this.deps.conn.status(connection);
+    const hold = heldAfterError(st, now);
     const out: string[] = [];
     for (const k of keys) {
       const e = this.cache.touch(key(k), now);
       const backingOff = e?.triedAt !== undefined && this.young({ ...e, fetchedAt: e.triedAt }, query, now);
-      if (st?.state === 'ok' && !(e && (e.final || this.fresh(e, query, now) || (e.retryAt ?? 0) > now || backingOff))) out.push(k);
+      if (!hold && askable(st?.state) && !(e && (e.final || this.fresh(e, query, now) || (e.retryAt ?? 0) > now || backingOff))) out.push(k);
     }
     return out;
   }
@@ -732,8 +733,14 @@ export class SourceService {
       if (!site) return new Map<string, SourceEntry<JiraIssue>>();
       const valid = [...new Set(keys)].filter((k) => KEY_RE.test(k));
       const key = (k: string) => cacheKey(JIRA, 'jira.issue', issueId(site, k));
+      // As githubIssues: a down API leaves a page reading as it is (no stale flip, M3-R92), backing off (#190, #297).
+      const down = async (k: string, kind: ConnErrorKind, d: IssueFailureDetail) => {
+        const e = this.cache.get(key(k));
+        if (e?.via === 'page' && !e.stale) this.cache.tried(e, now);
+        else this.fail(key(k), { issue: k, site }, kind, d, now, true);
+      };
       // Settled: tab rules read these entries too.
-      await this.settling(async () => this.fetchIssues(JIRA, site, await this.due(JIRA, valid, 'jira.issue', key, now), false, now, true));
+      await this.settling(async () => this.fetchIssues(JIRA, site, await this.due(JIRA, valid, 'jira.issue', key, now), false, now, true, down));
       const out = new Map<string, SourceEntry<JiraIssue>>();
       for (const k of valid) {
         const e = this.cache.get(key(k));

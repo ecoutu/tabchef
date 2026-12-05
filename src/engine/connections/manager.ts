@@ -63,6 +63,8 @@ interface Runtime {
   lastUsedAt?: number;
   lastError?: string;
   lastKind?: ConnErrorKind;
+  /** When the last network or timeout error was recorded (#297: listings hold off a while). Not in the signature. */
+  lastErrorAt?: number;
   /** The last rate-limited result's retryAt: only so an extended block changes the signature and emits. */
   retryAt?: number;
   ssoRequired?: { org: string; url: string }[];
@@ -98,6 +100,7 @@ function sanitizeRuntime(raw: unknown): RuntimeMap {
     if (typeof v.lastUsedAt === 'number') r.lastUsedAt = v.lastUsedAt;
     if (typeof v.lastError === 'string') r.lastError = v.lastError;
     if (typeof v.lastKind === 'string') r.lastKind = v.lastKind as ConnErrorKind;
+    if (typeof v.lastErrorAt === 'number') r.lastErrorAt = v.lastErrorAt;
     if (typeof v.retryAt === 'number') r.retryAt = v.retryAt;
     if (Array.isArray(v.ssoRequired)) {
       r.ssoRequired = v.ssoRequired.filter((s): s is { org: string; url: string } => isObj(s) && typeof s.org === 'string' && typeof s.url === 'string');
@@ -286,6 +289,7 @@ export class ConnectionManager {
     return {
       id, state,
       ...(rt?.lastUsedAt !== undefined && { lastUsedAt: rt.lastUsedAt }),
+      ...(state === 'error' && rt?.lastErrorAt !== undefined && { lastErrorAt: rt.lastErrorAt }),
       ...(expired ? { lastError: JIRA_TOKEN_EXPIRED } : rt?.lastError !== undefined && { lastError: rt.lastError }),
       ...(!gate.ok && gate.retryAt !== undefined && { blockedUntil: gate.retryAt }),
       ...(stored && days !== undefined && { expiresInDays: Math.max(0, days) }),
@@ -494,6 +498,7 @@ export class ConnectionManager {
         next.lastUsedAt = now;
         delete next.lastError;
         delete next.lastKind;
+        delete next.lastErrorAt;
         delete next.retryAt;
         return next;
       }
@@ -515,6 +520,8 @@ export class ConnectionManager {
         return next;
       }
       if (r.kind !== 'rate-limited') delete next.retryAt;
+      if (r.kind === 'network' || r.kind === 'timeout') next.lastErrorAt = now;
+      else delete next.lastErrorAt;
       next.lastError = message;
       next.lastKind = r.kind;
       return next;

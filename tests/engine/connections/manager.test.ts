@@ -537,6 +537,29 @@ describe('ConnectionManager', () => {
   });
 
   describe('status', () => {
+    it('#297: a 5xx is an error but records no lastErrorAt: it answers fast, so listings need not hold off', async () => {
+      const r = rig({ fetch: async () => json(502, {}) });
+      await connected(r);
+      await r.mgr.fetch('github', GET);
+      expect(await st(r)).toMatchObject({ state: 'error' });
+      expect((await st(r)).lastErrorAt).toBeUndefined();
+    });
+
+    it('#297: a network or timeout error records lastErrorAt (kept across a worker restart); a success clears it', async () => {
+      let fail = true;
+      const r = rig({ fetch: async () => { if (fail) throw new TypeError('Failed to fetch'); return json(200, { ok: 1 }); } });
+      await connected(r);
+      await r.mgr.fetch('github', GET);
+      expect(await st(r)).toMatchObject({ state: 'error', lastErrorAt: NOW });
+      now += 60_000;
+      await r.mgr.fetch('github', GET); // the same error again: lastErrorAt moves, nothing is emitted for it
+      expect((await st(rig())).lastErrorAt).toBe(NOW + 60_000); // a new manager (worker restart) reads it back
+      fail = false;
+      await r.mgr.fetch('github', GET);
+      expect(await st(r)).toMatchObject({ state: 'ok' });
+      expect((await st(r)).lastErrorAt).toBeUndefined();
+    });
+
     it('lists every saved connection; an unknown id is not-configured', async () => {
       const r = rig();
       await connected(r);
