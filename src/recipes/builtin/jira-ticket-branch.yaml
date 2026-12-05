@@ -55,8 +55,8 @@ params:
 project: {key: '{key}', title: '{params.titleFormat}', color: '{params.color}', container: group, join: [rules, manual]}
 conflicts: [jira-ticket-title, jira-ticket-either]
 # A ticket's page (/browse/<KEY>, or Jira Cloud's /jira/browse/<KEY>, #300) opened with Jira's own query or fragment
-# (?atlOrigin= from a shared link, ?focusedCommentId= from a notification) is the same tab as that page (#179). The two
-# paths stay two tabs. {params.jiraSite} right after :// renders
+# (?atlOrigin= from a shared link, ?focusedCommentId= from a notification) is the same tab as the ticket (#179), and
+# both paths are one ticket: each folds to <site>/browse/<KEY> (#303). {params.jiraSite} right after :// renders
 # as a host glob (with its context path, if any) and the match ignores case, so the fold covers the same sites as the
 # ticket rule when jiraSite is *.<host> or a host (with an optional :port and path); any other * in it (mid-host, a
 # port or path wildcard, a bare *) drops the fold. A board's ?selectedIssue= page is never folded into the ticket: it
@@ -67,8 +67,8 @@ conflicts: [jira-ticket-title, jira-ticket-either]
 # the first transform drops it when another param follows, the second when it ends the query.
 dedupe:
   urlTransforms:
-    - pattern: '^(https?://{params.jiraSite}/(?:jira/)?browse/[A-Za-z][A-Za-z0-9_]*-\d+)/?(?:[?#].*)?$'
-      replacement: '$1'
+    - pattern: '^(https?://{params.jiraSite})/(?:jira/)?browse/([A-Za-z][A-Za-z0-9_]*-\d+)/?(?:[?#].*)?$'
+      replacement: '$1/browse/$2'
       flags: i
     - pattern: '^(https?://{params.jiraSite}/[^?#]*\?(?:[^#]*&)?)atlOrigin=[^&#]*&'
       replacement: '$1'
