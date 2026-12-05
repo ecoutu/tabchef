@@ -1,8 +1,19 @@
 # git passes "<local ref> <local sha> <remote ref> <remote sha>" per pushed ref: read it before npm can consume stdin.
 refs=$(cat)
 
+# The test runs go through $TABCHEF_TEST_CMD when it is set, a command that runs its arguments elsewhere (e.g. a
+# script that syncs the tree to a remote runner and runs them there). Export it from ~/.config/husky/init.sh
+# (`export TABCHEF_TEST_CMD=...`): husky runs this hook in a child shell, so a plain assignment there is lost. It is
+# split on whitespace and never globbed: it can carry arguments, but not a path with spaces, a `~` (use $HOME) or a
+# leading VAR=value (use `env VAR=value cmd`). Unset or blank, the tests run here. The lint and check scripts always
+# run here: they are light.
+# shellcheck disable=SC2086 # split on purpose, globbing is off
+runner=$(set -f; set -- ${TABCHEF_TEST_CMD:-}; printf '%s' "$*")
+if [ -n "$runner" ]; then printf 'pre-push: tests run through %s\n' "$runner"; else echo "pre-push: tests run on this machine"; fi
+tests() { (set -f; ${TABCHEF_TEST_CMD:-} "$@"); }
+
 npm run lint && npm run check && npm run check:cycles && npm run check:size && npm run check:terms && npm run validate:recipes \
-  && npm test || exit 1
+  && tests npm test || exit $? # keeps a runner's 127 ("not found") visible to husky
 
 # e2e is slow: run it only when the push changes the manifest config or the e2e suite, which unit tests don't cover.
 zero=0000000000000000000000000000000000000000
@@ -15,5 +26,5 @@ changed=$(printf '%s\n' "$refs" | while read -r _lref lsha _rref rsha; do
 done)
 if printf '%s\n' "$changed" | grep -qE '^(wxt\.config\.ts|playwright\.config\.ts|tests/e2e/)'; then
   echo "pre-push: the manifest config or e2e suite changed, running npm run e2e"
-  npm run e2e || exit 1
+  tests npm run e2e || exit $?
 fi
