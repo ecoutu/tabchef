@@ -1,6 +1,6 @@
 // SourceService helpers (sources.ts): lookup targets and cache keys, the optimistic condition used to find what a
 // rule asks for, and how connection states and errors decide asking, page fallback and listing holds (#297).
-import type { ConnErrorKind, ConnectionDef, ConnectionState } from '../../core/connections/types';
+import type { ConnErrorKind, ConnectionDef, ConnectionState, ConnectionStatus } from '../../core/connections/types';
 import { issueKey, type IssueRef } from '../../core/keys/github-issue';
 import { DEFAULT_KEY_PATTERN } from '../../core/keys/jira-key';
 import type { Cond, Rule, SourceQueryKind } from '../../core/lang/types';
@@ -80,6 +80,36 @@ export function stateError(s: ConnectionState | undefined): ConnErrorKind {
   if (s === 'error') return 'server';
   return 'not-configured';
 }
+/**
+ * #297: a connection the API can be asked through. `error` (the last request failed with a network error, a timeout or
+ * a 5xx) is not terminal: the next request is the retry, and only a success clears the error. Not `needs-reauth`,
+ * `rate-limited` or `not-configured`: those need the user, or wait for their retryAt.
+ */
+export const askable = (s: ConnectionState | undefined) => s === 'ok' || s === 'error';
+/** #297: answers that say the connection is down, not that it refused: the lookups read their page where they may. */
+export const DOWN = new Set<ConnErrorKind>(['network', 'timeout', 'server']);
+/**
+ * #297: those of DOWN after which the rest of the serialized task asks that connection no more: each try can take the
+ * 15 s request timeout. A timeout counts even when one heavy query alone was slow: the next refresh asks again. Not a
+ * 5xx: it comes back fast, and may be one heavy query's alone.
+ */
+export const UNREACHABLE = new Set<ConnErrorKind>(['network', 'timeout']);
+/**
+ * #297: how long after a network or timeout error (ConnectionStatus.lastErrorAt) listings (popup and project views),
+ * popup refreshes and tab refreshes answer from the cache instead of asking: each would wait out the request timeout,
+ * and the Projects list waits behind every refresh on the chain (tab refreshes follow each tab change). The sources
+ * alarm and the retry alarm (both `alarm`) keep asking. A 5xx answers fast and sets no hold.
+ */
+export const LISTING_ERROR_HOLD_MS = 2 * 60_000;
+/** #297: whether LISTING_ERROR_HOLD_MS holds for this connection now (listings, popup and tab refreshes). */
+export const heldAfterError = (st: ConnectionStatus | undefined, now: number): boolean =>
+  st?.state === 'error' && st.lastErrorAt !== undefined && now - st.lastErrorAt < LISTING_ERROR_HOLD_MS;
+/**
+ * #297: how long after a 5xx tab refreshes do not ask that connection again (it is still `error`). A 5xx answers fast,
+ * so nothing waits on it (listings and the popup keep asking; listings back off per key), but tab refreshes follow
+ * every tab change: without this an outage is asked every few seconds while the user browses. The alarms keep asking.
+ */
+export const SERVER_ERROR_HOLD_MS = 30_000;
 export const detailOf = (r: { retryAt?: number; sso?: { org: string; url: string } }): IssueFailureDetail =>
   ({ ...(r.retryAt !== undefined && { retryAt: r.retryAt }), ...(r.sso && { sso: r.sso }) });
 export const chunks = <T>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));

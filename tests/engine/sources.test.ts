@@ -1,6 +1,6 @@
 // SourceService (M3 T11): a fake ConnectionManager (GraphQL / Jira responses from tables) and a fake clock.
 import { describe, expect, it, vi } from 'vitest';
-import { CACHE_MAX, freshnessMs, POPUP_THROTTLE_MS, SOURCE_CACHE_KEY, SourceService, type SourceServiceDeps } from '../../src/engine/sources';
+import { CACHE_MAX, freshnessMs, LISTING_ERROR_HOLD_MS, POPUP_THROTTLE_MS, SERVER_ERROR_HOLD_MS, SOURCE_CACHE_KEY, SourceService, type SourceServiceDeps } from '../../src/engine/sources';
 import type { ApiRequest, ApiResult, ConnectionDef, ConnectionState } from '../../src/core/connections/types';
 import type { CompiledRule, Program, Rule, SourceSpec, TabFacts } from '../../src/core/lang/types';
 import type { Snapshot, TabSnap } from '../../src/core/types';
@@ -86,6 +86,8 @@ function setup(o: Setup = {}) {
   const snap: Snapshot = { tabs: o.tabs ?? [], groups: [], windows: [{ id: 1, type: 'normal', focused: true }] };
   const states = o.states ?? new Map<string, string>();
   const conn = { github: 'ok', jira: 'ok', ...o.conn } as Record<string, ConnectionState>;
+  /** Per connection, when its last network/timeout/5xx error was recorded (ConnectionStatus.lastErrorAt). */
+  const errorAt: Record<string, number> = {};
   const fetch = vi.fn(o.fetch ?? (async (_id: string, req: ApiRequest) => prResponse(req, states)));
   const local = o.local ?? memLocal();
   const canSend = vi.fn(async () => ({ ok: o.canSend ?? true }));
@@ -94,7 +96,8 @@ function setup(o: Setup = {}) {
   const deps: SourceServiceDeps = {
     conn: {
       fetch,
-      status: vi.fn(async (id?: string) => Object.entries(conn).filter(([k]) => id === undefined || k === id).map(([k, state]) => ({ id: k, state, ssoRequired: [], scopes: [] }))),
+      status: vi.fn(async (id?: string) => Object.entries(conn).filter(([k]) => id === undefined || k === id)
+        .map(([k, state]) => ({ id: k, state, ssoRequired: [], scopes: [], ...(errorAt[k] !== undefined && { lastErrorAt: errorAt[k] }) }))),
       defs: vi.fn(async () => [GITHUB, JIRA]),
     },
     limiter: { canSend },
@@ -108,7 +111,7 @@ function setup(o: Setup = {}) {
   };
   const svc = new SourceService(deps);
   return {
-    svc, deps, fetch, local, canSend, facts, onUpdated, snap, conn, states,
+    svc, deps, fetch, local, canSend, facts, onUpdated, snap, conn, states, errorAt, now: () => now,
     advance: (ms: number) => { now += ms; },
     make: () => new SourceService(deps),
   };
@@ -278,6 +281,20 @@ describe('SourceService: cache and refresh', () => {
     t.advance(6 * MIN);
     await t.svc.refresh('alarm');
     expect(stateOf(t.svc, 1)).toMatchObject({ data: { state: 'open' }, stale: true, error: 'server' });
+  });
+
+  it('#297: a connection in error (a timeout after sleep) is retried on the next refresh, and its data recovers', async () => {
+    const t = setup({ tabs: [prTab(1)] });
+    await t.svc.refresh('alarm');
+    t.fetch.mockImplementationOnce(async () => ({ ok: false, kind: 'timeout', message: 'GitHub did not respond within 15 s' }));
+    t.advance(6 * MIN);
+    await t.svc.refresh('alarm');
+    expect(stateOf(t.svc, 1)).toMatchObject({ stale: true, error: 'timeout' });
+    t.conn.github = 'error'; // the manager reports the timeout as the connection's state
+    t.advance(6 * MIN);
+    await t.svc.refresh('alarm');
+    expect(t.fetch).toHaveBeenCalledTimes(3);
+    expect(stateOf(t.svc, 1)).toMatchObject({ data: { state: 'open' }, stale: false, via: 'api' });
   });
 
   it('Review Focus #2: with the background budget spent the alarm refresh makes no fetch; a popup refresh still fetches', async () => {
@@ -738,6 +755,12 @@ describe('SourceService: linkedFor', () => {
     expect((await t.svc.linkedFor(['ABC-1'], [])).size).toBe(0);
     expect(t.fetch).not.toHaveBeenCalled();
   });
+
+  it('#297: a connection in error (network, timeout, server) is still asked: only a success clears the error', async () => {
+    const t = setup({ conn: { github: 'error' }, fetch: async (_id, req) => searchResponse(req) });
+    expect((await t.svc.linkedFor(['ABC-1'], [])).get('ABC-1')).toHaveLength(1);
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('SourceService: same-document navigation', () => {
@@ -1031,6 +1054,38 @@ describe('SourceService: GitHub issues', () => {
     expect(await run('Merged')).toMatchObject({ via: 'none', error: 'not-found' });
   });
 
+  it('#297: while the API is down an issue tab reads its granted page: an issue closed meanwhile is fresh page data', async () => {
+    const rule: Rule = { ...ghIssueRule, source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } } };
+    const facts = { 1: { texts: [], extracts: { 'adapter:github.issuePage.state': 'Open' }, formEdited: false } };
+    const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [rule], granted: true, facts, fetch: async (_id, req) => issueResponse(req) });
+    await t.svc.refresh('alarm');
+    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'api' });
+    facts[1] = { texts: [], extracts: { 'adapter:github.issuePage.state': 'Closed as completed' }, formEdited: false };
+    t.conn.github = 'error';
+    t.fetch.mockImplementation(async () => ({ ok: false, kind: 'server', status: 502, message: 'Bad gateway' }));
+    t.advance(6 * MIN);
+    await t.svc.refresh('alarm');
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'page', data: { statusCategory: 'done' }, stale: false });
+  });
+
+  it('#297: githubIssues() keeps a page reading (no stale flip) when the API is down', async () => {
+    const rule: Rule = { ...ghIssueRule, source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } } };
+    const t = setup({
+      tabs: [issueTab(1, 'acme/web/issues/5')], rules: [rule], granted: true, levels: { 'rec/ghissue': 'page' },
+      facts: { 1: { texts: [], extracts: { 'adapter:github.issuePage.state': 'Closed as completed' }, formEdited: false } },
+      fetch: async () => ({ ok: false, kind: 'network', message: 'Failed to fetch' }),
+    });
+    await t.svc.refresh('alarm');
+    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'page', stale: false });
+    t.conn.github = 'error';
+    t.advance(6 * MIN); // past the page reading's freshness: the listing asks the API
+    const r = await t.svc.githubIssues(['acme/web#5']);
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    expect(r.get('acme/web#5')).toMatchObject({ via: 'page', stale: false });
+    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'page', stale: false });
+  });
+
   it('githubIssues() leaves a fresh page reading alone when the API cannot read the issue: no stale flip, no update, no request', async () => {
     const rule: Rule = { ...ghIssueRule, source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } } };
     const forbidden = async (): Promise<ApiResult> => ({ ok: true, status: 200, data: { data: { r0: { i0: null } }, errors: [{ type: 'FORBIDDEN', path: ['r0', 'i0'], message: 'Resource not accessible by integration' }] } });
@@ -1311,5 +1366,340 @@ describe('SourceService: a page showing a change refetches a fresh API entry', (
     facts[1] = prPage('Open'); // a final entry stays as it is
     await t.svc.refresh('tabs');
     expect(t.fetch).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('SourceService: #297, a connection in error', () => {
+  const page = (k: string, v: string) => ({ texts: [], extracts: { [k]: v }, formEdited: false });
+  const prPage = (s: string) => page('adapter:github.prPage.state', `Status: ${s}`);
+  const ticketPage = (s: string) => page('adapter:jira.issuePage.status', s);
+  const jql = (req: ApiRequest) => /key in \((.*)\)/.exec(req.query!.jql!)![1]!.split(',');
+  const tickets = (keys: string[], status = 'To Do') => ({ ok: true, status: 200, data: { issues: keys.map((key) => ({ key, fields: { summary: `S ${key}`, status: { name: status, statusCategory: { key: 'new' } } } })) } }) as ApiResult;
+  const down: ApiResult = { ok: false, kind: 'server', status: 502, message: 'Bad gateway' };
+
+  it('a final or fresh entry stays usable (not stale) and sends nothing: an error is not lost access, unlike needs-reauth', async () => {
+    const t = setup({ tabs: [prTab(1), prTab(2)], states: new Map([['acme/api#1', 'MERGED']]) });
+    await t.svc.refresh('alarm');
+    t.conn.github = 'error';
+    t.fetch.mockImplementation(async () => down);
+    await t.svc.refresh('alarm'); // #2 is fresh (fetched just now), #1 final
+    t.advance(6 * MIN);
+    await t.svc.refresh('alarm'); // #1 still final; #2 due: asked, fails
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+    expect(prsIn(t.fetch.mock.calls[1]![1])).toBe(1);
+    expect(stateOf(t.svc, 1)).toMatchObject({ via: 'api', data: { state: 'merged' }, stale: false });
+    expect(stateOf(t.svc, 2)).toMatchObject({ via: 'api', data: { state: 'open' }, stale: true, error: 'server' });
+  });
+
+  const downs: [string, ApiResult][] = [
+    ['a network error (offline after sleep)', { ok: false, kind: 'network', message: 'Failed to fetch' }],
+    ['a timeout', { ok: false, kind: 'timeout', message: 'GitHub did not respond within 15 s' }],
+    ['a 5xx', down],
+  ];
+
+  it.each(downs)('after %s, a failed API batch reads a granted page instead: a PR merged meanwhile is fresh page data', async (_what, failure) => {
+    const facts = { 1: prPage('Open') };
+    const t = setup({ tabs: [prTab(1)], granted: true, facts });
+    await t.svc.refresh('alarm');
+    facts[1] = prPage('Merged');
+    t.conn.github = 'error';
+    t.fetch.mockImplementation(async () => failure);
+    t.advance(6 * MIN);
+    await t.svc.refresh('alarm');
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+    expect(stateOf(t.svc, 1)).toMatchObject({ via: 'page', data: { state: 'merged' }, stale: false });
+  });
+
+  it('the same for a Jira ticket: its page supplies the status while the API fails', async () => {
+    const facts = { 1: ticketPage('To Do') };
+    const t = setup({ tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')], rules: [issueRule], granted: true, facts,
+      fetch: async (_id, req) => tickets(jql(req)) });
+    await t.svc.refresh('alarm');
+    facts[1] = ticketPage('Done');
+    t.conn.jira = 'error';
+    t.fetch.mockImplementation(async () => down);
+    t.advance(6 * MIN);
+    await t.svc.refresh('alarm');
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+    expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({ via: 'page', data: { status: 'Done' }, stale: false });
+  });
+
+  it('a rate limit or a 401 still fails the batch (keeps retryAt), it does not read the page', async () => {
+    const t = setup({ tabs: [prTab(1)], granted: true, facts: { 1: prPage('Merged') },
+      fetch: async () => ({ ok: false, kind: 'rate-limited', message: 'slow down', retryAt: Date.parse('2026-11-02T10:10:00Z') }) });
+    await t.svc.refresh('alarm');
+    expect(stateOf(t.svc, 1)).toMatchObject({ via: 'none', error: 'rate-limited', retryAt: Date.parse('2026-11-02T10:10:00Z') });
+  });
+
+  it.each(downs.slice(0, 2))('after %s, one refresh stops asking that connection; the next refresh asks again and recovers', async (_what, failure) => {
+    const tabs = Array.from({ length: 120 }, (_, i) => prTab(i + 1));
+    const t = setup({ tabs, fetch: async () => failure });
+    await t.svc.refresh('alarm');
+    expect(t.fetch).toHaveBeenCalledTimes(1); // not 3 batches of up to 15 s each
+    expect(stateOf(t.svc, 120)).toMatchObject({ via: 'none', error: failure.ok ? undefined : failure.kind });
+    t.conn.github = 'error';
+    await t.svc.refresh('tabs');
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+    t.fetch.mockImplementation(async (_id, req) => prResponse(req, t.states));
+    await t.svc.refresh('tabs');
+    expect(t.fetch).toHaveBeenCalledTimes(5);
+    expect(stateOf(t.svc, 120)).toMatchObject({ via: 'api', data: { state: 'open' }, stale: false });
+  });
+
+  it('a GitHub failure does not stop Jira lookups in the same refresh', async () => {
+    const t = setup({ tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')], rules: [prRule, issueRule],
+      fetch: async (id, req) => (id === 'github' ? { ok: false, kind: 'network', message: 'offline' } : tickets(jql(req))) });
+    await t.svc.refresh('alarm');
+    expect(t.fetch.mock.calls.map(([id]) => id).sort()).toEqual(['github', 'jira']);
+    expect(stateOf(t.svc, 2, 'rec/issue')).toMatchObject({ via: 'api', data: { status: 'To Do' } });
+  });
+
+  it('a 5xx from one batch does not stop the others: it comes back fast, and may be that query alone (its PRs read their page)', async () => {
+    const tabs = Array.from({ length: 120 }, (_, i) => prTab(i + 1));
+    let n = 0;
+    const t = setup({ tabs, granted: true, facts: { 1: prPage('Merged') },
+      fetch: async (_id, req) => (n++ === 0 ? down : prResponse(req, new Map())) });
+    await t.svc.refresh('alarm');
+    expect(t.fetch).toHaveBeenCalledTimes(3);
+    expect(stateOf(t.svc, 1)).toMatchObject({ via: 'page', data: { state: 'merged' } });
+    expect(stateOf(t.svc, 120)).toMatchObject({ via: 'api', data: { state: 'open' } });
+  });
+
+  it('after a 5xx, tab refreshes ask again at most once per SERVER_ERROR_HOLD_MS; the popup and the alarms still ask', async () => {
+    const t = setup({ tabs: [prTab(1)], fetch: async () => down });
+    await t.svc.refresh('tabs'); // the 5xx
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    t.conn.github = 'error'; // the manager reports it as the connection's state
+    for (let i = 0; i < 5; i++) {
+      t.advance(5_000); // browsing: a debounced tab refresh every 5 s
+      await t.svc.refresh('tabs');
+    }
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    await t.svc.refresh('popup');
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+    await t.svc.refresh('alarm'); // the sources alarm or ErrorRetry's step
+    expect(t.fetch).toHaveBeenCalledTimes(3);
+    t.advance(SERVER_ERROR_HOLD_MS);
+    await t.svc.refresh('tabs');
+    expect(t.fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('a fetch that throws (a local bug, not the network) is logged, and fails its lookups as a network error', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = setup({ tabs: [prTab(1)], fetch: async () => { throw new Error('storage read failed'); } });
+    await t.svc.refresh('alarm');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('github'), expect.any(Error));
+    expect(stateOf(t.svc, 1)).toMatchObject({ via: 'none', error: 'network' });
+    warn.mockRestore();
+  });
+
+  it('a fetch that throws does not stop the task asking that connection: the next batch is still sent', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const tabs = Array.from({ length: 120 }, (_, i) => prTab(i + 1));
+    let calls = 0;
+    const t = setup({ tabs, fetch: async (_id, req) => { if (calls++ === 0) throw new Error('storage read failed'); return prResponse(req, new Map()); } });
+    await t.svc.refresh('alarm');
+    expect(t.fetch).toHaveBeenCalledTimes(3);
+    expect(stateOf(t.svc, 120)).toMatchObject({ via: 'api' });
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  describe('queued refreshes', () => {
+    // The first refresh is running (held at its snapshot, its queue slot already cleared) before the others queue.
+    async function holdFirst(t: ReturnType<typeof setup>) {
+      await t.svc.ready;
+      let release!: () => void;
+      const gate = new Promise<void>((res) => { release = res; });
+      const before = vi.mocked(t.deps.port.snapshot).mock.calls.length;
+      vi.mocked(t.deps.port.snapshot).mockImplementationOnce(async () => { await gate; return structuredClone(t.snap); });
+      const first = t.svc.refresh('manual', ['other/rule']); // looks up nothing
+      await vi.waitFor(() => expect(t.deps.port.snapshot).toHaveBeenCalledTimes(before + 1));
+      return { first, release };
+    }
+    const runs = (t: ReturnType<typeof setup>) => vi.mocked(t.deps.port.snapshot).mock.calls.length;
+
+    it('wait in at most one refresh per slot, background, manual and popup: a hanging outage does not queue one per tab event', async () => {
+      const t = setup({ tabs: [prTab(1)] });
+      const h = await holdFirst(t);
+      const ps = [t.svc.refresh('tabs'), t.svc.refresh('alarm'), t.svc.refresh('manual', ['x']), t.svc.refresh('tabs'), t.svc.refresh('popup'), t.svc.refresh('manual', ['y']), t.svc.refresh('alarm')];
+      const n = runs(t);
+      h.release();
+      await Promise.all([h.first, ...ps]);
+      expect(runs(t) - n).toBe(3);
+    });
+
+    it('an unscoped refresh joining a scoped one widens it to every rule', async () => {
+      const t = setup({ tabs: [prTab(1)] });
+      const h = await holdFirst(t);
+      const ps = [t.svc.refresh('manual', ['other/rule']), t.svc.refresh('manual')];
+      h.release();
+      await Promise.all([h.first, ...ps]);
+      expect(t.fetch).toHaveBeenCalledTimes(1);
+      expect(t.fetch.mock.calls[0]![1].background).toBe(false);
+    });
+
+    it('a popup refresh waiting behind a queued tabs refresh still asks in the foreground (the user is waiting)', async () => {
+      const t = setup({ tabs: [prTab(1)], canSend: false });
+      const h = await holdFirst(t);
+      const ps = [t.svc.refresh('tabs'), t.svc.refresh('popup')];
+      h.release();
+      await Promise.all([h.first, ...ps]);
+      expect(t.fetch).toHaveBeenCalledTimes(1);
+      expect(t.fetch.mock.calls[0]![1].background).toBe(false);
+    });
+
+    it('a keyed refresh joining a keyed one adds its rules: a second kind change is looked up now, not at the next alarm', async () => {
+      const t = setup({ tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')], rules: [prRule, issueRule] });
+      const h = await holdFirst(t);
+      const ps = [t.svc.refresh('manual', ['other/rule']), t.svc.refresh('manual', ['rec/pr'])];
+      h.release();
+      await Promise.all([h.first, ...ps]);
+      expect(t.fetch.mock.calls.map((c) => c[0])).toEqual(['github']); // rec/pr only: the Jira rule was in neither call
+    });
+
+    it("a keyed manual refresh does not turn a queued background refresh foreground: other rules keep the user's reserve", async () => {
+      const t = setup({ tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')], rules: [prRule, issueRule], canSend: false });
+      const h = await holdFirst(t);
+      const ps = [t.svc.refresh('tabs'), t.svc.refresh('manual', ['rec/pr'])];
+      h.release();
+      await Promise.all([h.first, ...ps]);
+      expect(t.fetch.mock.calls.map((c) => [c[0], c[1].background])).toEqual([['github', false]]); // Jira: background, refused
+    });
+
+    it('a popup refresh queued behind a manual one is still held right after an error: the popup does not wait out the timeout (#297)', async () => {
+      const t = setup({ tabs: [prTab(1)], conn: { github: 'error' } });
+      t.errorAt.github = t.now() - 1000;
+      const h = await holdFirst(t);
+      const ps = [t.svc.refresh('manual', ['other/rule']), t.svc.refresh('popup')]; // the manual one looks up nothing
+      h.release();
+      await Promise.all([h.first, ...ps]);
+      expect(t.fetch).not.toHaveBeenCalled();
+    });
+
+    it('an alarm refresh joining a queued tabs refresh still asks right after an error: a retry step is not spent held (#297)', async () => {
+      const t = setup({ tabs: [prTab(1)], conn: { github: 'error' } });
+      t.errorAt.github = t.now() - 1000;
+      const h = await holdFirst(t);
+      const ps = [t.svc.refresh('tabs'), t.svc.refresh('alarm')]; // a tab changed, then ErrorRetry's step fired
+      h.release();
+      await Promise.all([h.first, ...ps]);
+      expect(t.fetch.mock.calls.map((c) => [c[0], c[1].background])).toEqual([['github', true]]);
+    });
+
+    it('a manual refresh queued behind a popup one still asks right after an error: a changed level is looked up now (#297)', async () => {
+      const t = setup({ tabs: [prTab(1)], conn: { github: 'error' } });
+      t.errorAt.github = t.now() - 1000;
+      const h = await holdFirst(t);
+      const ps = [t.svc.refresh('popup'), t.svc.refresh('manual', ['rec/pr'])];
+      h.release();
+      await Promise.all([h.first, ...ps]);
+      expect(t.fetch.mock.calls.map((c) => [c[0], c[1].background])).toEqual([['github', false]]);
+    });
+  });
+
+  describe('listings right after an error', () => {
+    const linkedAnswer: ApiResult = { ok: true, status: 200, data: { data: { s0: { nodes: [] } } } };
+    const fetchAll = async (id: string, req: ApiRequest): Promise<ApiResult> => {
+      if (id === 'jira') return tickets(jql(req));
+      return (req.json as { query: string }).query.includes('search(') ? linkedAnswer : prResponse(req, new Map());
+    };
+    const listAll = async (t: ReturnType<typeof setup>) => {
+      await t.svc.linkedFor(['ABC-1'], []);
+      await t.svc.issues(['ABC-1']);
+      await t.svc.githubIssues(['acme/web#5']);
+    };
+
+    it('within 2 min of an error, popup and project listings answer from the cache without waiting on the API', async () => {
+      const t = setup({ conn: { github: 'error', jira: 'error' }, fetch: fetchAll });
+      t.errorAt.github = t.now() - 30_000;
+      t.errorAt.jira = t.now() - 90_000;
+      await listAll(t);
+      expect(t.fetch).not.toHaveBeenCalled();
+    });
+
+    it('an older error is asked again by the next listing, so data no tab looks up recovers too', async () => {
+      const t = setup({ conn: { github: 'error', jira: 'error' }, fetch: fetchAll });
+      t.errorAt.github = t.now() - 3 * MIN;
+      t.errorAt.jira = t.now() - 3 * MIN;
+      await listAll(t);
+      expect(t.fetch.mock.calls.map(([id]) => id).sort()).toEqual(['github', 'github', 'jira']);
+    });
+
+    it('right after a timeout, opening the popup does not wait out the request timeout: its refresh answers from the cache (#297)', async () => {
+      let release!: (r: ApiResult) => void;
+      const hung = new Promise<ApiResult>((res) => { release = res; });
+      const t = setup({ tabs: [prTab(1)], conn: { github: 'error', jira: 'error' }, fetch: () => hung });
+      t.errorAt.github = t.now() - 1000;
+      t.errorAt.jira = t.now() - 1000;
+      let listed = false;
+      const refreshed = t.svc.refresh('popup'); // sources.refresh, sent as the popup opens
+      const listing = listAll(t).then(() => { listed = true; }); // projects.list, behind it on the chain
+      await vi.waitFor(() => expect(listed).toBe(true));
+      expect(t.fetch).not.toHaveBeenCalled();
+      release({ ok: false, kind: 'timeout', message: 'GitHub did not respond within 15 s' });
+      await Promise.all([refreshed, listing]);
+    });
+
+    it('a held popup refresh leaves a fresh API answer as it is (not stale)', async () => {
+      const t = setup({ tabs: [prTab(1)] });
+      await t.svc.refresh('alarm');
+      expect(stateOf(t.svc, 1)).toMatchObject({ via: 'api', stale: false });
+      t.conn.github = 'error';
+      t.errorAt.github = t.now() - 1000;
+      t.advance(POPUP_THROTTLE_MS + 1000);
+      await t.svc.refresh('popup');
+      expect(t.fetch).toHaveBeenCalledTimes(1);
+      expect(stateOf(t.svc, 1)).toMatchObject({ via: 'api', stale: false });
+    });
+
+    it('a popup refresh asks again once the error is older than the hold', async () => {
+      const t = setup({ tabs: [prTab(1)], conn: { github: 'error' } });
+      t.errorAt.github = t.now() - LISTING_ERROR_HOLD_MS - 1000;
+      await t.svc.refresh('popup');
+      expect(t.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('right after a timeout, a tab refresh does not ask either: the Projects list does not wait behind one per tab change (#297)', async () => {
+      let release!: (r: ApiResult) => void;
+      const hung = new Promise<ApiResult>((res) => { release = res; });
+      const t = setup({ tabs: [prTab(1)], conn: { github: 'error', jira: 'error' }, fetch: () => hung });
+      t.errorAt.github = t.now() - 1000;
+      t.errorAt.jira = t.now() - 1000;
+      let listed = false;
+      const refreshed = t.svc.refresh('tabs'); // a tab changed (scheduleSources)
+      const listing = listAll(t).then(() => { listed = true; }); // projects.list, behind it on the chain
+      await vi.waitFor(() => expect(listed).toBe(true));
+      expect(t.fetch).not.toHaveBeenCalled();
+      release({ ok: false, kind: 'timeout', message: 'GitHub did not respond within 15 s' });
+      await Promise.all([refreshed, listing]);
+    });
+
+    it('a tab refresh asks again once the error is older than the hold', async () => {
+      const t = setup({ tabs: [prTab(1)], conn: { github: 'error' } });
+      t.errorAt.github = t.now() - LISTING_ERROR_HOLD_MS - 1000;
+      await t.svc.refresh('tabs');
+      expect(t.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('the sources alarm and the retry alarm still ask right after an error (#297)', async () => {
+      const t = setup({ tabs: [prTab(1)], conn: { github: 'error' } });
+      t.errorAt.github = t.now() - 1000;
+      await t.svc.refresh('alarm');
+      expect(t.fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('a Jira listing keeps a fresh page reading when the API batch fails (no stale flip, M3-R92)', async () => {
+    const t = setup({ tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')], rules: [issueRule], granted: true, facts: { 1: ticketPage('Done') },
+      levels: { 'rec/issue': 'page' }, fetch: async () => down });
+    await t.svc.refresh('alarm');
+    expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({ via: 'page', stale: false });
+    t.conn.jira = 'error';
+    const r = await t.svc.issues(['ABC-1']);
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    expect(r.get('ABC-1')).toMatchObject({ via: 'page', stale: false });
+    expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({ via: 'page', stale: false });
+    await t.svc.issues(['ABC-1']); // backing off (#190): the failed ask counts as a try
+    expect(t.fetch).toHaveBeenCalledTimes(1);
   });
 });
