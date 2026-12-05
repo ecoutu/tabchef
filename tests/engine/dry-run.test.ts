@@ -12,6 +12,7 @@ import type { Config, TabSnap } from '../../src/core/types';
 import type { Action, GroupAction, Rule } from '../../src/core/lang/types';
 import type { WhyEntry } from '../../src/core/safety/why-log';
 import { programOf } from '../helpers/config';
+import { fakeAlarms, sessionKv } from '../helpers/worker-state';
 
 type NewTab = Omit<TabSnap, 'index' | 'groupId'> & Partial<Pick<TabSnap, 'index' | 'groupId'>>;
 const MUTATING = new Set(['group', 'ungroup', 'moveTabs', 'moveGroup', 'updateGroup', 'closeTab', 'createTab', 'focusTab']);
@@ -280,11 +281,10 @@ describe('dry run: close', () => {
       bannerFile: 'banner.js',
     });
     vi.spyOn(safety, 'toast').mockResolvedValue();
-    const store = new Map<string, unknown>();
     const deps: CloseExecutorDeps = {
       safety, recentlyClosed, log: { add: (e) => { logs.push(e); } }, facts: { get: () => undefined }, banner: async () => true,
-      alarms: { create: () => {}, clear: () => {} },
-      session: { get: async (k) => store.get(k), set: async (k, v) => { store.set(k, v); } },
+      alarms: fakeAlarms(() => Date.now()).at,
+      session: sessionKv(),
     };
     const ex = new CloseExecutor(port, async () => programOf(cfg), deps);
     return { port, ex, logs };

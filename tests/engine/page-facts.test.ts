@@ -6,18 +6,11 @@ import { programOf } from '../helpers/config';
 import { createContentHandler } from '../../src/engine/messages/content-handler';
 import { GITHUB_PR_PAGE } from '../../src/core/adapters/github-pr-page';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { sessionKv } from '../helpers/worker-state';
 
 const facts = (o: Partial<{ texts: string[]; extracts: Record<string, string>; formEdited: boolean }> = {}) =>
   ({ texts: [], extracts: {}, formEdited: false, ...o });
 
-function memSession(init: Record<string, unknown> = {}) {
-  const data: Record<string, unknown> = { ...init };
-  return {
-    data,
-    get: vi.fn(async (k: string) => data[k]),
-    set: vi.fn(async (k: string, v: unknown) => { data[k] = structuredClone(v); }),
-  };
-}
 
 const rule = (id: string, match: Rule['match'], extra: Partial<Rule> = {}): Rule => ({
   id, name: id, enabled: true, match, actions: [{ close: {} }], ...extra,
@@ -26,7 +19,7 @@ const prog = (...rules: Rule[]) => programOf({ ...defaultConfig(), rules, order:
 
 describe('PageFacts store', () => {
   it('get/set/clear per tab', async () => {
-    const pf = new PageFacts({ session: memSession() });
+    const pf = new PageFacts({ session: sessionKv() });
     await pf.ready;
     expect(pf.get(1)).toBeUndefined();
     pf.set(1, facts({ texts: ['x'] }));
@@ -36,14 +29,14 @@ describe('PageFacts store', () => {
   });
 
   it('a navigation (onCommitted) clears the facts', async () => {
-    const pf = new PageFacts({ session: memSession() });
+    const pf = new PageFacts({ session: sessionKv() });
     pf.set(4, facts({ formEdited: true }));
     pf.onCommitted(4);
     expect(pf.get(4)).toBeUndefined();
   });
 
   it('mirrors to storage.session and restores on a new worker', async () => {
-    const session = memSession();
+    const session = sessionKv();
     const a = new PageFacts({ session });
     await a.ready;
     a.set(1, facts({ texts: ['hi'], formEdited: true }));
@@ -57,7 +50,7 @@ describe('PageFacts store', () => {
   });
 
   it('a set or clear before the stored mirror loads wins over the stored value', async () => {
-    const session = memSession({ [PAGE_FACTS_KEY]: [[1, facts({ texts: ['old'] })], [2, facts({ texts: ['old'] })]] });
+    const session = sessionKv({ [PAGE_FACTS_KEY]: [[1, facts({ texts: ['old'] })], [2, facts({ texts: ['old'] })]] });
     const pf = new PageFacts({ session });
     pf.set(1, facts({ texts: ['new'] }));
     pf.clear(2);
@@ -67,7 +60,7 @@ describe('PageFacts store', () => {
   });
 
   it('ignores a malformed stored mirror', async () => {
-    const pf = new PageFacts({ session: memSession({ [PAGE_FACTS_KEY]: [[1, { texts: 'nope' }], 'x'] }) });
+    const pf = new PageFacts({ session: sessionKv({ [PAGE_FACTS_KEY]: [[1, { texts: 'nope' }], 'x'] }) });
     await pf.ready;
     expect(pf.get(1)).toBeUndefined();
   });
@@ -75,7 +68,7 @@ describe('PageFacts store', () => {
 
 describe('PageFacts retired documents (a commit replaced them)', () => {
   it('a commit retires the previous document; a re-commit of it (bfcache) brings it back; clear() forgets the tab', () => {
-    const pf = new PageFacts({ session: memSession() });
+    const pf = new PageFacts({ session: sessionKv() });
     pf.onCommitted(1, 'https://a.test/', 'doc-a');
     expect(pf.isRetiredDocument(1, 'doc-a')).toBe(false);
     pf.onCommitted(1, 'https://b.test/', 'doc-b');
@@ -91,7 +84,7 @@ describe('PageFacts retired documents (a commit replaced them)', () => {
   });
 
   it('keeps only the last few retired documents per tab', () => {
-    const pf = new PageFacts({ session: memSession() });
+    const pf = new PageFacts({ session: sessionKv() });
     for (let i = 0; i < 7; i++) pf.onCommitted(1, undefined, `doc-${i}`);
     expect(pf.isRetiredDocument(1, 'doc-5')).toBe(true);
     expect(pf.isRetiredDocument(1, 'doc-2')).toBe(true);
@@ -104,7 +97,7 @@ describe('PageFacts early reports (from a document not current yet)', () => {
 
   it('a commit adopts its document\'s buffered report (facts set, hold ended, onAdopt told); others stay buffered', () => {
     const onAdopt = vi.fn();
-    const pf = new PageFacts({ session: memSession(), onAdopt });
+    const pf = new PageFacts({ session: sessionKv(), onAdopt });
     pf.onCommitted(1, 'https://a.test/', 'doc-a');
     pf.buffer(1, 'doc-b', report(true, ['x']));
     expect(pf.get(1)).toBeUndefined();
@@ -118,7 +111,7 @@ describe('PageFacts early reports (from a document not current yet)', () => {
 
   it('keeps the latest report of at most 2 documents per tab; tab removal drops them', () => {
     const onAdopt = vi.fn();
-    const pf = new PageFacts({ session: memSession(), onAdopt });
+    const pf = new PageFacts({ session: sessionKv(), onAdopt });
     pf.buffer(1, 'doc-x', report(true));
     pf.buffer(1, 'doc-y', report(true));
     pf.buffer(1, 'doc-y', report(false, ['later'])); // the latest report of a document replaces its earlier one
@@ -151,7 +144,7 @@ describe('PageFacts.awaiting (hold while the page facts are on their way)', () =
     try {
       let t = 0;
       const onHoldExpired = vi.fn();
-      const pf = new PageFacts({ session: memSession(), now: () => t, onHoldExpired });
+      const pf = new PageFacts({ session: sessionKv(), now: () => t, onHoldExpired });
       expect(pf.awaiting(1)).toBe(false); // never committed while this worker ran
       pf.onCommitted(1);
       expect(pf.awaiting(1)).toBe(true);
@@ -172,7 +165,7 @@ describe('PageFacts.awaiting (hold while the page facts are on their way)', () =
 
   it('a commit arms the hold only where the watch is registered (covers); a hello always arms it', () => {
     const covered = new Set(['https://meet.google.com/x']);
-    const pf = new PageFacts({ session: memSession(), now: () => 0, covers: (u) => covered.has(u) });
+    const pf = new PageFacts({ session: sessionKv(), now: () => 0, covers: (u) => covered.has(u) });
     pf.onCommitted(1, 'https://meet.google.com/x');
     expect(pf.awaiting(1)).toBe(true);
     pf.onCommitted(2, 'https://ungranted.example/'); // no scripting, an ungranted host or a non-http page
@@ -184,7 +177,7 @@ describe('PageFacts.awaiting (hold while the page facts are on their way)', () =
   });
 
   it('a commit still clears the previous facts where no hold is armed', () => {
-    const pf = new PageFacts({ session: memSession(), now: () => 0, covers: () => false });
+    const pf = new PageFacts({ session: sessionKv(), now: () => 0, covers: () => false });
     pf.set(5, facts({ texts: ['x'] }));
     pf.onCommitted(5, 'https://a.example/');
     expect(pf.get(5)).toBeUndefined();
@@ -192,7 +185,7 @@ describe('PageFacts.awaiting (hold while the page facts are on their way)', () =
   });
 
   it('a removed tab is no longer awaited', () => {
-    const pf = new PageFacts({ session: memSession(), now: () => 0 });
+    const pf = new PageFacts({ session: sessionKv(), now: () => 0 });
     pf.onCommitted(3);
     pf.clear(3);
     expect(pf.awaiting(3)).toBe(false);
@@ -208,7 +201,7 @@ describe('PageFacts.watchConfigFor', () => {
   const notGh = rule('ng', { all: [{ not: { url: 'github.com/*' } }, { pageText: 'nope' }] });
   const opener = rule('op', { all: [{ url: 'github.com/*' }, { opener: { pageText: 'never' } }] });
   const p = prog(meet, pr, anywhere, notGh, opener);
-  const pf = new PageFacts({ session: memSession() });
+  const pf = new PageFacts({ session: sessionKv() });
 
   it('returns only the needles and selectors of rules whose URL condition matches this URL', () => {
     expect(pf.watchConfigFor('https://meet.google.com/abc-defg-hij', p)).toEqual({
@@ -270,7 +263,7 @@ describe('PageFacts.watchConfigFor', () => {
     fakeBrowser.reset();
     const send = vi.spyOn(fakeBrowser.tabs, 'sendMessage');
     const exec = vi.spyOn(fakeBrowser.scripting, 'executeScript');
-    const pageFacts = new PageFacts({ session: memSession() });
+    const pageFacts = new PageFacts({ session: sessionKv() });
     const h = createContentHandler({
       runtimeId: 'ext', extensionOrigin: 'chrome-extension://ext', getProgram: async () => p, pageFacts,
       safety: { markFormEdited: vi.fn(), clearFormEdited: vi.fn() }, schedule: vi.fn(),
