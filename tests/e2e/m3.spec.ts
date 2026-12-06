@@ -560,6 +560,40 @@ test.describe('M3 with mocked services', () => {
     expect(stored.find((p) => p.id === P5)?.manual.map((m) => m.url)).toEqual([page]);
   });
 
+  test('(o) #324: an epic card lists a pull request of a child ticket that was never opened', async () => {
+    // Its own epic: the worker's source cache outlives reset(), and (m) cached SCRUM-5's tree without these children.
+    // Only the epic's tab is open. Its tree (`parent = SCRUM-40`, then `parent in (SCRUM-7,SCRUM-41)`) names the open
+    // story SCRUM-7 and its subtask SCRUM-43, whose PRs the card lists, and the done story SCRUM-41, whose PR it doesn't.
+    mock.jira.setIssue('SCRUM-40', { ...issue('Payments', 'In Progress'), level: 1 });
+    mock.jira.setIssue('SCRUM-7', { ...issue('Card payments', 'In Progress'), level: 0, parent: 'SCRUM-40' });
+    mock.jira.setIssue('SCRUM-41', { ...issue('Payment provider', 'Done'), level: 0, parent: 'SCRUM-40' });
+    mock.jira.setIssue('SCRUM-43', { ...issue('Card form', 'To Do'), level: -1, parent: 'SCRUM-7' });
+    mock.github.setPr(prKey('acme/api', 31), openPr('SCRUM-7 card payments'));
+    mock.github.setPr(prKey('acme/api', 32), openPr('SCRUM-41 provider setup'));
+    mock.github.setPr(prKey('acme/api', 33), openPr('SCRUM-43 card form'));
+    await send(h, { type: 'connections.disconnect', id: 'github' });
+    await send(h, { type: 'connections.disconnect', id: 'jira' });
+    await h.sw.evaluate(async ([items, rateKey]) => {
+      await chrome.storage.session.remove(rateKey);
+      await chrome.storage.local.set(items);
+    }, [connectionItems([mockGithubDef(mock.origin), mockJiraDef(mock.origin, new URL(mock.origin).host)]), RATE_KEY] as const);
+    expect(await send<{ login?: string }>(h, { type: 'connections.test', id: 'github' })).toEqual({ login: MOCK_LOGIN });
+    mock.github.answerSearch(true);
+    try {
+      await setConfig(h, withEpicRecipe({ groupByEpic: true }));
+      const epic = await openTab(h, `${mock.origin}/browse/SCRUM-40`);
+      const card = async () => (await send<{ id: string; tabs: { tabId: number }[]; linked: { url: string }[]; unsearched?: number }[]>(h, { type: 'projects.list' }))
+        .map((c) => ({ id: c.id, tabs: c.tabs.map((t) => t.tabId), linked: c.linked.map((l) => l.url).sort(), unsearched: c.unsearched }));
+      await expect.poll(card, { timeout: 15_000 }).toEqual([{
+        id: `${EPIC_RECIPE_ID}:SCRUM-40`, tabs: [epic],
+        linked: ['https://github.com/acme/api/pull/31', 'https://github.com/acme/api/pull/33'],
+        unsearched: undefined,
+      }]);
+    } finally {
+      mock.github.answerSearch(false);
+    }
+  });
+
   test('(c) a 401 marks the connection needs-reauth; the merged row stays, stale, and its due auto-close is skipped', async () => {
     // Auto-close on, falling due 15 s after the merge: the merge is "now", so the close is not due until after the 401.
     const AFTER_MS = 15_000;

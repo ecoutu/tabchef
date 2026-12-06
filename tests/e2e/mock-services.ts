@@ -30,7 +30,10 @@ export interface MockServices {
     readonly requests: number;
   };
   jira: {
-    /** Defines issue `key` (e.g. 'ABC-1'): the search answers it and /browse/<key> (or /jira/browse/<key>) is titled `[KEY] <summary> - Jira`. */
+    /**
+     * Defines issue `key` (e.g. 'ABC-1'): the search answers it (by key, and as a child of its `parent`) and /browse/<key>
+     * (or /jira/browse/<key>) is titled `[KEY] <summary> - Jira`.
+     */
     setIssue(key: string, issue: MockIssue): void;
     /** Jira API requests received so far (/rest/* and /_edge/*). */
     readonly requests: number;
@@ -165,7 +168,7 @@ export async function startMockServices(): Promise<MockServices> {
         return;
       }
       if (url.pathname === '/rest/api/3/search/jql') {
-        // `key in (A-1,B-2)`; keys not set with setIssue are simply absent (200), like the real API.
+        // `key in (A-1,B-2)`; keys not set with setIssue are simply absent (200), like the real API. Or a ticket's children.
         const issueTypeName = (level?: number): string => (level === -1 ? 'Subtask' : level === 1 ? 'Epic' : level === 2 ? 'Initiative' : 'Task');
         // The parent as Jira embeds it: its summary and status, and its hierarchyLevel only when the child sets `parentLevel`.
         const parentField = (child: MockIssue) => {
@@ -178,21 +181,32 @@ export async function startMockServices(): Promise<MockServices> {
             },
           };
         };
-        const wanted = /key in \(([^)]*)\)/.exec(url.searchParams.get('jql') ?? '')?.[1]?.split(',') ?? [];
-        json(200, {
-          issues: wanted.filter((k) => issues.has(k)).map((k) => {
-            const i = issues.get(k)!;
-            return {
-              id: String(10_000 + Number(k.split('-')[1])), key: k, self: `/rest/api/3/issue/${k}`,
-              fields: {
-                summary: i.summary, status: { name: i.status, statusCategory: { key: i.category, name: i.status } },
-                issuetype: { name: issueTypeName(i.level), hierarchyLevel: i.level },
-                ...(i.parent !== undefined && { parent: parentField(i) }),
-              },
-            };
-          }),
-          isLast: true,
-        });
+        const node = (k: string) => {
+          const i = issues.get(k)!;
+          return {
+            id: String(10_000 + Number(k.split('-')[1])), key: k, self: `/rest/api/3/issue/${k}`,
+            fields: {
+              summary: i.summary, status: { name: i.status, statusCategory: { key: i.category, name: i.status } },
+              issuetype: { name: issueTypeName(i.level), hierarchyLevel: i.level },
+              ...(i.parent !== undefined && { parent: parentField(i) }),
+            },
+          };
+        };
+        const jql = url.searchParams.get('jql') ?? '';
+        // A ticket's children (#324, jira.children): `parent = A` or `parent in (A,B)`, from the issues whose `parent` is
+        // one of them, maxResults a page; a page with more after it carries a nextPageToken (here the next offset).
+        const one = /^parent = ([A-Z][A-Z0-9]*-\d+)$/.exec(jql)?.[1];
+        const parents = one !== undefined ? [one] : /^parent in \(([^)]*)\)$/.exec(jql)?.[1]?.split(',');
+        if (parents) {
+          const all = [...issues].filter(([, i]) => i.parent !== undefined && parents.includes(i.parent)).map(([k]) => k);
+          const from = Number(url.searchParams.get('nextPageToken') ?? 0) || 0;
+          const max = Math.max(1, Number(url.searchParams.get('maxResults') ?? 50) || 50);
+          const more = from + max < all.length;
+          json(200, { issues: all.slice(from, from + max).map(node), ...(more ? { nextPageToken: String(from + max), isLast: false } : { isLast: true }) });
+          return;
+        }
+        const wanted = /key in \(([^)]*)\)/.exec(jql)?.[1]?.split(',') ?? [];
+        json(200, { issues: wanted.filter((k) => issues.has(k)).map(node), isLast: true });
         return;
       }
       json(404, { errorMessages: ['Not found'] });

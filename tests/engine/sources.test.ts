@@ -6,6 +6,7 @@ import type { CompiledRule, Program, Rule, SourceSpec, TabFacts } from '../../sr
 import type { Snapshot, TabSnap } from '../../src/core/types';
 import type { NeedsKind } from '../../src/core/lang/needs';
 import { walk } from '../../src/core/sources/hierarchy';
+import { TREE_PAGE_CAP } from '../../src/engine/sources/children-lookups';
 
 const MIN = 60_000;
 const GITHUB: ConnectionDef = {
@@ -1940,5 +1941,104 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
       expect(w2).toMatchObject({ root: { id: 'EPIC-1' } });
       expect('need' in w2).toBe(false);
     });
+  });
+});
+
+describe('SourceService: epic tree (#324)', () => {
+  const site = 'acme.atlassian.net';
+  const issue = (key: string, cat: 'new' | 'indeterminate' | 'done' = 'new', lvl = 0) => ({
+    key, fields: { summary: `S ${key}`, status: { name: cat, statusCategory: { key: cat } }, issuetype: { hierarchyLevel: lvl } },
+  });
+  const stories = Array.from({ length: 60 }, (_, i) => `ST-${i + 1}`);
+  /** EPIC-1: 60 stories; ST-1 has a done subtask, ST-55 an open one. */
+  const TREE: Record<string, ReturnType<typeof issue>[]> = {
+    'EPIC-1': stories.map((k) => issue(k)),
+    'ST-1': [issue('SUB-1', 'done', -1)],
+    'ST-55': [issue('SUB-2', 'indeterminate', -1)],
+  };
+  const parentsOf = (req: ApiRequest) => {
+    const jql = req.query!.jql!;
+    return /^parent = (\S+)$/.exec(jql)?.[1]?.split(',') ?? /^parent in \((.*)\)$/.exec(jql)![1]!.split(',');
+  };
+  /** A /search/jql that pages 40 issues at a time (`nextPageToken`: the offset). */
+  const jiraTree = (tree: Record<string, ReturnType<typeof issue>[]>) => async (_id: string, req: ApiRequest): Promise<ApiResult> => {
+    const all = parentsOf(req).flatMap((p) => tree[p] ?? []);
+    const from = Number(req.query!.nextPageToken ?? 0);
+    const last = from + 40 >= all.length;
+    return { ok: true, status: 200, data: { issues: all.slice(from, from + 40), isLast: last, ...(!last && { nextPageToken: String(from + 40) }) } };
+  };
+
+  it('pages the epic\'s children, then asks their children 50 parents a query (60 stories: two `parent in` requests)', async () => {
+    const t = setup({ fetch: jiraTree(TREE) });
+    const tree = await t.svc.epicTree('EPIC-1');
+    const reqs = t.fetch.mock.calls.map(([, r]) => r);
+    expect(reqs.map((r) => r.query!.jql)).toEqual([
+      'parent = EPIC-1', 'parent = EPIC-1',
+      `parent in (${stories.slice(0, 50).join(',')})`, `parent in (${stories.slice(50).join(',')})`,
+    ]);
+    expect(reqs.map((r) => r.query!.nextPageToken)).toEqual([undefined, '40', undefined, undefined]);
+    // A listing's lookup, as SourceService.issues: in the foreground, no background budget asked.
+    expect(reqs.every((r) => (r as ApiRequest & { background?: boolean }).background === false)).toBe(true);
+    expect(t.canSend).not.toHaveBeenCalled();
+    expect(tree).toHaveLength(62);
+    expect(tree!.slice(0, 2)).toEqual([
+      { key: 'ST-1', url: `https://${site}/browse/ST-1`, statusCategory: 'new' },
+      { key: 'ST-2', url: `https://${site}/browse/ST-2`, statusCategory: 'new' },
+    ]);
+    expect(tree!.slice(60)).toEqual([
+      { key: 'SUB-1', url: `https://${site}/browse/SUB-1`, statusCategory: 'done' },
+      { key: 'SUB-2', url: `https://${site}/browse/SUB-2`, statusCategory: 'indeterminate' },
+    ]);
+  });
+
+  it('is cached per epic for 15 minutes, and stored with the source cache', async () => {
+    const t = setup({ fetch: jiraTree(TREE) });
+    const first = await t.svc.epicTree('EPIC-1');
+    const n = t.fetch.mock.calls.length;
+    t.advance(15 * MIN - 1);
+    expect(await t.svc.epicTree('EPIC-1')).toEqual(first);
+    expect(await t.make().epicTree('EPIC-1')).toEqual(first); // a new worker reads the stored entry
+    expect(t.fetch).toHaveBeenCalledTimes(n);
+    t.advance(1);
+    await t.svc.epicTree('EPIC-1');
+    expect(t.fetch.mock.calls.length).toBe(2 * n);
+  });
+
+  it('a failed fetch: undefined with no tree known, then backs off; a known tree stays, marked stale', async () => {
+    let fail = true;
+    const ok = jiraTree(TREE);
+    const t = setup({ fetch: async (id, req) => (fail ? { ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult : ok(id, req)) });
+    expect(await t.svc.epicTree('EPIC-1')).toBeUndefined();
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    expect(await t.svc.epicTree('EPIC-1')).toBeUndefined(); // backing off (#190): not asked again
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    t.advance(15 * MIN);
+    fail = false;
+    const tree = await t.svc.epicTree('EPIC-1');
+    expect(tree).toHaveLength(62);
+    t.advance(15 * MIN);
+    fail = true;
+    expect(await t.svc.epicTree('EPIC-1')).toEqual(tree);
+  });
+
+  it('a failure on a later page fails the whole fetch: no half tree is cached', async () => {
+    const ok = jiraTree(TREE);
+    const t = setup({ fetch: async (id, req) => (req.query!.jql!.startsWith('parent in') ? { ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult : ok(id, req)) });
+    expect(await t.svc.epicTree('EPIC-1')).toBeUndefined();
+  });
+
+  it('asks nothing without a usable Jira connection, nor for a key it cannot look up', async () => {
+    const t = setup({ fetch: jiraTree(TREE), conn: { jira: 'needs-reauth' } });
+    expect(await t.svc.epicTree('EPIC-1')).toBeUndefined();
+    const u = setup({ fetch: jiraTree(TREE) });
+    expect(await u.svc.epicTree('epic-1) OR x')).toBeUndefined();
+    expect(t.fetch).not.toHaveBeenCalled();
+    expect(u.fetch).not.toHaveBeenCalled();
+  });
+
+  it('reads at most TREE_PAGE_CAP pages, even from a server that never ends its paging', async () => {
+    const t = setup({ fetch: async () => ({ ok: true, status: 200, data: { issues: [issue('ST-1')], isLast: false, nextPageToken: 'again' } }) });
+    expect(await t.svc.epicTree('EPIC-1')).toEqual([{ key: 'ST-1', url: `https://${site}/browse/ST-1`, statusCategory: 'new' }]);
+    expect(t.fetch).toHaveBeenCalledTimes(TREE_PAGE_CAP);
   });
 });

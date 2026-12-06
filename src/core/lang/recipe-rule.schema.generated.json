@@ -609,7 +609,7 @@
       }
     },
     "source": {
-      "$comment": "M3, recipe rules only (M3-R15): query (= T8's SOURCE_QUERIES keys, M3-R29) run on a connection; args are templates; fields map a name (read as source.<name>) to a dot path into the result. fallback names the page adapter (src/core/adapters) read when there is no usable connection (M3-R59).",
+      "$comment": "M3, recipe rules only (M3-R15): query (= T8's SOURCE_QUERIES keys, M3-R29) run on a connection; args are templates; fields map a name (read as source.<name>) to a dot path into the result. fallback names the page adapter (src/core/adapters) read when there is no usable connection (M3-R59). jira.children is for built-in code only: a user rule naming it is refused (EG-R71), as older builds reject the synced config.",
       "type": "object",
       "required": [
         "connection",
@@ -630,7 +630,8 @@
                 "github.search_prs_by_key",
                 "github.issue",
                 "jira.issue",
-                "jira.projects"
+                "jira.projects",
+                "jira.children"
               ]
             },
             {

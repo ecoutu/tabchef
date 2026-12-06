@@ -122,7 +122,7 @@ function recipeBodyErrors(body: unknown, i: number): string[] {
 
 /**
  * R41: stored config keeps `recipes[].body` loose in the schema; each enabled entry's body is checked here with
- * validateRecipe, then userRecipeProblems (a rollUp, EG-R47). An invalid one is DISABLED (kept, never dropped), and its
+ * validateRecipe, then userRecipeProblems (a rollUp, EG-R47; a jira.children source, EG-R71). An invalid one is DISABLED (kept, never dropped), and its
  * errors go into the warning, the way repairConfig handles rules. Built-in entries carry no body and are left alone.
  */
 function repairRecipes(input: unknown): { recipes: unknown; disabled: string[] } {

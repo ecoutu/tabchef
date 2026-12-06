@@ -1,10 +1,12 @@
 // Projects: what the UI reads: the open projects' cards, one project's home page and the done projects. Ticket status
 // and linked PRs come from the SourceService's public API only (M3-R68); linked PRs are refreshed at most every
 // LINKED_REFRESH_MS per project.
+import { linkedSearchKeys } from '../../core/projects/linked-keys';
 import { projectGroupTitle } from '../../core/projects/resolve';
 import { parseIssueKey } from '../../core/keys/github-issue';
 import type { Program } from '../../core/lang/types';
 import type { DoneProject, Project, ProjectCardData, ProjectDef, ProjectHomeData } from '../../core/projects/types';
+import type { Lookup } from '../../core/sources/hierarchy';
 import type { GithubIssueInfo, JiraIssue, PrInfo, PrState, SourceEntry } from '../../core/sources/types';
 import type { Snapshot, TabSnap } from '../../core/types';
 import type { ProjectContext, Resolved } from './context';
@@ -113,8 +115,10 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
   const now = ctx.now();
   // One GitHub issue lookup per pass: the cards' status and the linked PRs both read it.
   const gh = fetchGhIssues(ctx, open);
-  const [linked, { issues, asked }, ghIssues] = await Promise.all([
-    fetchLinked(ctx, program, open, tabsOf, ownKeys, rootOf, now, gh), fetchIssues(ctx, open, tabsOf, sites), gh,
+  // The epic check (EG-R12) may wait for this pass's Jira lookup: it alone caches an epic with no tab open.
+  const jira = fetchIssues(ctx, open, tabsOf, sites);
+  const [{ linked, unsearched }, { issues, asked }, ghIssues] = await Promise.all([
+    fetchLinked(ctx, program, open, tabsOf, ownKeys, rootOf, now, gh, jira), jira, gh,
   ]);
   return ctx.serial(async () => {
     const current = new Map((await ctx.deps.store.list()).map((p) => [p.id, p]));
@@ -138,7 +142,7 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
           const prs = l.prs.map((x) => ({ url: x.url, title: x.title ?? x.url, state: x.state }));
           p.linked = l.partial ? [...prs, ...p.linked.filter((x) => !prs.some((y) => y.url === x.url))] : prs;
         }
-        if (l.keys.length > 1) p.linkedKeys = l.keys;
+        if (l.members.length > 1) p.linkedKeys = l.members;
         else delete p.linkedKeys;
       }
       const issue = asked.has(p.id) ? issues.get(p.key) : ghIssues.get(p.key);
@@ -159,7 +163,7 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
       const openUrls = new Set(tabs.map((t) => norm(program, urlOf(t))));
       return [{
         id: p.id, key: p.key, title: projectGroupTitle(defOf.get(p.recipeId)!, p, prefixes), ...(p.summary !== undefined && { summary: p.summary }), ...prTitleOf(p),
-        ...(status && { status }), done, ...(p.keep && { keep: true }),
+        ...(status && { status }), done, ...(p.keep && { keep: true }), ...(unsearched.has(p.id) && { unsearched: unsearched.get(p.id) }),
         tabs: tabs.map((t) => {
           const pr = factsOf(t).find((e) => PILLS.has(e.data?.state as PrState));
           return {
@@ -206,11 +210,27 @@ async function fetchGhIssues(ctx: ProjectContext, open: Project[]): Promise<Map<
  * (R2-CR-I2), unless the cached walk of a project that is its own root (`rootOf`) now ends at another root: that key
  * leaves (R5-KEYSGROW) unless a member tab still holds it as its own key, and its PRs with the next complete answer. Its PRs the union found for them (deduped by URL). A
  * key set that is not within the one last searched, or that lost a key, is searched again before LINKED_REFRESH_MS. `keys`: the keys searched; `partial`: some of them had no results known
- * (R3-PARTIAL), so the stored PRs stay alongside the new ones.
+ * (R3-PARTIAL), so the stored PRs stay alongside the new ones. `members`: those keys without the tree's (the next
+ * `linkedKeys`: a tree child is not sticky, so a done one leaves the search).
+ * #324: an epic's project of a recipe that rolls keys up (its key's cached issue is an epic, EG-R12) also searches the open tickets of its tree
+ * (SourceService.epicTree), within LINKED_KEY_CAP keys (linkedSearchKeys); `unsearched`: per such project, how many
+ * keys the cap left out (only above 0), on every pass, searched or not. Without a tree (no connection, not fetched
+ * yet, failed) it searches its member keys alone, uncapped, as before.
  */
 async function fetchLinked(ctx: ProjectContext, program: Program, open: Project[], tabsOf: Map<string, TabSnap[]>, ownKeys: Map<string, string[]>,
-  rootOf: Resolved['rootOf'], now: number, ghIssueEntries: Promise<Map<string, SourceEntry<GithubIssueInfo>>>): Promise<Map<string, { prs?: PrInfo[]; keys: string[]; partial?: true }>> {
-  const byOrgs = new Map<string, { p: Project; keys: string[] }[]>();
+  rootOf: Resolved['rootOf'], now: number, ghIssueEntries: Promise<Map<string, SourceEntry<GithubIssueInfo>>>,
+  jiraIssues: Promise<unknown>): Promise<{ linked: Map<string, Linked>; unsearched: Map<string, number> }> {
+  const byOrgs = new Map<string, { p: Project; keys: string[]; members: string[] }[]>();
+  const unsearched = new Map<string, number>();
+  const rolls = open.filter((p) => program.rollUp?.[p.recipeId] && !parseIssueKey(p.key));
+  let hierarchy = rolls.length ? await ctx.deps.sources.jiraHierarchy() : undefined;
+  // EG-R12: the walk stops at an epic from its child's answer, so an epic with no tab open has no entry of its own
+  // until this pass's issue lookup (fetchIssues) caches it: a key without an answer waits for that lookup, which
+  // costs no request of its own, rather than searching without its tree and holding that for LINKED_REFRESH_MS.
+  if (hierarchy && rolls.some((p) => hierarchy!.jiraIssue(p.key).state !== 'answered')) {
+    await jiraIssues;
+    hierarchy = await ctx.deps.sources.jiraHierarchy();
+  }
   const ghIssues: Project[] = [];
   for (const p of open) {
     // A restored story (noRollUp) or a project whose own walk is unknown keeps every key.
@@ -222,22 +242,26 @@ async function fetchLinked(ctx: ProjectContext, program: Program, open: Project[
       const r = ours ? rootOf!(p.recipeId, k) : undefined;
       return k === p.key || own.includes(k) || r === undefined || r === p.key;
     });
-    const keys = program.rollUp?.[p.recipeId] ? [...new Set([p.key, ...kept, ...own])] : [p.key];
+    const rollsUp = program.rollUp?.[p.recipeId] !== undefined;
+    const members = rollsUp ? [...new Set([p.key, ...kept, ...own])] : [p.key];
+    const tree = rollsUp && hierarchy && !parseIssueKey(p.key) && isEpic(hierarchy.jiraIssue(p.key)) ? await ctx.deps.sources.epicTree?.(p.key) : undefined;
+    const pick = tree && linkedSearchKeys(p.key, [...new Set([...own, ...kept])], tree);
+    if (pick && pick.unsearched > 0) unsearched.set(p.id, pick.unsearched);
     const searched = new Set(p.linkedKeys ?? [p.key]);
-    if (p.linkedFetchedAt !== undefined && now - p.linkedFetchedAt < LINKED_REFRESH_MS && keys.every((k) => searched.has(k))
+    if (p.linkedFetchedAt !== undefined && now - p.linkedFetchedAt < LINKED_REFRESH_MS && members.every((k) => searched.has(k))
       && kept.length === (p.linkedKeys?.length ?? 0)) continue;
     if (parseIssueKey(p.key)) { ghIssues.push(p); continue; }
     const orgs = [...tabsOf.get(p.id)!.flatMap((t) => PR_OWNER.exec(urlOf(t))?.[1] ?? []), ...strings(program.params?.[p.recipeId]?.githubOrgs)];
     const k = [...new Set(orgs.map((o) => o.toLowerCase()))].sort().join(',');
-    byOrgs.set(k, [...(byOrgs.get(k) ?? []), { p, keys }]);
+    byOrgs.set(k, [...(byOrgs.get(k) ?? []), { p, keys: pick?.keys ?? members, members }]);
   }
-  const out = new Map<string, { prs?: PrInfo[]; keys: string[]; partial?: true }>();
+  const out = new Map<string, Linked>();
   for (const [k, ps] of byOrgs) {
     const found = await ctx.deps.sources.linkedFor([...new Set(ps.flatMap((x) => x.keys))], k ? k.split(',') : []);
-    for (const { p, keys } of ps) {
+    for (const { p, keys, members } of ps) {
       const known = keys.filter((x) => found.has(x));
       const prs = [...new Map(known.flatMap((x) => found.get(x)!).map((pr) => [pr.url, pr])).values()];
-      out.set(p.id, { keys, ...(known.length > 0 && { prs }), ...(known.length > 0 && known.length < keys.length && { partial: true }) });
+      out.set(p.id, { keys, members, ...(known.length > 0 && { prs }), ...(known.length > 0 && known.length < keys.length && { partial: true }) });
     }
   }
   // A GitHub issue's linked PRs are the ones GitHub links to it (closing references), not a key search.
@@ -245,11 +269,17 @@ async function fetchLinked(ctx: ProjectContext, program: Program, open: Project[
     const found = await ghIssueEntries;
     for (const p of ghIssues) {
       const prs = found.get(p.key)?.data?.linkedPrs;
-      out.set(p.id, { keys: [p.key], ...(prs && { prs }) });
+      out.set(p.id, { keys: [p.key], members: [p.key], ...(prs && { prs }) });
     }
   }
-  return out;
+  return { linked: out, unsearched };
 }
+
+/** One project's linked-PR search (fetchLinked). */
+interface Linked { prs?: PrInfo[]; keys: string[]; members: string[]; partial?: true }
+
+/** EG-R12: the lookup answers with an epic (hierarchy level 1 or above): only then is its tree fetched. */
+const isEpic = (l: Lookup<JiraIssue>): boolean => l.state === 'answered' && (l.data.level ?? -1) >= 1;
 
 /** A project's Keep and saved tab list, as the Project home shows them (M4 T7). */
 function kept(p: Project): Pick<ProjectHomeData, 'keep' | 'saved'> {

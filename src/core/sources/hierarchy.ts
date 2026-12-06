@@ -38,7 +38,10 @@ const jiraParent: HierarchySource = {
   },
 };
 
-export const HIERARCHY_SOURCES: readonly HierarchySource[] = [jiraParent];
+/** Jira's children of a parent (`parent = A`, jira.children query): lists an epic's tree top-down; never walked (EG-R8). */
+const jiraChildren: HierarchySource = { name: 'jira.children', from: 'jira-key', to: 'jira-key', connectionKind: 'jira', provides: 'children' };
+
+export const HIERARCHY_SOURCES: readonly HierarchySource[] = [jiraParent, jiraChildren];
 export const MAX_WALK_STEPS = 8;
 
 /**

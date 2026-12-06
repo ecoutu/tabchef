@@ -305,6 +305,21 @@ describe('config schema: stored user recipe bodies (R41)', () => {
     expect(repaired.warnings.join()).toMatch(/mine \(\/rules\/0\/actions\/0\/assignProject\/rollUp /);
     expect(validateConfig(stored([ref('mine', rolling, false)])).ok).toBe(true); // older builds ignore disabled bodies too
   });
+  it('EG-R71 for user recipes: validateConfig rejects an enabled user recipe whose rule names jira.children; load disables it; a disabled one loads', () => {
+    const kids = body({
+      rules: [v2({ id: 'k', source: { connection: 'jira', query: 'jira.children', args: { key: 'SCRUM-5' }, fields: { status: 'status' } } })],
+    });
+    const r = validateConfig(stored([ref('mine', kids)]));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors).toEqual([expect.stringMatching(/^\/recipes\/0\/body\/rules\/0\/source\/query jira\.children: only built-in recipes/)]);
+    const repaired = repairConfig(stored([ref('mine', kids)]));
+    expect((repaired.config as Config).recipes[0]!.enabled).toBe(false);
+    expect(validateConfig(repaired.config).ok).toBe(true);
+    expect(repaired.warnings.join()).toMatch(/mine \(\/rules\/0\/source\/query jira\.children: /);
+    expect(validateConfig(stored([ref('mine', kids, false)])).ok).toBe(true);
+    const pr = body({ rules: [v2({ id: 'k', source: { connection: 'github', query: 'github.pull_request', args: { owner: 'a', repo: 'b', number: '1' }, fields: { s: 'state' } } })] });
+    expect(validateConfig(stored([ref('mine', pr)])).ok).toBe(true); // only jira.children is refused
+  });
 });
 
 describe('RecipeRef.ruleEnabled (R56)', () => {

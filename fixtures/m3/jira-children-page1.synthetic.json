@@ -1,0 +1,13 @@
+{
+  "_comment": "Hand-written from Atlassian's documented GET /rest/api/3/search/jql shape for jql=parent = SCRUM-5, fields=summary,status,issuetype, first page: nextPageToken set, isLast false.",
+  "issues": [
+    { "id": "10006", "key": "SCRUM-6", "fields": {
+      "summary": "Migrate the export job", "status": { "name": "In Progress", "statusCategory": { "key": "indeterminate", "name": "In Progress" } },
+      "issuetype": { "name": "Story", "subtask": false, "hierarchyLevel": 0 } } },
+    { "id": "10007", "key": "SCRUM-7", "fields": {
+      "summary": "Retire the old export endpoint", "status": { "name": "To Do", "statusCategory": { "key": "new", "name": "To Do" } },
+      "issuetype": { "name": "Story", "subtask": false, "hierarchyLevel": 0 } } }
+  ],
+  "nextPageToken": "CAEaAggD",
+  "isLast": false
+}

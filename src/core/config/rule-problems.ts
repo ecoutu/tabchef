@@ -202,10 +202,14 @@ export function rollUpKind(rule: Pick<Rule, 'extract'>, a: Extract<Action, { ass
 /**
  * What a user rule (config `rules[]`, synced) may not hold although the shared rule schema accepts it:
  * `assignProject.rollUp` is recipe-only, and builds before it reject the whole synced config when a user rule carries
- * it (EG-R20). Checked on every user rule, enabled or not (validateConfig, the YAML editor).
+ * it (EG-R20); so do they a `source.query` of `jira.children`, which only built-in code runs (EG-R71). Checked on
+ * every user rule, enabled or not (validateConfig, the YAML editor).
  */
 export function userRuleProblems(rule: Rule): Problem[] {
   const out: Problem[] = [];
+  if (rule.source?.query === 'jira.children') {
+    out.push({ path: '/source/query', message: 'jira.children: only Tabchef itself can list a ticket\'s children (older Tabchef versions would reject the synced config)' });
+  }
   rule.actions.forEach((a, j) => {
     if ('assignProject' in a && a.assignProject.rollUp !== undefined) {
       out.push({ path: `/actions/${j}/assignProject/rollUp`, message: 'rollUp: only recipe rules can roll up a key (older Tabchef versions would reject the synced config)' });
@@ -217,11 +221,17 @@ export function userRuleProblems(rule: Rule): Problem[] {
 /**
  * What a user recipe body (config `recipes[].body`, synced) may not hold although the recipe schema accepts it:
  * `assignProject.rollUp` is for the built-in recipes' rules only, and builds before it turn off, on load, an enabled
- * recipe whose rule carries it, then sync `enabled: false` to every device (EG-R20, EG-R47). Checked on enabled bodies
- * only, as those builds do (validateConfig refuses, repairConfig disables).
+ * recipe whose rule carries it, then sync `enabled: false` to every device (EG-R20, EG-R47). The same goes for a
+ * `source.query` of `jira.children`, which only built-in code runs (EG-R71). Checked on enabled bodies only, as those
+ * builds do (validateConfig refuses, repairConfig disables).
  */
 export function userRecipeProblems(body: Recipe): Problem[] {
   const out: Problem[] = [];
+  body.rules.forEach((r, i) => {
+    if (r.source?.query === 'jira.children') {
+      out.push({ path: `/rules/${i}/source/query`, message: 'jira.children: only built-in recipes can list a ticket\'s children (older Tabchef versions would turn this recipe off on every synced device)' });
+    }
+  });
   body.rules.forEach((r, i) => r.actions.forEach((a, j) => {
     if ('assignProject' in a && a.assignProject.rollUp !== undefined) {
       out.push({ path: `/rules/${i}/actions/${j}/assignProject/rollUp`, message: 'rollUp: only built-in recipes can roll up a key (older Tabchef versions would turn this recipe off on every synced device)' });

@@ -20,7 +20,8 @@ export interface ProjectServiceDeps {
   store: ProjectStore;
   port: Pick<BrowserPort, 'snapshot' | 'createTab' | 'closeTab' | 'ungroup'>;
   getProgram: () => Promise<Program>;
-  sources: Pick<SourceService, 'factsFor' | 'issues' | 'linkedFor' | 'jiraSite' | 'githubIssues' | 'jiraHierarchy' | 'queueHierarchy'>;
+  /** `epicTree` (#324): without it an epic's card searches its member keys only. */
+  sources: Pick<SourceService, 'factsFor' | 'issues' | 'linkedFor' | 'jiraSite' | 'githubIssues' | 'jiraHierarchy' | 'queueHierarchy'> & Partial<Pick<SourceService, 'epicTree'>>;
   facts: Pick<PageFacts, 'get'>;
   log: WhyLog;
   recentlyClosed: Pick<RecentlyClosed, 'add'>;

@@ -57,8 +57,11 @@ export interface RollUp { when: boolean; via?: string[] }
  * PermissionsManager computes from the granted permissions and connection states (T12). Alternatives do not nest.
  */
 export interface RecipeNeeds { hosts?: string[]; permissions?: string[]; connections?: string[]; anyOf?: RecipeNeeds[] }
-/** The source queries a rule's `source` may name (= T8's SOURCE_QUERIES keys, M3-R29). */
-export type SourceQueryKind = 'github.pull_request' | 'github.search_prs_by_key' | 'github.issue' | 'jira.issue' | 'jira.projects';
+/**
+ * The source queries a rule's `source` may name (= T8's SOURCE_QUERIES keys, M3-R29). `jira.children` is built-in
+ * code only: a user rule naming it is refused (EG-R71).
+ */
+export type SourceQueryKind = 'github.pull_request' | 'github.search_prs_by_key' | 'github.issue' | 'jira.issue' | 'jira.projects' | 'jira.children';
 /**
  * A recipe rule's data source (M3, recipe rules only, M3-R15): `query` run on `connection` with `args` (templates
  * rendered with the rule's vars); `fields` maps a field name (read as `source.<name>`) to a dot path into the result.

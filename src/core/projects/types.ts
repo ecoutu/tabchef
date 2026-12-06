@@ -142,6 +142,8 @@ export interface ProjectCardData {
   tabs: { tabId: number; windowId: number; title: string; url: string; favIconUrl?: string; lastAccessed?: number; pill?: PrState; stale?: boolean }[];
   /** Linked PRs not open in the project. */
   linked: Project['linked'];
+  /** #324: an epic's open tickets its linked-PR search left out (LINKED_KEY_CAP); absent when none. */
+  unsearched?: number;
 }
 
 /**

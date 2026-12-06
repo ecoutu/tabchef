@@ -1,0 +1,9 @@
+{
+  "_comment": "Hand-written: second and last page of the same children search (requested with nextPageToken=CAEaAggD): no nextPageToken, isLast true.",
+  "issues": [
+    { "id": "10010", "key": "SCRUM-10", "fields": {
+      "summary": "Document the new export format", "status": { "name": "Done", "statusCategory": { "key": "done", "name": "Done" } },
+      "issuetype": { "name": "Task", "subtask": false, "hierarchyLevel": 0 } } }
+  ],
+  "isLast": true
+}

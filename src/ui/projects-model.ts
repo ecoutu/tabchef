@@ -32,6 +32,8 @@ export interface ProjectCard {
   issue?: true;
   /** The project is kept (#157): the Done prompt's Keep only keeps the group open, whether or not sync is on. */
   keep?: boolean;
+  /** #324: an epic's open tickets its linked-PR search left out: "N more tickets not searched" under the linked PRs. */
+  unsearched?: number;
 }
 
 const TONES: Record<NonNullable<ProjectCardData['status']>['category'], StatusTone> = { new: 'todo', indeterminate: 'progress', done: 'done' };
@@ -78,7 +80,7 @@ export function buildProjectCards(data: ProjectCardData[]): ProjectCard[] {
         const state = shown(l.state);
         return { url: l.url, title: l.title, ...(state && { state }) };
       }),
-      ...(parseIssueKey(c.key) && { issue: true as const }), ...(c.keep && { keep: true }),
+      ...(parseIssueKey(c.key) && { issue: true as const }), ...(c.keep && { keep: true }), ...(c.unsearched && { unsearched: c.unsearched }),
       // Fresh Done only (M3-R90): a stale or stored Done still shows as the status, without the prompt; nor once kept (#195).
       showClose: c.done && !c.doneKept, done: c.done,
     };

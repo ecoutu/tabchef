@@ -28,10 +28,20 @@ const sub8 = (parentLevel?: number) =>
   issue('SCRUM-8', { level: -1, parent: { key: 'SCRUM-6', summary: 'Story six', ...(parentLevel === undefined ? {} : { level: parentLevel }) } });
 
 describe('the jira.parent source', () => {
-  it('is the registry', () => {
-    expect(HIERARCHY_SOURCES.map((s) => s.name)).toEqual(['jira.parent']);
+  it('is the registry, with jira.children', () => {
+    expect(HIERARCHY_SOURCES.map((s) => s.name)).toEqual(['jira.parent', 'jira.children']);
     expect(HIERARCHY_SOURCES[0]).toMatchObject({ from: 'jira-key', to: 'jira-key', connectionKind: 'jira', provides: 'parent' });
+    expect(HIERARCHY_SOURCES[1]).toMatchObject({ from: 'jira-key', to: 'jira-key', connectionKind: 'jira', provides: 'children' });
     expect(MAX_WALK_STEPS).toBe(8);
+  });
+
+  it('EG-R8: the walk never steps through jira.children, even when via names it', () => {
+    const data = fakeData({ 'SCRUM-6': ok(story6(1)) });
+    expect(walk(jira('SCRUM-6'), { rootKind: 'jira-key', data, via: ['jira.children'] }))
+      .toEqual({ root: jira('SCRUM-6'), path: [jira('SCRUM-6')], via: [] });
+    expect(data.asked).toEqual([]);
+    expect(walk(jira('SCRUM-6'), { rootKind: 'jira-key', data, via: ['jira.children', 'jira.parent'] }))
+      .toMatchObject({ root: jira('SCRUM-5'), via: ['jira.parent'] });
   });
 
   it('subtask -> story -> epic with parent levels missing asks three lookups', () => {

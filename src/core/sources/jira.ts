@@ -7,6 +7,7 @@ import type { JiraIssue } from './types';
 const KEY_RE = new RegExp(`^${DEFAULT_KEY_PATTERN}$`);
 const CATEGORIES: ReadonlySet<string> = new Set(['new', 'indeterminate', 'done']);
 const PROJECT_PAGE = 100;
+const CHILDREN_PAGE = 100;
 
 /** `key in (A-1,B-2)`. Keys must fully match the default key pattern (no JQL injection); throws over the batch size. */
 export function buildIssueSearch(keys: string[]): ApiRequest {
@@ -45,25 +46,63 @@ function readParent(v: unknown): JiraIssue['parent'] {
   return Object.assign(parent, readStatus(pf.status));
 }
 
+/** One `/search/jql` issue: key, browse url, summary, status and level; undefined without a key. */
+function readIssue(n: unknown, site: string): { issue: JiraIssue; fields: Record<string, unknown> } | undefined {
+  if (!isObj(n)) return undefined;
+  const key = str(n.key);
+  if (!key) return undefined;
+  const f = isObj(n.fields) ? n.fields : {};
+  const issue: JiraIssue = { key, url: `https://${site}/browse/${key}` };
+  const summary = str(f.summary); if (summary !== undefined) issue.summary = summary;
+  Object.assign(issue, readStatus(f.status));
+  const lvl = isObj(f.issuetype) ? level(f.issuetype.hierarchyLevel) : undefined;
+  if (lvl !== undefined) issue.level = lvl;
+  return { issue, fields: f };
+}
+
 /** `site` is a hostname ('acme.atlassian.net'). An unknown statusCategory key leaves statusCategory unset (M3-R32). */
 export function parseIssueSearch(body: unknown, site: string): Map<string, JiraIssue> {
   const out = new Map<string, JiraIssue>();
   const issues = isObj(body) && Array.isArray(body.issues) ? body.issues : [];
   for (const n of issues) {
-    if (!isObj(n)) continue;
-    const key = str(n.key);
-    if (!key) continue;
-    const f = isObj(n.fields) ? n.fields : {};
-    const issue: JiraIssue = { key, url: `https://${site}/browse/${key}` };
-    const summary = str(f.summary); if (summary !== undefined) issue.summary = summary;
-    Object.assign(issue, readStatus(f.status));
-    issue.hierarchyKnown = true;
-    const lvl = isObj(f.issuetype) ? level(f.issuetype.hierarchyLevel) : undefined;
-    if (lvl !== undefined) issue.level = lvl;
-    const parent = readParent(f.parent); if (parent) issue.parent = parent;
-    out.set(key, issue);
+    const r = readIssue(n, site);
+    if (!r) continue;
+    r.issue.hierarchyKnown = true;
+    const parent = readParent(r.fields.parent); if (parent) r.issue.parent = parent;
+    out.set(r.issue.key, r.issue);
   }
   return out;
+}
+
+/**
+ * The children of `parents` (jira.children): `parent = A` for one, `parent in (A,B)` for several, one page of
+ * CHILDREN_PAGE from `nextPageToken`. Keys must fully match the default key pattern (no JQL injection); throws over
+ * the batch size.
+ */
+export function buildChildrenSearch(parents: string[], nextPageToken?: string): ApiRequest {
+  const max = SOURCE_QUERIES['jira.children'].batch;
+  if (parents.length === 0) throw new Error('no parent keys');
+  if (parents.length > max) throw new Error(`too many parent keys in one query: ${parents.length} > ${max}`);
+  for (const k of parents) if (!KEY_RE.test(k)) throw new Error(`not a Jira issue key: ${JSON.stringify(k)}`);
+  const jql = parents.length === 1 ? `parent = ${parents[0]}` : `parent in (${parents.join(',')})`;
+  const query: Record<string, string> = { jql, fields: 'summary,status,issuetype', maxResults: String(CHILDREN_PAGE) };
+  if (nextPageToken !== undefined) query.nextPageToken = nextPageToken;
+  return { method: 'GET', path: '/rest/api/3/search/jql', query };
+}
+
+/**
+ * One page of a children search. The fields asked hold no `parent`, so an issue here never says it has none
+ * (no `hierarchyKnown`). `next`: the page's `nextPageToken`, absent on the last page (`isLast`, or no token).
+ */
+export function parseChildrenSearch(body: unknown, site: string): { issues: JiraIssue[]; next?: string } {
+  const root = isObj(body) ? body : {};
+  const issues: JiraIssue[] = [];
+  for (const n of Array.isArray(root.issues) ? root.issues : []) {
+    const r = readIssue(n, site);
+    if (r) issues.push(r.issue);
+  }
+  const next = str(root.nextPageToken);
+  return root.isLast !== true && next ? { issues, next } : { issues };
 }
 
 /** Halves of a key list, the first being the larger. */

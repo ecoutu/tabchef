@@ -1,6 +1,7 @@
 <script lang="ts">
   // One project card (M3 T17, spec §6.5 mockup): title, status pill and tab count; the open tabs (title focuses the tab,
-  // PR state pill, stale dot); the linked PRs not open, greyed with "Open ↗"; and the Done prompt (Close group, M4 T9's
+  // PR state pill, stale dot); the linked PRs not open, greyed with "Open ↗" (#324: then how many of an epic's open
+  // tickets the search left out); and the Done prompt (Close group, M4 T9's
   // Close and archive, and "Keep open"). Collapsed (#151): the header alone, whose disclosure button expands it again; a
   // Done prompt then shows in the header as a Done badge and Close group (Close and archive and the keep button stay in
   // the body). The keep button says what it does (#157): "Keep open", or "Keep and save to bookmarks" while project sync
@@ -97,6 +98,9 @@
       </li>
     {/each}
   </ul>
+  {#if card.unsearched}
+    <p class="more">{card.unsearched} more {card.unsearched === 1 ? 'ticket' : 'tickets'} not searched</p>
+  {/if}
   </div>
 </article>
 
@@ -113,7 +117,7 @@
     --muted-ink: color-mix(in srgb, var(--text) 75%, var(--bg));
     --accent-ink: color-mix(in srgb, var(--accent) 62%, var(--text));
     --ok-ink: color-mix(in srgb, var(--ok, #1e8e3e) 50%, var(--text)); }
-  .card.current button, .card.current .count, .card.current .status, .card.current :global(.pill),
+  .card.current button, .card.current .count, .card.current .more, .card.current .status, .card.current :global(.pill),
   .card.current :global(.pr-stale) { --muted: var(--muted-ink); --accent: var(--accent-ink); --ok: var(--ok-ink); }
   /* The opaque --hover would flatten the tint (1.03:1): a translucent shade of the text deepens it instead. */
   .card.current .row:not(.current):hover, .card.current .row:not(.current):focus-within, .card.current .disclosure:hover {
@@ -152,6 +156,7 @@
     background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 2px 0; }
   span.title { cursor: default; }
   .linked .title, .linked .fav { opacity: 0.55; }
+  .more { margin: 2px 12px 0 36px; color: var(--muted); font-size: 11px; }
   .act { flex: none; } /* the button itself: .act in src/ui/tokens.css */
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>
