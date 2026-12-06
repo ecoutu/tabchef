@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { createProjectMenu, refreshMenus, type MenuApi, type MenuTab } from '../../engine/context-menu';
 import { ProjectSync } from '../../engine/project-sync';
 import { ProjectService, ProjectStore } from '../../engine/projects';
+import { MergeLog } from '../../engine/merge-log';
 import { ChromeBookmarkPort } from '../../platform/chrome-port';
 import { builtinRecipes } from '../../recipes/load';
 import type { SafetyAndCloses } from './closes';
@@ -71,6 +72,11 @@ export function setupProjects(late: LateServices, deps: Core & SafetyAndCloses &
     state: () => reconciler.liveState(),
     schedule: (r) => reconciler.schedule(r),
     rollUpHold,
+    // Epic grouping's merges, recorded before they are applied (local only, never synced): storage.local as a key-value area.
+    mergeLog: new MergeLog({
+      get: async (k) => (await localArea.get(k))[k],
+      set: (k, v) => localArea.set({ [k]: v }),
+    }),
     onProjectsChanged: (ps) => { openProjects = ps.length; refreshProjectMenu(); },
     toast: (ids, text, focused) => { safety.toastGroup(ids, text, focused).catch(warn('undo toast')); },
     // The Project home names the recipe a project comes from: a built-in's name, else a user recipe body's.

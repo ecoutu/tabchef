@@ -127,8 +127,11 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
       const tabs = tabsOf.get(p.id)!;
       const before = JSON.stringify(p);
       const l = linked.get(p.id);
-      // A fetch started before the stored one is older: it never overwrites newer linked PRs.
-      if (l && !(p.linkedFetchedAt !== undefined && p.linkedFetchedAt > now)) {
+      // A fetch started before the stored one is older: it never overwrites newer linked PRs. A merge or a Restore
+      // since the plan changed the keys searched (and cleared linkedFetchedAt): this answer is for the old set, so
+      // it is dropped and the next pass searches the current one.
+      const sameKeys = (o.linkedKeys ?? []).join('\n') === (p.linkedKeys ?? []).join('\n');
+      if (l && sameKeys && !(p.linkedFetchedAt !== undefined && p.linkedFetchedAt > now)) {
         p.linkedFetchedAt = now;
         // A partial answer (some keys unanswered: a failed batch, the error hold, GitHub signed out) never drops a PR.
         if (l.prs) {

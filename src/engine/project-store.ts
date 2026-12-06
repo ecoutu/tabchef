@@ -103,6 +103,17 @@ export class ProjectStore {
     return this.write((m, raw) => { for (const id of ids) { m.delete(id); raw.delete(id); } });
   }
 
+  /** Stores each of `put` and removes each of `remove` in one write: all of it, or (a failed write) none of it. */
+  replace(put: Project[], remove: string[]): Promise<void> {
+    return this.write((m, raw) => {
+      for (const p of put) {
+        m.set(p.id, structuredClone(p));
+        if (isSaved(p.saved)) raw.delete(p.id);
+      }
+      for (const id of remove) { m.delete(id); raw.delete(id); }
+    });
+  }
+
   /**
    * Applies `fn` to copies of the projects and of rawSaved and stores the result; the copies replace them only once
    * storage took it, so a failed write (quota, a closing worker) changes nothing here either.

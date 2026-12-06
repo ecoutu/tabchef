@@ -1013,4 +1013,16 @@ describe('GitHub issue projects (key owner/repo#N)', () => {
     await h.store.put(stored({ id: `${RID}:MY-5`, key: 'MY-5', ...issue }));
     expect((await h.svc.targets(await h.f.snapshot())).get(1)?.title).toBe('MY-123');
   });
+
+  it('R6-I2: an epic project a merge created (no status yet) keeps its merged keys\' prefix confirmed: a PR titled ABC-50 still starts ABC-50', async () => {
+    const h = harness();
+    h.f.addTab(tab(1, PR, 'ABC-50: fix login'));
+    // Before the merge: the story ABC-7, its status from the Jira API, confirms ABC.
+    await h.store.put(stored({ id: `${RID}:ABC-7`, key: 'ABC-7', status: { name: 'Done', category: 'done', via: 'api' } }));
+    expect((await h.svc.targets(await h.f.snapshot())).get(1)?.title).toBe('ABC-50');
+    // After the merge pass: ABC-7 is gone into the epic's project ABC-1, created by the merge (no status, no open tabs),
+    // which records ABC-7 in its linkedKeys (merge-pass.ts). The walk that merged it was the Jira API's answer for ABC-7.
+    await h.store.replace([stored({ id: `${RID}:ABC-1`, key: 'ABC-1', linkedKeys: ['ABC-1', 'ABC-7'] })], [`${RID}:ABC-7`]);
+    expect((await h.svc.targets(await h.f.snapshot())).get(1)?.title).toBe('ABC-50');
+  });
 });

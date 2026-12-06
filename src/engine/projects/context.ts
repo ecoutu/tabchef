@@ -14,6 +14,7 @@ import { DoneProjects } from '../done-projects';
 import { ProjectClock } from '../project-clock';
 import type { ProjectStore } from '../project-store';
 import type { LiveState } from '../state';
+import type { MergeLog } from '../merge-log';
 
 export interface ProjectServiceDeps {
   store: ProjectStore;
@@ -48,6 +49,8 @@ export interface ProjectServiceDeps {
   recipeName?: (recipeId: string) => Promise<string | undefined>;
   /** Jira epic grouping: the 3 s hold of a new tab whose root is pending (background: one per worker). Default: none. */
   rollUpHold?: RollUpHold;
+  /** Jira epic grouping: the merge log (storage.local) each merge is recorded in before it is applied. Default: none. */
+  mergeLog?: MergeLog;
   now?: () => number;
 }
 

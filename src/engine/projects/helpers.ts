@@ -3,7 +3,7 @@ import { issueTitlePrefixes } from '../../core/projects/resolve';
 import type { Program } from '../../core/lang/types';
 import type { Project, ProjectAssignment, ProjectCardData } from '../../core/projects/types';
 import type { Snapshot, TabSnap } from '../../core/types';
-import { isJiraTicketPage } from '../../core/url/jira-ticket';
+import { isJiraTicketTab } from '../../core/url/jira-ticket';
 import { normalizeUrl } from '../../core/url/normalize';
 
 export const MANUAL_RECIPE = 'manual-project';
@@ -21,8 +21,9 @@ export const IDS_STALE_KEY = 'projects.idsStale';
 export const urlOf = (t: TabSnap): string => (t.pendingUrl ? t.pendingUrl : t.url);
 export const hostOf = (url: string): string | undefined => { try { return new URL(url).host; } catch { return undefined; } };
 /**
- * projectId → the host of its ticket tab (M3-R110): a tab joined by a `jira.issue` rule at its ticket page, the lowest
- * tab id first, so the site never depends on the order of the assignments.
+ * projectId → the host of its ticket tab (M3-R110): a tab joined by a `jira.issue` rule at its ticket page or a board
+ * with the ticket in its popup (isJiraTicketTab), the lowest tab id first, so the site never depends on the order of
+ * the assignments.
  */
 export function ticketSites(program: Program, snap: Snapshot, assignments: Map<number, ProjectAssignment>): Map<string, string> {
   const jira = new Set(program.rules.filter((r) => r.rule.source?.query === 'jira.issue').map((r) => r.key));
@@ -30,7 +31,7 @@ export function ticketSites(program: Program, snap: Snapshot, assignments: Map<n
   const out = new Map<string, string>();
   for (const [id, a] of [...assignments].sort(([x], [y]) => x - y)) {
     const t = tabs.get(id);
-    const host = t && a.ruleKey !== undefined && jira.has(a.ruleKey) && isJiraTicketPage(urlOf(t), a.key) ? hostOf(urlOf(t)) : undefined;
+    const host = t && a.ruleKey !== undefined && jira.has(a.ruleKey) && isJiraTicketTab(urlOf(t), a.key) ? hostOf(urlOf(t)) : undefined;
     if (host !== undefined && !out.has(a.projectId)) out.set(a.projectId, host);
   }
   return out;

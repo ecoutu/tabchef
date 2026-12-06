@@ -530,6 +530,36 @@ test.describe('M3 with mocked services', () => {
     }
   });
 
+  test('(n) turning epic grouping on merges a stored story project, with its manual page, into the epic\'s', async () => {
+    mock.jira.setIssue('SCRUM-5', { ...issue('Checkout', 'In Progress'), level: 1 });
+    mock.jira.setIssue('SCRUM-6', { ...issue('Saved carts', 'In Progress'), level: 0, parent: 'SCRUM-5' });
+    await send(h, { type: 'connections.disconnect', id: 'jira' });
+    await h.sw.evaluate(async ([items, rateKey]) => {
+      await chrome.storage.session.remove(rateKey);
+      await chrome.storage.local.set(items);
+    }, [connectionItems([mockJiraDef(mock.origin, new URL(mock.origin).host)]), RATE_KEY] as const);
+    const host = new URL(mock.origin).host;
+    const P5 = `${EPIC_RECIPE_ID}:SCRUM-5`;
+    const P6 = `${EPIC_RECIPE_ID}:SCRUM-6`;
+    const page = `${mock.origin}/docs/saved-carts`;
+    // Toggle off: the story's own project, a page added to it by hand, then closed and saved (no tab left open).
+    await setConfig(h, withEpicRecipe({ groupByEpic: false }));
+    await openTab(h, `${mock.origin}/browse/SCRUM-6`);
+    await expect.poll(async () => (await send<{ id: string }[]>(h, { type: 'projects.list' })).map((c) => c.id), { timeout: 10_000 }).toEqual([P6]);
+    const doc = await openTab(h, page);
+    await send(h, { type: 'projects.addTab', tabId: doc, projectId: P6 });
+    await expect.poll(async () => (await send<{ tabs: unknown[] }[]>(h, { type: 'projects.list' }))[0]?.tabs.length, { timeout: 5000 }).toBe(2);
+    await send(h, { type: 'projects.closeAndSave', projectId: P6 });
+    const saved = async () => (await send<{ saved: { id: string }[] }>(h, { type: 'projects.savedLists' })).saved.map((p) => p.id);
+    await expect.poll(saved, { timeout: 5000 }).toEqual([P6]);
+
+    // On: the Projects page lists the epic's project holding the story's page, and the story's is gone.
+    await send(h, { type: 'recipes.setParams', id: EPIC_RECIPE_ID, params: { jiraSite: host, groupByEpic: true } });
+    await expect.poll(saved, { timeout: 5000 }).toEqual([P5]);
+    const stored = await send<{ id: string; manual: { url: string }[] }[]>(h, { type: 'projects.export' });
+    expect(stored.find((p) => p.id === P5)?.manual.map((m) => m.url)).toEqual([page]);
+  });
+
   test('(c) a 401 marks the connection needs-reauth; the merged row stays, stale, and its due auto-close is skipped', async () => {
     // Auto-close on, falling due 15 s after the merge: the merge is "now", so the close is not due until after the 401.
     const AFTER_MS = 15_000;

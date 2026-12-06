@@ -221,7 +221,7 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     expect(await ids(h.store)).toEqual([P8]);
   });
 
-  it('R8-BOARDSITE: a board on another Jira site with a ticket in its popup keeps its own key: nothing queued, no hold', async () => {
+  it('R8-BOARDSITE: a board on another Jira site with a ticket in its popup keeps its own key, and its project never merges into the connection site\'s epic', async () => {
     // The built-in ticket rule with boardPopups on: a jira.issue source, ticket pages and boards with ?selectedIssue=.
     const board = { any: [{ url: '*.atlassian.net/browse/*' }, { url: '*.atlassian.net/*selectedIssue=*' }] };
     const source = { connection: 'jira', query: 'jira.issue' as const, args: { key: '{key}' }, fields: { status: 'status' } };
@@ -235,6 +235,10 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     expect((await h.pass()).get(1)?.title).toBe('SCRUM-8');
     expect(h.sources.queueHierarchy).not.toHaveBeenCalled();
     expect(h.svc.rollUpHeld(1)).toBe(false);
+    expect((await h.store.list()).map((x) => [x.id, x.site])).toEqual([[P8, 'other.atlassian.net']]);
+    // Next pass: the stored project is another site's, so the merge pass leaves it too.
+    expect((await h.pass()).get(1)?.title).toBe('SCRUM-8');
+    expect(await ids(h.store)).toEqual([P8]);
   });
 
   it('EG-R70: a ticket or project on another Jira site vouches for no prefix: PRs naming it are never queued or held', async () => {

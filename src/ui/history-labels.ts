@@ -1,7 +1,7 @@
 // Plain words for the codes History shows (#40, the project subset): a recently-closed entry's reason and a why-log
 // entry's action. Codes without a label here are shown as they are.
 const REASONS: Record<string, string> = { 'project-closed': 'closed with its project' };
-const ACTIONS: Record<string, string> = { 'project-leave': 'removed from its project' };
+const ACTIONS: Record<string, string> = { 'project-leave': 'removed from its project', 'project-merge': "joined its epic's project" };
 // What set off the pass that made a change (#276): the reason codes of Reconciler.schedule, worded to follow "after".
 const TRIGGERS: Record<string, string> = {
   'tab-created': 'a tab opened',

@@ -12,6 +12,7 @@ import type { Snapshot } from '../../core/types';
 import { log, type ProjectContext, type Resolved } from './context';
 import { isArchived, isObj, isTomb, LAST_MEMBERS_KEY, norm, openPrefixes, revive, setTabIds, strings, ticketSites, urlOf } from './helpers';
 import { dropStaleIds } from './repair';
+import { mergePass } from './merge-pass';
 import { afterPass, rollUpInput } from './roll-up';
 import { growFrozen, refreshSaved, savedShape, savedTabs } from './saved-list';
 
@@ -96,8 +97,11 @@ function run(ctx: ProjectContext, snap: Snapshot, program: Program, stored: Proj
       return { ...(page && { page }), ...(source && { source }) };
     },
     allowPrefixes: (program.projects ?? []).flatMap((d) => strings(program.params?.[d.recipeId]?.projectPrefixes)),
-    // A key the Jira API answered for confirms its prefix (Review Focus #5); a GitHub issue key confirms none.
-    knownPrefixes: new Set(stored.filter((p) => p.status?.via === 'api' && !parseIssueKey(p.key)).map((p) => p.key.slice(0, Math.max(0, p.key.lastIndexOf('-'))))),
+    // A key the Jira API answered for (a status, or a key a merge or roll-up walked: linkedKeys) confirms its prefix
+    // (Review Focus #5, R6-PREFIXPROOF); a GitHub issue key confirms none.
+    knownPrefixes: new Set(stored.filter((p) => !parseIssueKey(p.key))
+      .flatMap((p) => [...(p.status?.via === 'api' ? [p.key] : []), ...(p.linkedKeys ?? [])])
+      .map((k) => k.slice(0, Math.max(0, k.lastIndexOf('-'))))),
   }), archived);
   const rootOf = rollUp && ((recipeId: string, key: string): string | undefined => {
     const ru = program.rollUp?.[recipeId];
@@ -126,13 +130,22 @@ export async function resolve(ctx: ProjectContext, snap: Snapshot): Promise<Reso
     ctx.deps.onProjectsChanged?.([]);
     return { program, defs, projects: [], assignments: new Map(), held: new Map(), heldTabIds: new Set() };
   }
-  const [st, stored] = await Promise.all([ctx.deps.state(), ctx.deps.store.list()]);
-  const r = run(ctx, snap, program, stored, st.projectTabs, await rollUpInput(ctx, program, snap, { hold: true }));
-  // Epic roll-up: the planner holds the tabs left waiting for their root (ProjectService.rollUpHeld); a tab that joined
-  // a project (or an archived one holds out) waits no more. The pending lookups are queued, never awaited here.
+  const [st, listed] = await Promise.all([ctx.deps.state(), ctx.deps.store.list()]);
+  let stored = listed;
+  const rollUp = await rollUpInput(ctx, program, snap, { hold: true });
+  // Epic roll-up: stored projects whose key walks to another root join its project first (no tab: no off-site check),
+  // so this pass's tabs and sticky entries already see the merged ones.
+  const merges = rollUp && !full.dryRun
+    ? await mergePass(ctx, program, stored, st, (ref, via) => rollUp.walk(ref, via, NO_TAB))
+    : undefined;
+  if (merges) stored = merges.projects;
+  const r = run(ctx, snap, program, stored, st.projectTabs, rollUp);
+  // The planner holds the tabs left waiting for their root (ProjectService.rollUpHeld); a tab that joined a project (or
+  // an archived one holds out) waits no more. The pending lookups, of tabs and stored projects, are queued in one
+  // batch, never awaited here.
   ctx.rollUpHeld = r.rollUpHeld;
   for (const id of [...r.assignments.keys(), ...[...r.held.values()].flat()]) ctx.deps.rollUpHold?.end(id);
-  afterPass(ctx, r.rollUpPending);
+  afterPass(ctx, new Set([...r.rollUpPending, ...(merges?.pending ?? [])]));
   // A rule assigning a tombstoned key again revives the stored project rather than replacing it.
   const pass = withCreated(stored, r);
   const { created, revived } = pass;
