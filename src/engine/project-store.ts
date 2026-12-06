@@ -15,9 +15,13 @@ const isSaved = (x: unknown): x is NonNullable<Project['saved']> => isObj(x) && 
 
 const isPlain = (x: unknown): x is Record<string, unknown> => isObj(x) && !Array.isArray(x);
 
-/** A stored project with each malformed optional field (saved, keep, archivedAt, syncExtra) dropped: the project itself is kept. */
+/**
+ * A stored project with each malformed optional field (saved, keep, archivedAt, syncExtra, linkedKeys)
+ * dropped: the project itself is kept.
+ */
 function sanitize(p: Project): Project {
   const q = { ...p };
+  if (q.linkedKeys !== undefined && !(Array.isArray(q.linkedKeys) && q.linkedKeys.every((k) => typeof k === 'string'))) delete q.linkedKeys;
   if (q.saved !== undefined && !isSaved(q.saved)) delete q.saved;
   if (q.keep !== undefined && typeof q.keep !== 'boolean') delete q.keep;
   if (q.archivedAt !== undefined && !Number.isFinite(q.archivedAt)) delete q.archivedAt;

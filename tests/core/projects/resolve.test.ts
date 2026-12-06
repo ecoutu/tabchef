@@ -737,7 +737,7 @@ describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', 
     // No root summary: no summary at all (not the story's).
     expect(rolled(snapOf(ticket8()), { 'SCRUM-8': root('SCRUM-5') }).r.summaries).toEqual(new Map());
     expect(r.rollUpPending).toEqual(new Set());
-    expect(r.rollUpHeld).toEqual(new Set());
+    expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
   });
 
   it('a root that is the own key (an epic\'s own tab) stays own: no ownKey, the tab\'s summary', () => {
@@ -774,12 +774,12 @@ describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', 
       expect(held.assignments.size).toBe(0);
       expect(held.created).toEqual([]);
       expect(held.sticky.size).toBe(0);
-      expect(held.rollUpHeld).toEqual(new Set([1]));
+      expect(new Set(held.rollUpHeld.keys())).toEqual(new Set([1]));
       expect(held.rollUpPending).toEqual(new Set(['SCRUM-6']));
     }
-    // Its PR is never held (Revision 3): with no project and no confirmed prefix, it stays free.
+    // Its PR is never held (Revision 5: its prefix is unconfirmed): with no project, it stays free.
     const withPr = rolled(snapOf(ticket8(), pr8), m).r;
-    expect(withPr.rollUpHeld).toEqual(new Set([1]));
+    expect(new Set(withPr.rollUpHeld.keys())).toEqual(new Set([1]));
     expect(withPr.assignments.has(2)).toBe(false);
   });
 
@@ -797,34 +797,74 @@ describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', 
     const m: Record<string, WalkResult> = { 'SCRUM-8': { pending: true, need: ['SCRUM-6'] } };
     const out = project('SCRUM-8', { excluded: [S8] });
     const joins = rolled(snapOf(ticket8({ title: 'ZZZ-1 mentioned' })), m, { program: p, projects: [out, project('ZZZ-1')] }).r;
-    expect(joins.rollUpHeld).toEqual(new Set());
+    expect(new Set(joins.rollUpHeld.keys())).toEqual(new Set());
     expect(joins.assignments.get(1)).toMatchObject({ projectId: `${RID}:ZZZ-1`, ruleKey: `${RID}/late` });
     // Nothing else resolves: it stays free, not held either.
     const free = rolled(snapOf(ticket8()), m, { projects: [out] }).r;
-    expect(free.rollUpHeld).toEqual(new Set());
+    expect(new Set(free.rollUpHeld.keys())).toEqual(new Set());
     expect(free.assignments.size).toBe(0);
   });
 
-  it('Revision 3: a PR whose walk has no answer is resolved as today: own key, nothing queued, never held', () => {
-    // A PR reads the cache only (spec "Where the roll-up runs"): its key's walk never queues a lookup nor holds the tab.
-    for (const answer of [{ pending: true, need: ['SCRUM-6'] }, { unknown: true }] as WalkResult[]) {
-      const m = { 'SCRUM-8': answer };
-      const runs = [
-        { o: {}, check: (r: ReturnType<typeof resolve>) => expect(r.assignments.size).toBe(0) },
-        { o: { projects: [project('SCRUM-8')] }, check: (r: ReturnType<typeof resolve>) =>
-          expect(r.assignments.get(2)).toEqual({ projectId: `${RID}:SCRUM-8`, key: 'SCRUM-8', via: 'rule', ruleKey: `${RID}/pr`, index: 1 }) },
-        { o: { allowPrefixes: ['SCRUM'] }, check: (r: ReturnType<typeof resolve>) => expect(r.created.map((p) => p.id)).toEqual([`${RID}:SCRUM-8`]) },
-      ];
-      for (const { o, check } of runs) {
-        const { r } = rolled(snapOf(pr8), m, o);
-        check(r);
-        expect(r.rollUpPending).toEqual(new Set());
-        expect(r.rollUpHeld).toEqual(new Set());
-      }
+  it('Revision 5: a PR of a confirmed prefix whose root is pending queues its need and waits, held', () => {
+    // Spec "PR candidates": a PR whose own key's prefix is confirmed waits like a ticket tab, never on its own key.
+    const m: Record<string, WalkResult> = { 'SCRUM-8': { pending: true, need: ['SCRUM-6'] } };
+    for (const o of [{ allowPrefixes: ['SCRUM'] }, { knownPrefixes: new Set(['SCRUM']) }]) {
+      const { r } = rolled(snapOf(pr8), m, o);
+      expect(r.rollUpPending).toEqual(new Set(['SCRUM-6']));
+      expect(new Set(r.rollUpHeld.keys())).toEqual(new Set([2]));
+      expect(r.assignments.has(2)).toBe(false);
+      expect(r.created).toEqual([]);
     }
   });
 
-  it('Revision 3: a PR with a cached root joins it whatever its prefix; its stale steps are not refetched', () => {
+  it('Revision 5: a PR of an unconfirmed prefix with a pending root queues nothing and is never held', () => {
+    const m: Record<string, WalkResult> = { 'SCRUM-8': { pending: true, need: ['SCRUM-6'] } };
+    const runs = [
+      { o: {}, check: (r: ReturnType<typeof resolve>) => expect(r.assignments.size).toBe(0) },
+      { o: { projects: [project('SCRUM-8')] }, check: (r: ReturnType<typeof resolve>) =>
+        expect(r.assignments.get(2)).toEqual({ projectId: `${RID}:SCRUM-8`, key: 'SCRUM-8', via: 'rule', ruleKey: `${RID}/pr`, index: 1 }) },
+    ];
+    for (const { o, check } of runs) {
+      const { r } = rolled(snapOf(pr8), m, o);
+      check(r);
+      expect(r.rollUpPending).toEqual(new Set());
+      expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
+    }
+  });
+
+  it('Revision 5: a PR whose root is unknown takes its own key at once', () => {
+    const { r } = rolled(snapOf(pr8), { 'SCRUM-8': { unknown: true } }, { allowPrefixes: ['SCRUM'] });
+    expect(r.created.map((p) => p.id)).toEqual([`${RID}:SCRUM-8`]);
+    expect(r.assignments.get(2)).toMatchObject({ projectId: `${RID}:SCRUM-8` });
+    expect(r.rollUpPending).toEqual(new Set());
+    expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
+  });
+
+  it('Revision 5: a sticky PR whose root is pending stays in its project, never held', () => {
+    const sticky: StickyMap = new Map([[2, { projectId: `${RID}:SCRUM-8`, url: PR, ruleKey: `${RID}/pr`, index: 1, ownKey: 'SCRUM-8' }]]);
+    const { r } = rolled(snapOf(pr8), { 'SCRUM-8': { pending: true, need: ['SCRUM-6'] } },
+      { allowPrefixes: ['SCRUM'], projects: [project('SCRUM-8')], sticky });
+    expect(r.assignments.get(2)).toMatchObject({ projectId: `${RID}:SCRUM-8` });
+    expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
+  });
+
+  it('EG-R89: a sticky PR retitled to a key whose root is pending stays where it is, then moves once (title variant)', () => {
+    // SCRUM-9 rolled the PR into SCRUM-5. Retitled "SCRUM-8 …": its only candidate is SCRUM-8, kept by the fallback.
+    const a = rolled(snapOf(tab(2, PR, 'SCRUM-9 fix login')), { 'SCRUM-9': root('SCRUM-5') }, { allowPrefixes: ['SCRUM'] }).r;
+    expect(a.sticky.get(2)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-9' });
+    const o = { allowPrefixes: ['SCRUM'], projects: a.created, sticky: a.sticky };
+    const r = rolled(snapOf(pr8), { 'SCRUM-8': { pending: true, need: ['SCRUM-8'] } }, o).r;
+    expect(r.assignments.get(2)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-9' });
+    expect(r.created).toEqual([]);
+    expect(r.rollUpPending).toEqual(new Set(['SCRUM-8']));
+    expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
+    // Jira answers: one move to SCRUM-8's root (or none when it is SCRUM-5).
+    const o2 = { ...o, sticky: r.sticky };
+    expect(rolled(snapOf(pr8), { 'SCRUM-8': root('SCRUM-6') }, o2).r.assignments.get(2)).toMatchObject({ projectId: `${RID}:SCRUM-6`, ownKey: 'SCRUM-8' });
+    expect(rolled(snapOf(pr8), { 'SCRUM-8': root('SCRUM-5') }, o2).r.assignments.get(2)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-8' });
+  });
+
+  it('Revision 5: a PR with a cached root joins it whatever its prefix; its stale steps are not refetched', () => {
     // KAFKA-1234 is in the cache (a ticket tab asked for it): the PR follows it, though KAFKA is no confirmed prefix.
     const pr = tab(2, PR, 'Port KAFKA-1234 to 3.x');
     const P5 = `${RID}:SCRUM-5`;
@@ -841,14 +881,14 @@ describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', 
     const { r } = rolled(snapOf(ticket8()), {});
     expect(r.assignments.get(1)).toEqual({ projectId: `${RID}:SCRUM-8`, key: 'SCRUM-8', via: 'rule', ruleKey: `${RID}/ticket`, index: 0 });
     expect(r.rollUpPending).toEqual(new Set());
-    expect(r.rollUpHeld).toEqual(new Set());
+    expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
   });
 
   it('R12-CYCLE: unknown naming stale steps due a refetch: the own key, never held, and the keys are queued', () => {
     const { r } = rolled(snapOf(ticket8()), { 'SCRUM-8': { unknown: true, need: ['SCRUM-6'] } });
     expect(r.assignments.get(1)).toEqual({ projectId: `${RID}:SCRUM-8`, key: 'SCRUM-8', via: 'rule', ruleKey: `${RID}/ticket`, index: 0 });
     expect(r.rollUpPending).toEqual(new Set(['SCRUM-6']));
-    expect(r.rollUpHeld).toEqual(new Set());
+    expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
   });
 
   it('an archived own key stops the roll-up: the candidate keeps its own key and the walk is not asked', () => {
@@ -869,7 +909,7 @@ describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', 
     const r = resolve(snapOf(ticket8()), { program: roll });
     expect(r.assignments.get(1)).toEqual({ projectId: `${RID}:SCRUM-8`, key: 'SCRUM-8', via: 'rule', ruleKey: `${RID}/ticket`, index: 0 });
     expect(r.rollUpPending).toEqual(new Set());
-    expect(r.rollUpHeld).toEqual(new Set());
+    expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
     const walk = walkOf({ 'SCRUM-8': root('SCRUM-5') });
     const plain = resolve(snapOf(ticket8()), { rollUp: { walk } });
     expect(walk).not.toHaveBeenCalled();
@@ -892,7 +932,7 @@ describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', 
       const { r } = rolled(snapOf(ticket8({ groupId })), { 'SCRUM-8': { pending: true, need: ['SCRUM-8'] } }, { projects: a.created, sticky: a.sticky });
       expect(r.assignments.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-8' });
       expect(r.created).toEqual([]);
-      expect(r.rollUpHeld).toEqual(new Set());
+      expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
       expect(r.rollUpPending).toEqual(new Set(['SCRUM-8']));
     }
   });
@@ -905,7 +945,7 @@ describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', 
       const { r } = rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': answer }, { projects: a.created, sticky: a.sticky });
       expect(r.assignments.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-8' });
       expect(r.created).toEqual([]);
-      expect(r.rollUpHeld).toEqual(new Set());
+      expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
       expect(r.rollUpPending).toEqual(new Set('need' in answer ? answer.need : []));
     }
   });
@@ -974,21 +1014,20 @@ describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', 
       });
     };
 
-    it('title key pending, branch key rolled: the title key wins on its own key at once, never held', () => {
+    it('Revision 5: title key pending with a confirmed prefix, branch key rolled: the PR waits for the title key\'s root', () => {
       const m: Record<string, WalkResult> = { 'SCRUM-8': { pending: true, need: ['SCRUM-8'] }, 'SCRUM-9': root('SCRUM-5') };
       const r = run('SCRUM-8 fix login', m);
-      expect(r.assignments.get(2)).toMatchObject({ projectId: `${JT}:SCRUM-8` });
-      expect(r.assignments.get(2)).not.toHaveProperty('ownKey');
-      expect(r.rollUpHeld).toEqual(new Set());
-      expect(r.rollUpPending).toEqual(new Set());
+      expect(r.assignments.has(2)).toBe(false);
+      expect(new Set(r.rollUpHeld.keys())).toEqual(new Set([2]));
+      expect(r.rollUpPending).toEqual(new Set(['SCRUM-8']));
     });
 
     it('an unanswered title key that cannot resolve passes to the branch key', () => {
       // ABC-8 (title) has no answer and its prefix is unconfirmed, so it cannot resolve on its own key: the branch's
-      // SCRUM-9 resolves, rolled up to SCRUM-5. Nothing is queued or held for a PR (Revision 3).
+      // SCRUM-9 resolves, rolled up to SCRUM-5. Nothing is queued or held for an unconfirmed prefix (Revision 5).
       const r = run('ABC-8 fix login', { 'ABC-8': { pending: true, need: ['ABC-8'] }, 'SCRUM-9': root('SCRUM-5') });
       expect(r.assignments.get(2)).toMatchObject({ projectId: `${JT}:SCRUM-5`, key: 'SCRUM-5', ownKey: 'SCRUM-9' });
-      expect(r.rollUpHeld).toEqual(new Set());
+      expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
       expect(r.rollUpPending).toEqual(new Set());
     });
 
@@ -1008,6 +1047,34 @@ describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', 
           expect(r.created).toEqual([]);
         }
       }
+    });
+    describe('EG-R89: a sticky PR whose higher-ranked title key waits on a pending root stays where it is', () => {
+      const pr = (title: string) => tab(2, 'https://github.com/acme/api/pull/5', title, { groupId: 7 });
+      const go = (title: string, m: Record<string, WalkResult>, o: Partial<ResolveInput> = {}) =>
+        resolve(snapOf(pr(title)), { program: either, facts, rollUp: { walk: walkOf(m) }, ...o });
+      const stays = (r: ReturnType<typeof resolve>): void => {
+        expect(r.assignments.get(2)).toMatchObject({ projectId: `${JT}:SCRUM-5`, ownKey: 'SCRUM-9' });
+        expect(r.created).toEqual([]);
+        expect(r.rollUpPending).toEqual(new Set(['SCRUM-8']));
+        expect(new Set(r.rollUpHeld.keys())).toEqual(new Set());
+      };
+      const pending: Record<string, WalkResult> = { 'SCRUM-8': { pending: true, need: ['SCRUM-8'] }, 'SCRUM-9': root('SCRUM-5') };
+
+      it('retitled to SCRUM-8, its root pending: stays in SCRUM-5, then moves once', () => {
+        const a = go('Login fix', { 'SCRUM-9': root('SCRUM-5') }, { allowPrefixes: ['SCRUM'] });
+        expect(a.sticky.get(2)).toMatchObject({ projectId: `${JT}:SCRUM-5`, ownKey: 'SCRUM-9' });
+        const o = { allowPrefixes: ['SCRUM'], projects: a.created, sticky: a.sticky };
+        const r = go('SCRUM-8 fix login', pending, o);
+        stays(r);
+        const done = go('SCRUM-8 fix login', { 'SCRUM-8': root('SCRUM-6'), 'SCRUM-9': root('SCRUM-5') }, { ...o, sticky: r.sticky });
+        expect(done.assignments.get(2)).toMatchObject({ projectId: `${JT}:SCRUM-6`, ownKey: 'SCRUM-8' });
+      });
+
+      it('SCRUM confirmed after it joined by the branch key: stays in SCRUM-5 while SCRUM-8 is pending', () => {
+        const a = go('SCRUM-8 fix login', pending, { projects: [project('SCRUM-5', { id: `${JT}:SCRUM-5`, recipeId: JT })] });
+        expect(a.sticky.get(2)).toMatchObject({ projectId: `${JT}:SCRUM-5`, ownKey: 'SCRUM-9' });
+        stays(go('SCRUM-8 fix login', pending, { knownPrefixes: new Set(['SCRUM']), projects: [project('SCRUM-5', { id: `${JT}:SCRUM-5`, recipeId: JT })], sticky: a.sticky }));
+      });
     });
   });
 });

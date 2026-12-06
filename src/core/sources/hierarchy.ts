@@ -1,5 +1,7 @@
 // Hierarchy sources and the roll-up walk (Jira epic grouping). Pure: reads cached source data through HierarchyData.
 import type { ConnectionKind } from '../connections/types';
+import type { TabSnap } from '../types';
+import { isJiraTicketTab } from '../url/jira-ticket';
 import type { JiraIssue } from './types';
 
 export type RefKind = 'jira-key'; // later: 'github-pr', 'github-run', 'github-issue'
@@ -10,7 +12,11 @@ export interface Ref { kind: RefKind; id: string }
  * refetch and askable now: it still answers, and the walk names its key.
  */
 export type Lookup<T> = { state: 'answered'; data: T; refresh?: true } | { state: 'pending' } | { state: 'failed' };
-export interface HierarchyData { jiraIssue(key: string): Lookup<JiraIssue> }
+/**
+ * `answeredPrefixes`: the project prefixes of the keys an issue lookup answered (EG-R93: a confirmed prefix, Revision 5,
+ * when only an epic's project is stored). Default: none.
+ */
+export interface HierarchyData { jiraIssue(key: string): Lookup<JiraIssue>; answeredPrefixes?(): Iterable<string> }
 /** `refresh`: the step's answer is stale and due a refetch (Lookup `refresh`). */
 export type StepResult =
   | { next: Ref; summary?: string; nextIsRoot?: true; refresh?: true } // nextIsRoot: the child's answer already says next is at the top
@@ -98,4 +104,27 @@ export function walk(ref: Ref, o: { rootKind: RefKind; data: HierarchyData; via?
   const { cur, path, summary, via, refresh } = s;
   if (cur.kind !== o.rootKind) return { unknown: true };
   return { root: cur, path, ...(summary !== undefined && { summary }), via, ...(refresh.length > 0 && { need: refresh }) };
+}
+
+/** What the engine's roll-up reads: the walk the resolver asks per candidate tab (ResolveInput.rollUp), over `data`. */
+export interface Hierarchy extends HierarchyData {
+  walk(ref: Ref, via: readonly string[] | undefined, tab: TabSnap): WalkResult;
+  answeredPrefixes(): Iterable<string>;
+}
+const hostOf = (url: string) => { try { return new URL(url).host; } catch { return undefined; } };
+
+/**
+ * The roll-up over `data` (one cache snapshot) through `sources` (default: the registry), rooted at `jira-key`. A Jira
+ * ticket tab or board of the ref's key on a host other than `site` (the connection's) is unknown (R7/R60).
+ */
+export function hierarchyView(data: HierarchyData, site?: string, sources?: readonly HierarchySource[]): Hierarchy {
+  return {
+    jiraIssue: (key) => data.jiraIssue(key),
+    answeredPrefixes: () => data.answeredPrefixes?.() ?? [],
+    walk(ref, via, tab) {
+      const url = tab.pendingUrl || tab.url;
+      if (isJiraTicketTab(url, ref.id) && hostOf(url) !== site) return { unknown: true };
+      return walk(ref, { rootKind: 'jira-key', data, ...(via && { via }), ...(sources && { sources }) });
+    },
+  };
 }

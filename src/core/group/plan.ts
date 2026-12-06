@@ -99,12 +99,15 @@ type ManagedCtx = Pick<PlanContext, 'leaveAlone' | 'managedTitles' | 'overrides'
  * Page facts per tab (M2 T7, background PageFacts). `awaiting`: no facts yet but the tab's watch script should report
  * soon. `source` (M3 T11): the tab's source data per rule key at `url` (background SourceService.factsFor).
  * `loading`: the tab's page has not finished loading (background LoadHold), so its title may still change.
+ * `waits`: the tab waits for its epic's lookup on a project candidate of this priority (background
+ * ProjectService.rollUpHeld); undefined when it does not.
  */
 export interface PageLookup {
   get(tabId: number): TabFacts['page'] | undefined;
   awaiting(tabId: number): boolean;
   source?(tabId: number, url: string): TabFacts['source'];
   loading?(tab: TabSnap): boolean;
+  waits?(tab: TabSnap): number | undefined;
 }
 
 /** Per-pass rule evaluation shared by managedGroupIds and planGroups (compute once with planTargets). */
@@ -120,13 +123,23 @@ export interface Targets {
 }
 
 /**
+ * Whether planTargets holds an evaluated tab: its group outcome needs page facts that are on their way, or it waits for
+ * its epic and no group rule ranked before (or with) the candidate it waits on takes it (EG-R97).
+ */
+function heldAfterEvaluation(t: TabSnap, needsPage: boolean, evaluated: GroupTarget | null, page?: PageLookup): boolean {
+  if (needsPage && page?.awaiting(t.id)) return true;
+  return (evaluated?.ruleIndex ?? Infinity) > (page?.waits?.(t) ?? Infinity);
+}
+
+/**
  * Evaluates every eligible tab against `p` at time `now`. Facts come from the snapshot (opener tab, current group
  * title) and `page` (page facts); creation times are not known here yet.
  *
  * A tab whose group outcome waits on page facts that are on their way (`page.awaiting`) is held, so a
  * selector-extract title is not grouped half-rendered and a pageText group is not strict-ungrouped meanwhile. So is a
  * tab whose page is still loading (`page.loading`): its final title can name a project or match another rule, so it
- * is not grouped by its URL alone and moved again once it loads.
+ * is not grouped by its URL alone and moved again once it loads. A tab waiting for its epic (`page.waits`) is held
+ * unless a group rule ranked before the candidate it waits on takes it: that rule wins whatever the epic (EG-R97).
  *
  * The planner treats every rule of `p` as live. The engine plans live ops with liveProgram(p) (dry-run rules fall
  * through, R48) and plans what dry-run rules would do in a separate pass over the full Program (R10, M2 T12).
@@ -158,7 +171,7 @@ export function planTargets(snap: Snapshot, p: Program, ctx: ManagedCtx, now: nu
       const { target: evaluated, needsPage } = evaluateGroup(t, p, {
         ...(opener && { opener }), ...(groupTitle !== undefined && { groupTitle }), ...(pf && { page: pf }), ...(source && { source }),
       }, now);
-      if (needsPage && page?.awaiting(t.id)) { held.add(t.id); continue; }
+      if (heldAfterEvaluation(t, needsPage, evaluated, page)) { held.add(t.id); continue; }
       m = override && (!evaluated || override.ruleIndex < evaluated.ruleIndex) ? override : evaluated;
     }
     if (!m) continue;

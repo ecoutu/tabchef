@@ -3,7 +3,7 @@
 // before the stored cache loaded (a failed load is retried), nor when no entry changed.
 import type { ConnErrorKind } from '../core/connections/types';
 import type { IssueFailureDetail } from '../core/sources/jira';
-import type { SourceEntry } from '../core/sources/types';
+import type { JiraIssue, SourceEntry } from '../core/sources/types';
 import type { KeyValueArea } from './connections/secret-store';
 
 export const SOURCE_CACHE_KEY = 'sourceCache';
@@ -25,6 +25,11 @@ export function publicOf(e: CacheEntry): SourceEntry {
   delete out.triedAt;
   return out;
 }
+/** The Jira hierarchy fields an API answer carries (none when it has no `hierarchyKnown`). */
+function hierarchyOf(e: CacheEntry | undefined): Partial<JiraIssue> {
+  const d = hasData(e) ? e!.data as JiraIssue : undefined;
+  return d?.hierarchyKnown ? { hierarchyKnown: true, ...(d.parent && { parent: d.parent }), ...(d.level !== undefined && { level: d.level }) } : {};
+}
 const sameDetail = (e: CacheEntry, error: ConnErrorKind, d: IssueFailureDetail): boolean =>
   e.error === error && e.retryAt === d.retryAt && JSON.stringify(e.sso) === JSON.stringify(d.sso);
 
@@ -39,6 +44,11 @@ export class SourceCache {
 
   get(key: string): CacheEntry | undefined {
     return this.entries.get(key);
+  }
+
+  /** The entries whose cache key starts with `prefix`. */
+  *startingWith(prefix: string): Generator<[string, CacheEntry]> {
+    for (const x of this.entries) if (x[0].startsWith(prefix)) yield x;
   }
 
   /** The entry, marked used at `now` (LRU). */
@@ -92,10 +102,12 @@ export class SourceCache {
 
   /**
    * A page reading: never final (it lacks fields such as mergedAt); unchanged data is left as it is. A retryAt still
-   * ahead is kept, so the API is not asked again before it.
+   * ahead is kept, so the API is not asked again before it. #327: a Jira ticket's parent and level, which no page
+   * shows, are kept from the entry it replaces (the roll-up and an epic's tree read them).
    */
-  putPage(key: string, data: object, now: number): void {
+  putPage(key: string, page: object, now: number): void {
     const e = this.entries.get(key);
+    const data = { ...page, ...hierarchyOf(e) };
     if (e?.via === 'page' && !e.stale && JSON.stringify(e.data) === JSON.stringify(data)) return;
     const retryAt = e?.retryAt !== undefined && e.retryAt > now ? e.retryAt : undefined;
     this.put(key, { data, via: 'page', fetchedAt: now, final: false, stale: false, ...(retryAt !== undefined && { retryAt }) }, now);

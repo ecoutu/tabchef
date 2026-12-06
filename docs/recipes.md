@@ -163,12 +163,15 @@ story's tab joins its epic's project (a subtask goes up through its story), titl
 `when` turns it on or off, usually from a recipe setting; `via` lists the sources it may use, in order, and leaving it
 out uses them all. The only source is `jira.parent`, which reads each ticket's parent from the Jira connection, so
 without the connection a tab stays in its own key's project. A ticket tab (a rule with `create: true`) whose parent is
-not known yet waits a few seconds ungrouped, then joins its own key's project and moves once the answer comes. A rule
-without `create` (a pull request's) only reads what Tabchef already knows: until a ticket tab has looked its key up,
-the tab goes where it would without `rollUp`, and Jira is never asked about it. A ticket whose own project is archived
-stays out of every group. So does a story whose epic's project is archived, unless its tab is already in the story's
-own group: then it stays there. Like `assignProject`, `rollUp` works only in recipe rules: Customize leaves it out of
-the copy.
+not known yet waits where it is (ungrouped, or in the group it opened in) until Jira answers, then moves once. While
+Jira is down or your session has expired, it keeps waiting. A group rule ranked above the recipe still groups it at
+once, as it would without `rollUp`: that rule wins whatever the epic. A rule without `create` (a pull request's) waits the same
+way when its key's prefix is confirmed: listed in **Your Jira project keys**, or known from a ticket the Jira connection
+answered for. Any other pull request only reads what Tabchef already knows: until its key has been looked up, the tab
+goes where it would without `rollUp`, and Jira is never asked about it. A ticket whose own project is archived stays
+out of every group. So does a story whose epic's project is archived, unless its tab is already in the story's own
+group: then it stays there. `rollUp` works only in the built-in recipes' rules: your own rules and recipes can't use
+it, and Customize leaves it out of the copy.
 
 Once a project's Jira ticket is done or its GitHub issue is closed, its card asks whether to close its group, with
 **Close group**, **Close and archive** and **Keep open**, and the popup's Finished tab lists the project with the same
@@ -215,6 +218,14 @@ Only one of the three Jira ticket projects recipes can be on at a time. Enabling
 A ticket's own page (`/browse/ABC-123`, or `/jira/browse/ABC-123` on Jira Cloud) joins its group. A Jira board showing a ticket in its popup stays where it is
 unless you turn on **Group a board when it shows a ticket**; then the board joins the ticket's group while the popup is
 open and leaves it when you close the popup.
+**Group child tickets under their epic** (off by default) puts a ticket or subtask in its epic's group, and a pull
+request that names one too. A pull request whose key's prefix is in **Your Jira project keys**, or is one Jira has
+already answered for, waits ungrouped until Jira answers, then joins the epic's group; any other one joins it only once
+Tabchef knows its ticket's epic (after that ticket's tab was open). It needs the Jira connection.
+Turning it on moves open ticket tabs to their epic's group; the projects your tickets already have stay as they are,
+with their pages, and an unkept one is removed after the usual idle time once its tabs are gone. Turning it off moves
+ticket tabs back to their own projects. An epic's card lists the pull requests that name the epic or one of its open
+tickets.
 GitHub issue projects can be on together with any of them. When a pull request could join both a Jira ticket's
 project and a GitHub issue's, the rule higher on the Rules page wins.
 
@@ -515,7 +526,7 @@ match:
 extract:
   key: {from: source.headRefName, jiraKey: {pattern: '{params.keyPattern}', allow: '{params.projectPrefixes}', ignore: '{params.ignoredPrefixes}'}}
 actions:
-  - assignProject: {key: '{key}'}
+  - assignProject: {key: '{key}', rollUp: {when: '{params.groupByEpic}'}}
 ```
 
 Step by step:

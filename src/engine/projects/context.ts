@@ -18,7 +18,7 @@ export interface ProjectServiceDeps {
   store: ProjectStore;
   port: Pick<BrowserPort, 'snapshot' | 'createTab' | 'closeTab' | 'ungroup'>;
   getProgram: () => Promise<Program>;
-  sources: Pick<SourceService, 'factsFor' | 'issues' | 'linkedFor' | 'jiraSite' | 'githubIssues'>;
+  sources: Pick<SourceService, 'factsFor' | 'issues' | 'linkedFor' | 'jiraSite' | 'githubIssues' | 'hierarchy' | 'queueHierarchy'>;
   facts: Pick<PageFacts, 'get'>;
   log: WhyLog;
   recentlyClosed: Pick<RecentlyClosed, 'add'>;
@@ -66,6 +66,8 @@ export class ProjectContext {
   lastMembers = new Map<string, Map<string, string>>();
   /** Whether lastMembers was read from storage.session by this worker. */
   membersRead = false;
+  /** The tabs the last live pass left waiting for their epic's lookup (ResolveResult.rollUpHeld). */
+  rollUpHeld = new Map<number, number>();
   /** The projects with a tab at the last pass (what onProjectsChanged reports): the submenu lists them (`menuItems`). */
   lastOpen = new Set<string>();
   /** #195: the done projects of the last listing and the kept Done prompts (storage.session). */

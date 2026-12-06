@@ -8,11 +8,13 @@
 // only into a project that exists (stored or created in pass 1/2) or whose key prefix is confirmed (`allowPrefixes` ∪
 // `knownPrefixes`, Review Focus #5).
 // Jira epic grouping: every candidate joins the key projectKeyFor gives it (roll-up.ts): its root's when the walk
-// answers (`ownKey` records its own), else its own key; a prefix is confirmed on the own key. Only a create candidate
-// (a ticket tab) queues the keys its walk needs (`rollUpPending`: EG-R5, R46), and only one with no sticky
-// membership, grouped or not, waits for a pending root, however long (`rollUpHeld`: R25, R44, Revision 4). A PR reads
-// the cache only: with no answer it resolves on its own key, as with the toggle off. A sticky tab stays while its walk
-// is pending or unknown, by the key that rolled it in (R22, R36, R61, R62), or when rolled to an archived root (R47).
+// answers (`ownKey` records its own), else its own key; a prefix is confirmed on the own key. A candidate that waits
+// (`waits`: it creates, a ticket tab, or its own key's prefix is confirmed, Revision 5) queues the keys its walk needs
+// (`rollUpPending`: EG-R5, R46), and one with no sticky membership, grouped or not, waits for a pending root, however
+// long (`rollUpHeld`: R25, R44, Revision 4). A PR of any other prefix reads the cache only: with no answer it resolves
+// on its own key, as with the toggle off. A sticky tab stays while its walk is pending or unknown, by the key that
+// rolled it in (R22, R36, R61, R62), while a candidate ranked before it waits on a pending root (EG-R89), or when
+// rolled to an archived root (R47).
 import { COLORS } from '../config/schema';
 import { parseIssueKey, type IssueRef } from '../keys/github-issue';
 import { evaluateTab, type ProjectCandidate } from '../lang/evaluate';
@@ -87,8 +89,11 @@ export interface ResolveResult {
    * refetch): the engine queues their lookups.
    */
   rollUpPending: Set<string>;
-  /** Tabs left unassigned this pass, waiting for their root where they are (Revision 4: until it is known). */
-  rollUpHeld: Set<number>;
+  /**
+   * Tabs left unassigned this pass, waiting for their root where they are (Revision 4: until it is known), each with
+   * the priority of the candidate it waits on: a group rule ranked before it still takes the tab (EG-R97).
+   */
+  rollUpHeld: Map<number, number>;
 }
 
 /** A candidate as the passes see it: `key` is the one it joins (projectKeyFor), `own` its own key. */
@@ -201,14 +206,17 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
     return !excluded(id, url) && (c.create || byId.has(id) || confirmed.has(prefixOf(c.own)));
   };
 
-  // Roll-up: each candidate's key through projectKeyFor. Only a create candidate queues what its walk needs.
+  /** Whether a candidate queues its walk's lookups and waits on a pending root: it creates, or its prefix is confirmed. */
+  const waits = (c: Cand): boolean => c.create || confirmed.has(prefixOf(c.own));
+  // Roll-up: each candidate's key through projectKeyFor. Only a candidate that waits queues what its walk needs.
   const rollUpPending = new Set<string>();
-  const rollUpHeld = new Set<number>();
+  const rollUpHeld = new Map<number, number>();
   const roll = (t: TabSnap, c: ProjectCandidate, recipeId: string): Cand => {
     const w = input.rollUp?.walk;
     const k = projectKeyFor(c, recipeId, { ...(w && { walk: (ref, via) => w(ref, via, t) }), ...(input.archived && { archived: input.archived }) });
-    if (c.create) for (const n of k.need ?? []) rollUpPending.add(n);
-    return { ...c, key: k.key, own: c.key, roll: k.state, ...(k.summary !== undefined && { rootSummary: k.summary }) };
+    const x: Cand = { ...c, key: k.key, own: c.key, roll: k.state, ...(k.summary !== undefined && { rootSummary: k.summary }) };
+    if (waits(x)) for (const n of k.need ?? []) rollUpPending.add(n);
+    return x;
   };
 
   // Rule candidates, and sticky membership for tabs whose URL is unchanged. A sticky tab's candidates are those ranked
@@ -275,13 +283,15 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
   };
 
   /**
-   * Whether tab `x`, about to create or join by `c`, waits for `c`'s pending root instead (added to rollUpHeld): only a
-   * create candidate (a ticket tab; a PR never waits) of a tab with no sticky membership, grouped or not (one Chrome
-   * opened in its opener's group waits there, R44). No timer: it waits until the root is known (Revision 4).
+   * Whether tab `x`, about to create or join by `c`, waits for `c`'s pending root instead: only a candidate that waits
+   * (a ticket tab, or a PR of a confirmed prefix: Revision 5). A sticky tab waits in its project (`keep`, EG-R89: no
+   * stop in `c`'s own key's group); any other, grouped or not, is added to rollUpHeld (one Chrome opened in its
+   * opener's group waits there, R44). No timer: it waits until the root is known (Revision 4).
    */
   const holds = (x: Pending, c: Cand): boolean => {
-    if (!c.create || c.roll !== 'pending' || x.keep) return false;
-    rollUpHeld.add(x.t.id);
+    if (!waits(c) || c.roll !== 'pending') return false;
+    if (x.keep) join(x.t.id, x.url, x.keep.p, x.keep.c);
+    else rollUpHeld.set(x.t.id, c.index);
     return true;
   };
 

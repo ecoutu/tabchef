@@ -11,6 +11,7 @@ import { buildProjectCards } from '../../src/ui/projects-model';
 import { builtinRecipes } from '../../src/recipes/load';
 import type { TabSnap } from '../../src/core/types';
 import type { JiraIssue, PrInfo, SourceEntry } from '../../src/core/sources/types';
+import { hierarchyView } from '../../src/core/sources/hierarchy';
 
 const NOW = Date.parse('2026-11-02T10:00:00Z');
 const RID = 'jira-ticket-title';
@@ -52,6 +53,8 @@ function harness(o: { session?: Map<string, unknown> } = {}) {
     linkedFor: vi.fn<(ks: string[], orgs: string[]) => Promise<Map<string, PrInfo[]>>>(async () => new Map()),
     jiraSite: vi.fn<() => Promise<string | undefined>>(async () => 'acme.atlassian.net'),
     githubIssues: vi.fn(async () => new Map()),
+    hierarchy: vi.fn(async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) })),
+    queueHierarchy: vi.fn<(keys: readonly string[]) => Promise<boolean>>(async () => true),
   };
   const store = new ProjectStore(local);
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily

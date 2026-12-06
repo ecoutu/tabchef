@@ -161,7 +161,14 @@ describe('rules-model: YAML (M2 T15)', () => {
     const rows = ruleRows(c, builtinRecipes()).filter((r) => r.kind === 'recipe');
     expect(rows.map((r) => r.key)).toEqual(['github-prs/group-by-repo', 'finished/oauth-callback', 'finished/meet-ended', 'finished/redirect', 'merged-prs/pr-state', 'merged-prs/auto-close-merged',
       ...['title', 'branch', 'either'].flatMap((v) => [`jira-ticket-${v}/ticket`, `jira-ticket-${v}/pr`]), 'github-issue/issue', 'github-issue/pr']);
-    for (const row of rows) expect(yamlToRule(ruleToYaml(row.rule))).toEqual({ ok: true, rule: row.rule });
+    // Recipe rows are read-only, and a user rule refuses rollUp (EG-R20), so the round-trip leaves a recipe rule's rollUp out.
+    const noRollUp = (rule: (typeof rows)[number]['rule']) => ({ ...rule, actions: rule.actions.map((a) => {
+      if (!('assignProject' in a)) return a;
+      const rest = { ...a.assignProject };
+      delete rest.rollUp;
+      return { assignProject: rest };
+    }) });
+    for (const row of rows) { const rule = noRollUp(row.rule); expect(yamlToRule(ruleToYaml(rule))).toEqual({ ok: true, rule }); }
   });
 
   it('round-trips a user rule', async () => {

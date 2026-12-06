@@ -20,7 +20,8 @@ import { matchesPattern } from '../core/match/pattern';
 import { renderTemplate } from '../core/match/template';
 import { buildKeySearchQuery, buildPrStateQuery, parseKeySearchResponse, parsePrStateResponse, prKey, type PrRef } from '../core/sources/github';
 import { buildIssueQuery, parseIssueResponse } from '../core/sources/github-issue';
-import { buildIssueSearch, parseIssueSearch, resolveInHalves, type IssueFailureDetail } from '../core/sources/jira';
+import type { Hierarchy } from '../core/sources/hierarchy';
+import type { IssueFailureDetail } from '../core/sources/jira';
 import { pickFields, SOURCE_QUERIES } from '../core/sources/registry';
 import type { GithubIssueInfo, JiraIssue, PrInfo, SourceEntry } from '../core/sources/types';
 import type { Snapshot, TabSnap } from '../core/types';
@@ -33,6 +34,8 @@ import type { PageFacts } from './page-facts';
 import { hasData, publicOf, SourceCache, type CacheEntry } from './source-cache';
 import { askable, cacheKey, chunks, detailOf, DOWN, heldAfterError, issueId, KEY_RE, NO_DATA, optimistic, optimisticOf, SERVER_ERROR_HOLD_MS, siteOf, stateError, type Target, targetOf, UNREACHABLE } from './sources/helpers';
 import { DUE_SLACK_MS, freshnessMs, STATUS_QUERIES } from './sources/freshness';
+import { fetchHierarchy, hierarchyData, type HierarchyHooks } from './sources/hierarchy-lookups';
+import { searchIssues, type JiraSession } from './sources/jira-search';
 export { LISTING_ERROR_HOLD_MS, SERVER_ERROR_HOLD_MS } from './sources/helpers';
 
 export { CACHE_MAX, SOURCE_CACHE_KEY } from './source-cache';
@@ -259,13 +262,14 @@ export class SourceService {
 
   /**
    * A connection's status changed (re-auth, reconnect, hosts granted or revoked, SSO list): its failed lookups may be
-   * asked again at once (the back-off of `due()`). After the lookups in flight, so their back-off is cleared too.
+   * asked again at once (`due()`'s back-off), after those in flight; then re-plans, so a waiting ticket tab asks again.
    */
   connectionChanged(id: string): Promise<void> {
     return this.serial(async () => {
       await this.ensureLoaded();
       this.cache.clearTried(id);
       await this.cache.save();
+      this.deps.onUpdated([]);
     });
   }
 
@@ -606,26 +610,15 @@ export class SourceService {
 
   /**
    * jira.issue lookups of `keys` on `site` (the connection's) in batches (bad requests bisected, M3-R31); stops when the
-   * background budget is spent. `tried`: a listing's lookups (`due()`): a failed answer backs off. `down`: what a key
-   * becomes when the connection is down (DOWN; default: a failed lookup), e.g. its page reading (#297).
+   * background budget is spent (false if no batch was answered, EG-R95; else true). `tried`: a listing's lookups (`due()`): a failed answer backs off.
+   * `down`: what a key becomes when the connection is down (DOWN; default: a failed lookup), e.g. its page reading (#297).
    */
   private async fetchIssues(connection: string, site: string, keys: string[], background: boolean, now: number, tried = false,
-    down?: (k: string, kind: ConnErrorKind, d: IssueFailureDetail) => Promise<void>): Promise<void> {
-    let revalidated = false;
-    for (const batch of chunks(keys, SOURCE_QUERIES['jira.issue'].batch)) {
-      let spent = false;
-      const r = await resolveInHalves(batch, async (ks) => {
-        const res = await this.send(connection, buildIssueSearch(ks), background);
-        if (!res) { spent = true; return { ok: true, issues: new Map() }; }
-        return res.ok ? { ok: true, issues: parseIssueSearch(res.data, site) } : { ok: false, kind: res.kind, ...detailOf(res) };
-      });
-      if (spent) return;
-      // M3-R100: an answer without one requested key may be an anonymous / expired session; /myself tells (a 401
-      // there flags needs-reauth through the manager). Once per call: the following batches see that state.
-      if (r.untrusted && !revalidated) {
-        revalidated = true;
-        await this.send(connection, { method: 'GET', path: '/rest/api/3/myself' }, background);
-      }
+    down?: (k: string, kind: ConnErrorKind, d: IssueFailureDetail) => Promise<void>): Promise<boolean> {
+    const session: JiraSession = {};
+    for (const [i, batch] of chunks(keys, SOURCE_QUERIES['jira.issue'].batch).entries()) {
+      const r = await searchIssues(batch, site, (req) => this.send(connection, req, background), session);
+      if (!r) return i > 0;
       for (const k of batch) {
         const key = cacheKey(connection, 'jira.issue', issueId(site, k));
         const issue = r.issues.get(k);
@@ -635,6 +628,7 @@ export class SourceService {
         else this.fail(key, { issue: k, site }, kind, r.details.get(k) ?? {}, now, tried);
       }
     }
+    return true;
   }
 
   /**
@@ -705,14 +699,8 @@ export class SourceService {
       if (!site) return new Map<string, SourceEntry<JiraIssue>>();
       const valid = [...new Set(keys)].filter((k) => KEY_RE.test(k));
       const key = (k: string) => cacheKey(JIRA, 'jira.issue', issueId(site, k));
-      // As githubIssues: a down API leaves a page reading as it is (no stale flip, M3-R92), backing off (#190, #297).
-      const down = async (k: string, kind: ConnErrorKind, d: IssueFailureDetail) => {
-        const e = this.cache.get(key(k));
-        if (e?.via === 'page' && !e.stale) this.cache.tried(e, now);
-        else this.fail(key(k), { issue: k, site }, kind, d, now, true);
-      };
       // Settled: tab rules read these entries too.
-      await this.settling(async () => this.fetchIssues(JIRA, site, await this.due(JIRA, valid, 'jira.issue', key, now), false, now, true, down));
+      await this.settling(async () => this.fetchIssues(JIRA, site, await this.due(JIRA, valid, 'jira.issue', key, now), false, now, true, this.jiraDown(site, now)));
       const out = new Map<string, SourceEntry<JiraIssue>>();
       for (const k of valid) {
         const e = this.cache.get(key(k));
@@ -720,6 +708,42 @@ export class SourceService {
       }
       return out;
     });
+  }
+
+  /** As githubIssues: a down API leaves a page reading as it is (no stale flip, M3-R92), backing off (#190, #297). */
+  private jiraDown(site: string, now: number) {
+    return async (k: string, kind: ConnErrorKind, d: IssueFailureDetail) => {
+      const key = cacheKey(JIRA, 'jira.issue', issueId(site, k));
+      const e = this.cache.get(key);
+      if (e?.via === 'page' && !e.stale) this.cache.tried(e, now);
+      else this.fail(key, { issue: k, site }, kind, d, now, true);
+    };
+  }
+
+  /** Epic grouping: the roll-up over the whole jira.issue cache of the connection's site (EG-R6); no request. */
+  async hierarchy(): Promise<Hierarchy> {
+    await this.ensureLoaded();
+    return hierarchyData(await this.hierarchyHooks());
+  }
+
+  /**
+   * Fetches the walks' keys lacking a hierarchy answer, or due (EG-R5), as background traffic (R5-FOREGROUND). True
+   * if it asked Jira (else no re-plan: no loop). Waits behind refreshes: never call it under ProjectContext.serial.
+   */
+  queueHierarchy(keys: readonly string[]): Promise<boolean> {
+    return this.serial(async () => {
+      await this.ensureLoaded();
+      await this.readProgram();
+      const h = await this.hierarchyHooks();
+      let sent = false;
+      await this.settling(async () => fetchHierarchy(keys, h, async (site, ks) => { sent = await this.fetchIssues(JIRA, site, ks, true, h.now, true, this.jiraDown(site, h.now)); }));
+      return sent;
+    });
+  }
+
+  private async hierarchyHooks(): Promise<HierarchyHooks> {
+    const [site, [status], now] = [await this.jiraSite(), await this.deps.conn.status(JIRA), this.now()];
+    return { cache: this.cache, site, status, now, young: (e, at) => this.young({ ...e, fetchedAt: at }, 'jira.issue', now) };
   }
 
   /**

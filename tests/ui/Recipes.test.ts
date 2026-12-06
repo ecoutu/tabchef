@@ -381,6 +381,26 @@ describe('Recipes: params and disable', () => {
     expect(sent('preview.change')).toHaveLength(1);
   });
 
+  it.each(['jira-ticket-title', 'jira-ticket-branch', 'jira-ticket-either'])('%s: the epic grouping checkbox saves groupByEpic: true and leaves the other params as they were', async (rid) => {
+    const { builtinRecipes } = await import('../../src/recipes/load');
+    const defs = builtinRecipes()[rid]!.params!;
+    const defaults = Object.fromEntries(Object.entries(defs).map(([k, d]) => [k, d.default]));
+    const label = 'Group child tickets under their epic';
+    items = [finishedItem({ id: rid, name: rid, enabled: true, params: {}, paramDefs: defs, rules: {} })];
+    const saved = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === rid ? { ...r, enabled: true } : r)) };
+    await renderOpen(props({ saved }));
+    const box = (await screen.findByLabelText(label)) as HTMLInputElement;
+    expect(box.type).toBe('checkbox');
+    expect(box.checked).toBe(false);
+    const tip = screen.getByRole('button', { name: `About ${label}` });
+    expect(document.getElementById(tip.getAttribute('aria-describedby')!)?.textContent).toBe(
+      "When on, a ticket or subtask joins its epic's group, and so do pull requests that name it. Needs the Jira connection; without it each ticket keeps its own group.");
+    await fireEvent.click(box);
+    await fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(sent('recipes.setParams')).toHaveLength(1));
+    expect(sent('recipes.setParams')[0]).toEqual({ type: 'recipes.setParams', id: rid, params: { ...defaults, groupByEpic: true }, baseRev: 'r1' });
+  });
+
   it('shows a param error inline and blocks Enable', async () => {
     await renderOpen(props());
     await fireEvent.input(await screen.findByLabelText('Close after'), { target: { value: '5 seconds' } });

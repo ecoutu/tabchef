@@ -93,7 +93,9 @@ export function setupCore(late: LateServices) {
     beforeRun: async () => { await Promise.all([late.safety.ready, pageFacts.ready, permissions.ready, late.sources.ready]); },
     extraLeaveAlone: () => late.safety.lockedTabIds(),
     pageFacts,
+    // `projects` is built by setupProjects (it needs the SourceService); only called once a run starts.
     loading: (t) => loadHold.held(t),
+    waits: (t) => late.projects.rollUpHeld(t.id),
     // `sources` is built by setupConnections (it needs the connection manager); only called once a run starts.
     sources: { factsFor: (id, url) => late.sources.factsFor(id, url) },
     anchors: { onGroupCreated: (...a) => late.anchors.onGroupCreated(...a) },

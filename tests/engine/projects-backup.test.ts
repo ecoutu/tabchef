@@ -12,6 +12,7 @@ import { FakeBrowserPort } from '../../src/platform/fake-port';
 import { builtinRecipes } from '../../src/recipes/load';
 import type { Program } from '../../src/core/lang/types';
 import type { Project } from '../../src/core/projects/types';
+import { hierarchyView } from '../../src/core/sources/hierarchy';
 
 const NOW = 1_800_000_000_000;
 const MANUAL = 'manual-project';
@@ -42,7 +43,7 @@ function harness(stored: Project[] = []) {
   let r: Reconciler;
   const svc = new ProjectService({
     store, port: f, getProgram: async () => p,
-    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map() },
+    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(), hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }), queueHierarchy: async () => true },
     facts: { get: () => undefined }, log: { add: () => {} }, recentlyClosed: { add: () => 'rc' },
     safety: { isProtected: (t) => t.pinned }, state: () => r.liveState(), schedule, now: () => NOW,
   });

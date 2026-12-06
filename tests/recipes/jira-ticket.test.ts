@@ -28,6 +28,7 @@ import type { Config, RecipeRef, Snapshot, TabSnap } from '../../src/core/types'
 import type { Program, Recipe, TabFacts } from '../../src/core/lang/types';
 import type { ConnectionState } from '../../src/core/connections/types';
 import type { JiraIssue, PrInfo, SourceEntry } from '../../src/core/sources/types';
+import { hierarchyView } from '../../src/core/sources/hierarchy';
 
 const VARIANTS = ['title', 'branch', 'either'] as const;
 type Variant = (typeof VARIANTS)[number];
@@ -69,6 +70,28 @@ function keys(p: Program, tabs: TabSnap[], facts: Facts = {}, o: { allow?: strin
 const prSource = (v: Variant, data: Record<string, unknown>, o: { stale?: boolean } = {}): Partial<TabFacts> =>
   ({ source: { [`${id(v)}/pr`]: { data, ...o } } });
 
+describe('jira-ticket recipes: groupByEpic', () => {
+  const assigns = (v: Variant, params: Record<string, unknown>) =>
+    program(v, params).rules.filter((r) => r.rule.id === 'ticket' || r.rule.id === 'pr').map((r) => ({ id: r.rule.id, a: (r.rule.actions[0] as { assignProject: Record<string, unknown> }).assignProject }));
+
+  it.each(VARIANTS)('%s: with the defaults the actions carry no rollUp and the program has none', (v) => {
+    for (const { a } of assigns(v, {})) expect(a).not.toHaveProperty('rollUp');
+    expect(program(v).rollUp?.[id(v)]).toBeUndefined();
+  });
+
+  it.each(VARIANTS)('%s: groupByEpic on rolls both rules up, by a jira-key', (v) => {
+    const got = assigns(v, { groupByEpic: true });
+    expect(got.map((g) => g.id).sort()).toEqual(['pr', 'ticket']);
+    for (const { a } of got) expect(a.rollUp).toEqual({ when: true });
+    expect(program(v, { groupByEpic: true }).rollUp?.[id(v)]?.kind).toBe('jira-key');
+  });
+
+  it.each(VARIANTS)('%s: both rules declare rollUp on the recipe, keyed by the recipe param', (v) => {
+    for (const r of ['ticket', 'pr'] as const)
+      expect((rule(v, r).actions[0] as { assignProject: { rollUp?: unknown } }).assignProject.rollUp).toEqual({ when: '{params.groupByEpic}' });
+  });
+});
+
 describe('jira-ticket recipes: shape', () => {
   it('validate (npm run validate:recipes) and are all disabled by default', () => {
     for (const v of VARIANTS) {
@@ -79,7 +102,7 @@ describe('jira-ticket recipes: shape', () => {
 
   it('ship the plan params with help text', () => {
     const p = body('title').params!;
-    expect(Object.keys(p)).toEqual(['jiraSite', 'keyPattern', 'projectPrefixes', 'ignoredPrefixes', 'titleFormat', 'color', 'githubOrgs', 'boardPopups']);
+    expect(Object.keys(p)).toEqual(['jiraSite', 'keyPattern', 'projectPrefixes', 'ignoredPrefixes', 'titleFormat', 'color', 'githubOrgs', 'boardPopups', 'groupByEpic']);
     expect(p.jiraSite).toEqual(expect.objectContaining({ type: 'string', default: '*.atlassian.net' }));
     expect(p.keyPattern).toEqual(expect.objectContaining({ type: 'regex', default: DEFAULT_KEY_PATTERN }));
     expect(p.projectPrefixes).toEqual(expect.objectContaining({ type: 'string[]', default: [] }));
@@ -89,6 +112,11 @@ describe('jira-ticket recipes: shape', () => {
     expect(p.githubOrgs).toEqual(expect.objectContaining({ type: 'string[]', default: [] }));
     expect(p.boardPopups).toEqual(expect.objectContaining({ type: 'boolean', default: false, label: 'Group a board when it shows a ticket' }));
     for (const v of VARIANTS) expect(body(v).params!.boardPopups, v).toEqual(p.boardPopups);
+    expect(p.groupByEpic).toEqual({
+      type: 'boolean', default: false, label: 'Group child tickets under their epic',
+      help: "When on, a ticket or subtask joins its epic's group, and so do pull requests that name it. Needs the Jira connection; without it each ticket keeps its own group.",
+    });
+    for (const v of VARIANTS) expect(body(v).params!.groupByEpic, v).toEqual(p.groupByEpic);
     for (const d of Object.values(p)) expect(d.help).toEqual(expect.any(String));
   });
 
@@ -113,7 +141,7 @@ describe('jira-ticket recipes: shape', () => {
       fields: { status: 'status', statusCategory: 'statusCategory', summary: 'summary' }, fallback: { adapter: 'jira.issuePage' },
     });
     expect(t.needs).toEqual({ anyOf: [{ connections: ['jira'] }, { hosts: ['https://{params.jiraSite}/*'] }, {}] });
-    expect(t.actions).toEqual([{ assignProject: { key: '{key}', create: true } }]);
+    expect(t.actions).toEqual([{ assignProject: { key: '{key}', create: true, rollUp: { when: '{params.groupByEpic}' } } }]);
   });
 
   it('the pr rule: merged-prs pr-state\'s source (same args: one shared cache entry, M3-R77) with headRefName and state', () => {
@@ -132,9 +160,9 @@ describe('jira-ticket recipes: shape', () => {
     expect(rule('title', 'pr').extract).toEqual({ key: { from: 'title', jiraKey: JK } });
     expect(rule('branch', 'pr').extract).toEqual({ key: { from: 'source.headRefName', jiraKey: JK } });
     expect(rule('either', 'pr').extract).toEqual({ keyTitle: { from: 'title', jiraKey: JK }, keyBranch: { from: 'source.headRefName', jiraKey: JK } });
-    expect(rule('title', 'pr').actions).toEqual([{ assignProject: { key: '{key}' } }]);
-    expect(rule('branch', 'pr').actions).toEqual([{ assignProject: { key: '{key}' } }]);
-    expect(rule('either', 'pr').actions).toEqual([{ assignProject: { key: '{keyTitle}', fallbackKey: '{keyBranch}' } }]);
+    expect(rule('title', 'pr').actions).toEqual([{ assignProject: { key: '{key}', rollUp: { when: '{params.groupByEpic}' } } }]);
+    expect(rule('branch', 'pr').actions).toEqual([{ assignProject: { key: '{key}', rollUp: { when: '{params.groupByEpic}' } } }]);
+    expect(rule('either', 'pr').actions).toEqual([{ assignProject: { key: '{keyTitle}', fallbackKey: '{keyBranch}', rollUp: { when: '{params.groupByEpic}' } } }]);
   });
 
   it('each variant conflicts with the other two', () => {
@@ -690,6 +718,8 @@ describe('jira-ticket: ProjectService (cards, done prompt, why-log)', () => {
       linkedFor: vi.fn<(ks: string[], orgs: string[]) => Promise<Map<string, PrInfo[]>>>(async () => new Map()),
       jiraSite: vi.fn<() => Promise<string | undefined>>(async () => 'acme.atlassian.net'),
       githubIssues: vi.fn(async () => new Map()),
+      hierarchy: vi.fn(async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) })),
+      queueHierarchy: vi.fn<(keys: readonly string[]) => Promise<boolean>>(async () => true),
     };
     // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
     let r: Reconciler;

@@ -28,6 +28,8 @@ export interface ReconcilerOptions {
   sources?: { factsFor(tabId: number, url?: string): TabFacts['source'] };
   /** Whether the planner holds a tab whose page is still loading (background LoadHold.held). */
   loading?: (tab: TabSnap) => boolean;
+  /** The priority a tab waits for its epic's lookup on (background ProjectService.rollUpHeld): PageLookup.waits. */
+  waits?: (tab: TabSnap) => number | undefined;
   now?: () => number;
   /** Anchor tabs (M2 T11): told about every group this reconciler creates (never adopted ones, ruling R9). */
   anchors?: Pick<AnchorService, 'onGroupCreated'>;
@@ -95,12 +97,13 @@ export class Reconciler {
   ) {
     this.debounceMs = opts.debounceMs ?? 150;
     this.now = opts.now ?? Date.now;
-    const { pageFacts, sources, loading } = opts;
-    this.facts = !sources && !loading ? pageFacts : {
+    const { pageFacts, sources, loading, waits } = opts;
+    this.facts = !sources && !loading && !waits ? pageFacts : {
       get: (id) => pageFacts?.get(id),
       awaiting: (id) => pageFacts?.awaiting(id) ?? false,
       ...(sources && { source: (id: number, url: string) => sources.factsFor(id, url) }),
       ...(loading && { loading }),
+      ...(waits && { waits }),
     };
   }
 

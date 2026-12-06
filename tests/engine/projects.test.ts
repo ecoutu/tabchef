@@ -10,6 +10,7 @@ import type { Program, Recipe } from '../../src/core/lang/types';
 import type { Project } from '../../src/core/projects/types';
 import type { GithubIssueInfo, JiraIssue, PrInfo, SourceEntry } from '../../src/core/sources/types';
 import type { Config, TabSnap } from '../../src/core/types';
+import { hierarchyView } from '../../src/core/sources/hierarchy';
 
 const NOW = 1_800_000_000_000;
 const DAY = 24 * 3600_000;
@@ -82,6 +83,8 @@ function harness(o: {
     linkedFor: vi.fn<(keys: string[], orgs: string[]) => Promise<Map<string, PrInfo[]>>>(async () => new Map()),
     jiraSite: vi.fn<() => Promise<string | undefined>>(async () => 'acme.atlassian.net'),
     githubIssues: vi.fn<(keys: string[]) => Promise<Map<string, SourceEntry<GithubIssueInfo>>>>(async () => new Map()),
+    hierarchy: vi.fn(async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) })),
+    queueHierarchy: vi.fn<(keys: readonly string[]) => Promise<boolean>>(async () => true),
   };
   const schedule = vi.fn();
   const toast = vi.fn();
@@ -396,6 +399,15 @@ describe('ProjectStore and pruning', () => {
     expect(byKey.get('K1')).not.toHaveProperty('archivedAt');
     expect(byKey.get('K2')).not.toHaveProperty('archivedAt');
     expect(local.set).not.toHaveBeenCalled();
+  });
+
+  it('a project with a malformed linkedKeys is read without it (Jira epic grouping)', async () => {
+    const local = memoryArea();
+    const bad = (id: string, o: Record<string, unknown>) => ({ ...stored({ id: `${RID}:${id}`, key: id }), ...o });
+    local.data.set(PROJECTS_KEY, [bad('L1', { linkedKeys: 'SCRUM-5' }), bad('L2', { linkedKeys: ['SCRUM-5', 6] }), bad('OK', { linkedKeys: ['SCRUM-5', 'SCRUM-6'] })]);
+    const byKey = new Map((await new ProjectStore(local).list()).map((p) => [p.key, p]));
+    for (const k of ['L1', 'L2']) expect(byKey.get(k)).not.toHaveProperty('linkedKeys');
+    expect(byKey.get('OK')).toMatchObject({ linkedKeys: ['SCRUM-5', 'SCRUM-6'] });
   });
 
   it('an unreadable saved tab list stays stored as it was through a put without one, until a readable list replaces it or the project goes', async () => {

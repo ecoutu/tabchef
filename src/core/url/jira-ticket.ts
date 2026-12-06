@@ -18,3 +18,16 @@ export function isJiraTicketPage(url: string, key: string): boolean {
   }
   return JIRA_TICKET_PATH_PREFIXES.some((p) => path === `${p}${key}`);
 }
+
+/**
+ * Whether `url` shows the ticket `key`: its ticket page, or a board with it open in its popup (`?selectedIssue=<KEY>`,
+ * the ticket rule's boardPopups). Either way the tab's host is the ticket's site (M3-R110), unlike any other page.
+ */
+export function isJiraTicketTab(url: string, key: string): boolean {
+  if (isJiraTicketPage(url, key)) return true;
+  try {
+    return new URL(url).searchParams.get('selectedIssue')?.toUpperCase() === key.toUpperCase();
+  } catch {
+    return false;
+  }
+}

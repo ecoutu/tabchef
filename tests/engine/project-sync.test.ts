@@ -16,6 +16,7 @@ import { toLive } from '../../src/engine/state';
 import type { BookmarkNode } from '../../src/platform/browser-port';
 import { FakeBookmarkPort, FakeBrowserPort } from '../../src/platform/fake-port';
 import { builtinRecipes } from '../../src/recipes/load';
+import { hierarchyView } from '../../src/core/sources/hierarchy';
 
 const MANUAL = 'manual-project';
 const A = 'https://a.example/';
@@ -48,7 +49,7 @@ function device(tree: FakeBookmarkPort, o: { granted?: boolean; debounceMs?: num
   const store = new ProjectStore(local);
   const svc = new ProjectService({
     store, port, getProgram: async () => program,
-    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map() },
+    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(), hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }), queueHierarchy: async () => true },
     facts: { get: () => undefined }, log: { add: () => {} }, recentlyClosed: { add: () => 'rc' }, safety: { isProtected: () => false },
     state: async () => state, now: () => clock.now,
   });

@@ -6,6 +6,7 @@ import { projectGroupTitle, projectTargets, resolveProjects, type ResolveResult,
 import { parseIssueKey } from '../../core/keys/github-issue';
 import type { GroupTarget } from '../../core/group/evaluate';
 import type { Program, TabFacts } from '../../core/lang/types';
+import type { Hierarchy } from '../../core/sources/hierarchy';
 import type { Project, ProjectAssignment } from '../../core/projects/types';
 import type { Snapshot } from '../../core/types';
 import { log, type ProjectContext, type Resolved } from './context';
@@ -65,21 +66,27 @@ export async function previewTargets(ctx: ProjectContext, snap: Snapshot, progra
   const defs = program.projects ?? [];
   if (defs.length === 0) return new Map();
   const [st, stored] = await Promise.all([ctx.deps.state(), ctx.deps.store.list()]);
-  const r = run(ctx, snap, program, stored, st.projectTabs);
+  // Epic roll-up from the cache as it is: nothing queued.
+  const r = run(ctx, snap, program, stored, st.projectTabs, await rollUpOf(ctx, program));
   return projectTargets(r.assignments, withCreated(stored, r).projects, defs);
 }
 
+/** The resolver's roll-up (the sources' hierarchy) when a recipe rolls up; else none, so the cache is not read. */
+const rollUpOf = async (ctx: ProjectContext, program: Program): Promise<Hierarchy | undefined> =>
+  (program.rollUp && Object.keys(program.rollUp).length > 0 ? ctx.deps.sources.hierarchy() : undefined);
+
 /**
- * resolveProjects over `program` with this service's facts and prefixes, archived projects held out (holdArchived).
- * Pure apart from reading facts.
+ * resolveProjects over `program` with this service's facts and prefixes, archived projects held out (holdArchived), and
+ * the epic roll-up `rollUp` (rollUpOf) when given. Pure apart from reading facts (and the roll-up's cache).
  */
-function run(ctx: ProjectContext, snap: Snapshot, program: Program, stored: Project[], sticky: StickyMap): Run {
+function run(ctx: ProjectContext, snap: Snapshot, program: Program, stored: Project[], sticky: StickyMap, rollUp?: Hierarchy): Run {
   const tabs = new Map(snap.tabs.map((t) => [t.id, t]));
   const archived = new Set(stored.filter(isArchived).map((p) => p.id));
   const storedExcluded = new Map(stored.filter((p) => (isTomb(p) || isArchived(p)) && p.excluded.length > 0).map((p) => [p.id, p.excluded]));
   const heldTabIds = new Set(stored.flatMap((p) => p.manual.flatMap((m) => (m.tabId === undefined ? [] : [m.tabId]))));
   const r = holdArchived(resolveProjects({
     snap, program, now: ctx.now(), projects: stored.filter((p) => !isTomb(p) && !isArchived(p)), sticky, heldTabIds, archived, storedExcluded,
+    ...(rollUp && { rollUp }),
     facts: (id): Partial<TabFacts> => {
       const t = tabs.get(id);
       const page = ctx.deps.facts.get(id);
@@ -87,8 +94,12 @@ function run(ctx: ProjectContext, snap: Snapshot, program: Program, stored: Proj
       return { ...(page && { page }), ...(source && { source }) };
     },
     allowPrefixes: (program.projects ?? []).flatMap((d) => strings(program.params?.[d.recipeId]?.projectPrefixes)),
-    // A key the Jira API answered for confirms its prefix (Review Focus #5); a GitHub issue key confirms none.
-    knownPrefixes: new Set(stored.filter((p) => p.status?.via === 'api' && !parseIssueKey(p.key)).map((p) => p.key.slice(0, Math.max(0, p.key.lastIndexOf('-'))))),
+    // A key the Jira API answered for confirms its prefix (Review Focus #5); a GitHub issue key confirms none. With the
+    // roll-up, also any key its lookups answered (EG-R93): a story whose epic is in another prefix stores no project.
+    knownPrefixes: new Set([
+      ...stored.filter((p) => p.status?.via === 'api' && !parseIssueKey(p.key)).map((p) => p.key.slice(0, Math.max(0, p.key.lastIndexOf('-')))),
+      ...(rollUp?.answeredPrefixes() ?? []),
+    ]),
   }), archived);
   return { ...r, heldTabIds };
 }
@@ -105,13 +116,24 @@ export async function resolve(ctx: ProjectContext, snap: Snapshot): Promise<Reso
   // Before the no-projects return and under global dry run too: the ids are stale whatever the settings say.
   await dropStaleIds(ctx, snap, program);
   if (defs.length === 0) {
+    ctx.rollUpHeld = new Map();
     ctx.lastOpen = new Set();
     await ctx.done.retain(ctx.lastOpen);
     ctx.deps.onProjectsChanged?.([]);
     return { program, defs, projects: [], assignments: new Map(), held: new Map(), heldTabIds: new Set() };
   }
   const [st, stored] = await Promise.all([ctx.deps.state(), ctx.deps.store.list()]);
-  const r = run(ctx, snap, program, stored, st.projectTabs);
+  const r = run(ctx, snap, program, stored, st.projectTabs, await rollUpOf(ctx, program));
+  // Epic roll-up: the planner holds the tabs left waiting for their root (ProjectService.rollUpHeld). The keys the walks
+  // need are queued, never awaited here; a sent lookup re-plans once (nothing sent, e.g. the background budget spent:
+  // R51, no re-plan).
+  ctx.rollUpHeld = r.rollUpHeld;
+  if (r.rollUpPending.size > 0) {
+    ctx.deps.sources.queueHierarchy([...r.rollUpPending]).then(
+      (sent) => { if (sent) ctx.deps.schedule?.('sourceUpdated'); },
+      (e: unknown) => { console.warn('[tabchef] epic lookup failed', e); },
+    );
+  }
   // A rule assigning a tombstoned key again revives the stored project rather than replacing it.
   const pass = withCreated(stored, r);
   const { created, revived } = pass;

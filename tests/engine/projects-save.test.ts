@@ -10,6 +10,7 @@ import { FakeBrowserPort } from '../../src/platform/fake-port';
 import { builtinRecipes } from '../../src/recipes/load';
 import type { Program } from '../../src/core/lang/types';
 import type { Config, TabSnap } from '../../src/core/types';
+import { hierarchyView } from '../../src/core/sources/hierarchy';
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
@@ -52,6 +53,7 @@ function harness(o: { program?: Program; port?: FakeBrowserPort; local?: ReturnT
   const toast = vi.fn();
   const sources = {
     factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(),
+    hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }), queueHierarchy: async () => true,
   };
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
   let r: Reconciler;
