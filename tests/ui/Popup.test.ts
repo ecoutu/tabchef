@@ -170,6 +170,25 @@ describe('Popup', () => {
     expect((await article(4)).hasAttribute('aria-current')).toBe(false);
   });
 
+  it('#324: an epic card says how many of its open tickets its linked-PR search left out (plural and singular)', async () => {
+    const projView: V = { id: 'projects', tab: 'Projects', kind: 'projects', actions: [], count: 3 };
+    views = [projView];
+    const card = (n: number, unsearched?: number) => ({ id: `jira:ABC-${n}`, key: `ABC-${n}`, title: `ABC-${n} · Epic`, done: false,
+      tabs: [{ tabId: n, windowId: 1, title: `ABC-${n} ticket`, url: `https://acme.atlassian.net/browse/ABC-${n}` }],
+      linked: [{ url: `https://github.com/acme/api/pull/${n}`, title: `Fix ${n}`, state: 'open' }], ...(unsearched !== undefined && { unsearched }) });
+    const base = send.getMockImplementation()!;
+    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.list' ? { ok: true, data: [card(4, 13), card(5, 1), card(6)] } : base(req)));
+    await browser.storage.local.set({ 'popup.lastTab': 'projects' });
+    render(Popup);
+    const article = async (n: number) => (await screen.findByRole('heading', { name: `ABC-${n} · Epic` })).closest('article')!;
+    const plural = (await article(4)).querySelector('.more')!;
+    expect(plural.textContent).toBe('13 more tickets not searched');
+    // Under the linked PRs.
+    expect(plural.previousElementSibling!.textContent).toContain('Fix 4');
+    expect((await article(5)).querySelector('.more')!.textContent).toBe('1 more ticket not searched');
+    expect((await article(6)).querySelector('.more')).toBeNull();
+  });
+
   it('#195: the Finished view lists done projects; Keep there refreshes the popup', async () => {
     views = [dupView, { ...finView, count: 2 }];
     const project = { id: 'github-issue:acme/web#12', key: 'acme/web#12', title: 'acme/web#12 · Fix login', status: { name: 'Closed', category: 'done', via: 'api' }, tabCount: 2 };

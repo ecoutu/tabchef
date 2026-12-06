@@ -6,6 +6,7 @@ import type { CompiledRule, Program, Rule, SourceSpec, TabFacts } from '../../sr
 import type { Snapshot, TabSnap } from '../../src/core/types';
 import type { NeedsKind } from '../../src/core/lang/needs';
 import { walk } from '../../src/core/sources/hierarchy';
+import { TREE_PAGE_CAP } from '../../src/engine/sources/children-lookups';
 
 const MIN = 60_000;
 const GITHUB: ConnectionDef = {
@@ -1808,6 +1809,7 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
     expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({ via: 'page', data: { status: 'Done' } });
     const h = await t.svc.hierarchy();
     expect(h.jiraIssue('ABC-1')).toMatchObject({ state: 'answered', data: { status: 'Done', level: 0, parent: { key: 'EPIC-1' }, hierarchyKnown: true } });
+    expect(h.hasTree('EPIC-1')).toBe(true); // the card still reads the epic's cached tree (t8-r3 I1)
     expect(t.fetch).not.toHaveBeenCalled();
   });
 
@@ -2081,5 +2083,181 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
       expect(w2).toMatchObject({ root: { id: 'EPIC-1' } });
       expect('need' in w2).toBe(false);
     });
+  });
+});
+
+describe('SourceService: epic tree (#324)', () => {
+  const site = 'acme.atlassian.net';
+  const issue = (key: string, cat: 'new' | 'indeterminate' | 'done' = 'new', lvl = 0) => ({
+    key, fields: { summary: `S ${key}`, status: { name: cat, statusCategory: { key: cat } }, issuetype: { hierarchyLevel: lvl } },
+  });
+  const stories = Array.from({ length: 60 }, (_, i) => `ST-${i + 1}`);
+  /** EPIC-1: 60 stories; ST-1 has a done subtask, ST-55 an open one. */
+  const TREE: Record<string, ReturnType<typeof issue>[]> = {
+    'EPIC-1': stories.map((k) => issue(k)),
+    'ST-1': [issue('SUB-1', 'done', -1)],
+    'ST-55': [issue('SUB-2', 'indeterminate', -1)],
+  };
+  const parentsOf = (req: ApiRequest) => {
+    const jql = req.query!.jql!.replace(/^key = \S+ OR /, '');
+    return /^parent = (\S+)$/.exec(jql)?.[1]?.split(',') ?? /^parent in \((.*)\)$/.exec(jql)![1]!.split(',');
+  };
+  /** A /search/jql that pages 40 issues at a time (`nextPageToken`: the offset). */
+  const jiraTree = (tree: Record<string, ReturnType<typeof issue>[]>) => async (_id: string, req: ApiRequest): Promise<ApiResult> => {
+    const all = [...(/^key = (\S+) OR /.test(req.query!.jql!) ? [issue(/^key = (\S+)/.exec(req.query!.jql!)![1]!, 'new', 1)] : []), ...parentsOf(req).flatMap((p) => tree[p] ?? [])];
+    const from = Number(req.query!.nextPageToken ?? 0);
+    const last = from + 40 >= all.length;
+    return { ok: true, status: 200, data: { issues: all.slice(from, from + 40), isLast: last, ...(!last && { nextPageToken: String(from + 40) }) } };
+  };
+
+  it('pages the epic\'s children, then asks their children 50 parents a query (60 stories: two `parent in` requests)', async () => {
+    const t = setup({ fetch: jiraTree(TREE) });
+    const tree = await t.svc.treeOf('EPIC-1');
+    const reqs = t.fetch.mock.calls.map(([, r]) => r);
+    expect(reqs.map((r) => r.query!.jql)).toEqual([
+      'key = EPIC-1 OR parent = EPIC-1', 'key = EPIC-1 OR parent = EPIC-1',
+      `parent in (${stories.slice(0, 50).join(',')})`, `parent in (${stories.slice(50).join(',')})`,
+    ]);
+    expect(reqs.map((r) => r.query!.nextPageToken)).toEqual([undefined, '40', undefined, undefined]);
+    // A listing's lookup, as SourceService.issues: in the foreground, no background budget asked.
+    expect(reqs.every((r) => (r as ApiRequest & { background?: boolean }).background === false)).toBe(true);
+    expect(t.canSend).not.toHaveBeenCalled();
+    expect(tree).toHaveLength(62);
+    expect(tree!.map((i) => i.key)).not.toContain('EPIC-1'); // EG-R82: the epic answers too, never as its own child
+    expect(tree!.slice(0, 2)).toEqual([
+      { key: 'ST-1', url: `https://${site}/browse/ST-1`, statusCategory: 'new' },
+      { key: 'ST-2', url: `https://${site}/browse/ST-2`, statusCategory: 'new' },
+    ]);
+    expect(tree!.slice(60)).toEqual([
+      { key: 'SUB-1', url: `https://${site}/browse/SUB-1`, statusCategory: 'done' },
+      { key: 'SUB-2', url: `https://${site}/browse/SUB-2`, statusCategory: 'indeterminate' },
+    ]);
+  });
+
+  it('is cached per epic for 15 minutes, and stored with the source cache', async () => {
+    const t = setup({ fetch: jiraTree(TREE) });
+    const first = await t.svc.treeOf('EPIC-1');
+    const n = t.fetch.mock.calls.length;
+    t.advance(15 * MIN - 1);
+    expect(await t.svc.treeOf('EPIC-1')).toEqual(first);
+    expect(await t.make().treeOf('EPIC-1')).toEqual(first); // a new worker reads the stored entry
+    expect(t.fetch).toHaveBeenCalledTimes(n);
+    t.advance(1);
+    await t.svc.treeOf('EPIC-1');
+    expect(t.fetch.mock.calls.length).toBe(2 * n);
+  });
+
+  it('a failed fetch: undefined with no tree known, then backs off; a known tree stays, marked stale', async () => {
+    let fail = true;
+    const ok = jiraTree(TREE);
+    const t = setup({ fetch: async (id, req) => (fail ? { ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult : ok(id, req)) });
+    expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    expect(await t.svc.treeOf('EPIC-1')).toBeUndefined(); // backing off (#190): not asked again
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    t.advance(15 * MIN);
+    fail = false;
+    const tree = await t.svc.treeOf('EPIC-1');
+    expect(tree).toHaveLength(62);
+    t.advance(15 * MIN);
+    fail = true;
+    expect(await t.svc.treeOf('EPIC-1')).toEqual(tree);
+  });
+
+  it('a failure on a later page fails the whole fetch: no half tree is cached', async () => {
+    const ok = jiraTree(TREE);
+    const t = setup({ fetch: async (id, req) => (req.query!.jql!.startsWith('parent in') ? { ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult : ok(id, req)) });
+    expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
+  });
+
+  it('asks nothing without a usable Jira connection, nor for a key it cannot look up', async () => {
+    const t = setup({ fetch: jiraTree(TREE), conn: { jira: 'needs-reauth' } });
+    expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
+    const u = setup({ fetch: jiraTree(TREE) });
+    expect(await u.svc.treeOf('epic-1) OR x')).toBeUndefined();
+    expect(t.fetch).not.toHaveBeenCalled();
+    expect(u.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a rate-limited answer: no request before its retryAt, even past the back-off; asked again after it; a known tree stays', async () => {
+    let retryAt = Date.parse('2026-11-02T10:20:00Z'); // 20 min ahead: later than the 15-min back-off
+    let limited = true;
+    const ok = jiraTree(TREE);
+    const t = setup({ fetch: async (id, req) => (limited ? { ok: false, kind: 'rate-limited', message: 'slow down', retryAt } as ApiResult : ok(id, req)) });
+    expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    t.advance(16 * MIN); // the back-off is over, the retryAt is not
+    limited = false;
+    expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
+    expect(await t.make().treeOf('EPIC-1')).toBeUndefined(); // the retryAt is stored with the cache
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    t.advance(4 * MIN); // at the retryAt
+    const tree = await t.svc.treeOf('EPIC-1');
+    expect(tree).toHaveLength(62);
+    expect(t.fetch).toHaveBeenCalledTimes(5);
+    t.advance(15 * MIN);
+    limited = true;
+    retryAt = t.now() + 20 * MIN;
+    expect(await t.svc.treeOf('EPIC-1')).toEqual(tree); // the known tree answers, stale
+    t.advance(16 * MIN);
+    expect(await t.svc.treeOf('EPIC-1')).toEqual(tree);
+    expect(t.fetch).toHaveBeenCalledTimes(6);
+  });
+
+  it('#297: right after a network error the connection is held (nothing asked); asked again once the hold is over', async () => {
+    const t = setup({ fetch: jiraTree(TREE), conn: { jira: 'error' } });
+    t.errorAt.jira = t.now() - 1000;
+    expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
+    expect(t.fetch).not.toHaveBeenCalled();
+    t.advance(LISTING_ERROR_HOLD_MS);
+    expect(await t.svc.treeOf('EPIC-1')).toHaveLength(62); // `error` is askable: the next request is the retry
+    expect(t.fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('a network error: a known tree stays and is not asked again within the back-off', async () => {
+    let down = false;
+    const ok = jiraTree(TREE);
+    const t = setup({ fetch: async (id, req) => (down ? { ok: false, kind: 'network', message: 'offline' } as ApiResult : ok(id, req)) });
+    const tree = await t.svc.treeOf('EPIC-1');
+    t.advance(15 * MIN);
+    down = true;
+    expect(await t.svc.treeOf('EPIC-1')).toEqual(tree);
+    t.advance(LISTING_ERROR_HOLD_MS);
+    expect(await t.svc.treeOf('EPIC-1')).toEqual(tree);
+    expect(t.fetch).toHaveBeenCalledTimes(5);
+  });
+
+  it('reads at most TREE_PAGE_CAP pages, even from a server that never ends its paging', async () => {
+    const t = setup({ fetch: async () => ({ ok: true, status: 200, data: { issues: [issue('ST-1')], isLast: false, nextPageToken: 'again' } }) });
+    expect(await t.svc.treeOf('EPIC-1')).toEqual([{ key: 'ST-1', url: `https://${site}/browse/ST-1`, statusCategory: 'new' }]);
+    expect(t.fetch).toHaveBeenCalledTimes(TREE_PAGE_CAP);
+  });
+
+  it('P2R2-EMPTYTREE (M3-R100): an anonymous / expired-session 200 keeps the known tree and re-validates GET /myself', async () => {
+    let anonymous = false;
+    const ok = jiraTree(TREE);
+    const t = setup({
+      fetch: async (id, req) => (req.path === '/rest/api/3/myself' ? { ok: false, kind: 'unauthorized', status: 401, message: 'Sign in to Jira again' } as ApiResult
+        : anonymous ? { ok: true, status: 200, data: { issues: [], isLast: true } } : ok(id, req)),
+    });
+    const tree = await t.svc.treeOf('EPIC-1');
+    expect(tree).toHaveLength(62);
+    anonymous = true;
+    t.advance(15 * MIN);
+    expect(await t.svc.treeOf('EPIC-1')).toEqual(tree); // not a fresh, complete, empty tree
+    expect(t.fetch.mock.calls.filter(([, req]) => req.path === '/rest/api/3/myself')).toHaveLength(1);
+    anonymous = false; // signed in again
+    t.advance(5 * MIN);
+    expect(await t.svc.treeOf('EPIC-1')).toEqual(tree);
+  });
+
+  it('P2R2-EMPTYTREE (M1): a failed tree fetch is retried after jira.issue\'s back-off (5 min), not the 15-min tree TTL', async () => {
+    let fail = true;
+    const ok = jiraTree(TREE);
+    const t = setup({ fetch: async (id, req) => (fail ? { ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult : ok(id, req)) });
+    expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
+    fail = false;
+    t.advance(5 * MIN);
+    expect(await t.svc.treeOf('EPIC-1')).toHaveLength(62);
   });
 });

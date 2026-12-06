@@ -225,7 +225,8 @@ Tabchef knows its ticket's epic (after that ticket's tab was open). It needs the
 Turning it on moves open ticket tabs to their epic's group; the projects your tickets already have stay as they are,
 with their pages, and an unkept one is removed after the usual idle time once its tabs are gone. Turning it off moves
 ticket tabs back to their own projects. An epic's card lists the pull requests that name the epic or one of its open
-tickets.
+tickets. It also lists the pull requests of the epic's other tickets that aren't done, even ones you never opened: at
+most 30 keys, and the card says how many more it didn't search.
 GitHub issue projects can be on together with any of them. When a pull request could join both a Jira ticket's
 project and a GitHub issue's, the rule higher on the Rules page wins.
 

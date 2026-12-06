@@ -36,6 +36,7 @@ import { askable, cacheKey, chunks, detailOf, DOWN, heldAfterError, issueId, KEY
 import { DUE_SLACK_MS, freshnessMs, STATUS_QUERIES } from './sources/freshness';
 import { fetchHierarchy, hierarchyData, type HierarchyHooks } from './sources/hierarchy-lookups';
 import { searchIssues, type JiraSession } from './sources/jira-search';
+import { epicTree } from './sources/children-lookups';
 export { LISTING_ERROR_HOLD_MS, SERVER_ERROR_HOLD_MS } from './sources/helpers';
 
 export { CACHE_MAX, SOURCE_CACHE_KEY } from './source-cache';
@@ -51,10 +52,6 @@ export type RefreshReason = 'alarm' | 'popup' | 'tabs' | 'manual';
 /** Refreshes whose requests count against the background budget. */
 const BACKGROUND: ReadonlySet<RefreshReason> = new Set(['alarm', 'tabs']);
 interface QueuedRefresh { reason: RefreshReason; keys?: Set<string>; p: Promise<void> }
-/**
- * A Jira issue names its site (the tab's host, M3-R110): only the connected site's issues are looked up through the
- * API. A GitHub issue (`ghIssue`) is lower-cased like a PR (M3-R61).
- */
 /** One tab's lookup for one rule. `key` is the cache key (connection, query and the normalized target). */
 export interface SourceRequest {
   tabId: number; url: string; ruleKey: string; connection: string; query: SourceQueryKind; key: string; target: Target;
@@ -80,7 +77,6 @@ export interface SourceServiceDeps {
   now?: () => number;
   onUpdated: (tabIds: number[]) => void;
 }
-
 
 export class SourceService {
   private readonly cache: SourceCache;
@@ -739,6 +735,11 @@ export class SourceService {
       await this.settling(async () => fetchHierarchy(keys, h, async (site, ks) => { sent = await this.fetchIssues(JIRA, site, ks, true, h.now, true, this.jiraDown(site, h.now)); }));
       return sent;
     });
+  }
+
+  /** Epic grouping (#324): the tree under `epic` (children-lookups.ts), cached per epic; undefined while none is known. */
+  treeOf(epic: string): Promise<JiraIssue[] | undefined> {
+    return this.serial(async () => { await this.ensureLoaded(); const h = await this.hierarchyHooks(); return this.settling(() => epicTree(epic, h, (req) => this.send(JIRA, req, false))); });
   }
 
   private async hierarchyHooks(): Promise<HierarchyHooks> {

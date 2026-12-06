@@ -6,6 +6,7 @@ import {
 import type { Recipe, Rule } from '../../../src/core/lang/types';
 import { defaultConfig } from '../../../src/core/config/defaults';
 import { validateConfig } from '../../../src/core/config/schema';
+import { userRuleProblems } from '../../../src/core/config/rule-problems';
 
 const rule = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 'r', name: 'R', enabled: true, match: { url: 'github.com/*' }, actions: [{ group: { title: 'GH', color: 'blue' } }], ...over,
@@ -293,6 +294,10 @@ describe('assignProject.rollUp (Jira epic grouping)', () => {
     expect(at(r, '/actions/0/assignProject/rollUp/via/1').map((e) => e.message)).toEqual([expect.stringContaining('nope')]);
     expect(at(r, '/actions/0/assignProject/rollUp/via/0')).toEqual([]);
   });
+  it('jira.children (a children source) is not a via name (EG-R8)', () => {
+    const r = validateRule(roll({ when: true, via: ['jira.children'] }));
+    expect(at(r, '/actions/0/assignProject/rollUp/via/0').map((e) => e.message)).toEqual([expect.stringContaining('unknown hierarchy source: jira.children (known: jira.parent)')]);
+  });
   it('the key (and fallbackKey) must each be exactly a jiraKey extract', () => {
     const msg = 'rollUp: the key must come from a jiraKey extract';
     const regex = { k: { from: 'title', regex: '^(\\w+-\\d+)' } };
@@ -318,9 +323,19 @@ describe('M3 T1: sources, fields, keys and projects', () => {
   it('a recipe rule may declare a source', () => {
     expect(errorsOf(validateRecipe(recipe({ rules: [rule({ source: src() })] })))).toEqual([]);
   });
-  it('the query enum lists exactly the five source queries (M3-R29)', () => {
+  it('the query enum lists exactly the source queries (M3-R29), jira.children included', () => {
     const q = (ruleJsonSchema as unknown as { $defs: { source: { properties: { query: { enum: string[] } } } } }).$defs.source.properties.query.enum;
-    expect(q).toEqual(['github.pull_request', 'github.search_prs_by_key', 'github.issue', 'jira.issue', 'jira.projects']);
+    expect(q).toEqual(['github.pull_request', 'github.search_prs_by_key', 'github.issue', 'jira.issue', 'jira.projects', 'jira.children']);
+  });
+  it('EG-R71: a recipe rule may name jira.children; a user rule may not (older builds reject the synced config)', () => {
+    const kids = src({ connection: 'jira', query: 'jira.children', args: { key: 'SCRUM-5' }, fields: { status: 'status' } });
+    expect(errorsOf(validateRecipe(recipe({ rules: [rule({ source: kids })] })))).toEqual([]);
+    const user = rule({ source: kids }) as unknown as Rule;
+    expect(userRuleProblems(user)).toEqual([{ path: '/source/query', message: expect.stringContaining('jira.children') }]);
+    expect(userRuleProblems(rule({ source: src() }) as unknown as Rule)).toEqual([]);
+    const r = validateConfig({ ...defaultConfig(), rules: [user], order: ['user/r'] });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors).toContainEqual(expect.stringMatching(/^\/rules\/0\/source\/query jira\.children: /));
   });
   it('rejects an unknown query and a field path that is not a dot path', () => {
     expect(at(validateRecipe(recipe({ rules: [rule({ source: src({ query: 'github.anything' }) })] })), '/rules/0/source/query').length).toBeGreaterThan(0);

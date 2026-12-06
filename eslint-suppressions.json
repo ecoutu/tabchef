@@ -101,7 +101,7 @@
   },
   "src/core/sources/jira.ts": {
     "sonarjs/cognitive-complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "src/engine/anchors.ts": {

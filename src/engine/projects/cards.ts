@@ -1,6 +1,7 @@
 // Projects: what the UI reads: the open projects' cards, one project's home page and the done projects. Ticket status
 // and linked PRs come from the SourceService's public API only (M3-R68); linked PRs are refreshed at most every
 // LINKED_REFRESH_MS per project.
+import { searchKeysOf } from '../../core/projects/linked-keys';
 import { projectGroupTitle } from '../../core/projects/resolve';
 import { parseIssueKey } from '../../core/keys/github-issue';
 import type { Program } from '../../core/lang/types';
@@ -113,8 +114,10 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
   const now = ctx.now();
   // One GitHub issue lookup per pass: the cards' status and the linked PRs both read it.
   const gh = fetchGhIssues(ctx, open);
-  const [linked, { issues, asked }, ghIssues] = await Promise.all([
-    fetchLinked(ctx, program, open, tabsOf, ownKeys, now, gh), fetchIssues(ctx, open, tabsOf, sites), gh,
+  // The tree check (EG-R73) waits for this pass's ticket lookup: it alone caches an epic with no tab open.
+  const tickets = fetchIssues(ctx, open, tabsOf, sites);
+  const [{ linked, unsearched }, { issues, asked }, ghIssues] = await Promise.all([
+    fetchLinked(ctx, program, open, tabsOf, ownKeys, now, gh, tickets), tickets, gh,
   ]);
   return ctx.serial(async () => {
     const current = new Map((await ctx.deps.store.list()).map((p) => [p.id, p]));
@@ -157,7 +160,7 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
       const openUrls = new Set(tabs.map((t) => norm(program, urlOf(t))));
       return [{
         id: p.id, key: p.key, title: projectGroupTitle(defOf.get(p.recipeId)!, p, prefixes), ...(p.summary !== undefined && { summary: p.summary }), ...prTitleOf(p),
-        ...(status && { status }), done, ...(p.keep && { keep: true }),
+        ...(status && { status }), done, ...(p.keep && { keep: true }), ...(unsearched.has(p.id) && { unsearched: unsearched.get(p.id) }),
         tabs: tabs.map((t) => {
           const pr = factsOf(t).find((e) => PILLS.has(e.data?.state as PrState));
           return {
@@ -203,19 +206,31 @@ async function fetchGhIssues(ctx: ProjectContext, open: Project[]): Promise<Map<
  * tabs (`ownKeys`), deduped; a closed tab's key leaves the next search. It is searched again within LINKED_REFRESH_MS
  * only for a key not in the keys of its last search (`linkedKeys`); a smaller set waits. `keys`: the keys searched;
  * `partial`: some, but not all, of them answered (R41).
+ * #324: the project of a root with a tree (Hierarchy.hasTree, EG-R12) whose recipe rolls up (EG-R72), asked by this
+ * pass's ticket lookup (`tickets`: on the connection's site, EG-R74), also searches the open tickets of its tree
+ * (SourceService.treeOf): the root, its
+ * member tickets, then the tree's other children not done, at most LINKED_KEY_CAP keys (searchKeysOf). A tree key
+ * not in `linkedKeys` (a late tree, a new or reopened child) is a new key, so it searches on the next pass.
+ * `unsearched`: per such project, how many keys the cap left out (only above 0), on every pass, searched or not.
+ * Without a tree (no connection, a failed lookup) it searches its member keys alone.
  */
 async function fetchLinked(ctx: ProjectContext, program: Program, open: Project[], tabsOf: Map<string, TabSnap[]>, ownKeys: Map<string, string[]>,
-  now: number, ghIssueEntries: Promise<Map<string, SourceEntry<GithubIssueInfo>>>): Promise<Map<string, Linked>> {
+  now: number, ghIssueEntries: Promise<Map<string, SourceEntry<GithubIssueInfo>>>,
+  tickets: Promise<{ asked: Set<string> }>): Promise<{ linked: Map<string, Linked>; unsearched: Map<string, number> }> {
   const byOrgs = new Map<string, { p: Project; keys: string[] }[]>();
+  const unsearched = new Map<string, number>();
+  const trees = await treesOf(ctx, program, open, tickets);
   const ghIssues: Project[] = [];
   for (const p of open) {
-    const keys = program.rollUp?.[p.recipeId] ? [...new Set([p.key, ...ownKeys.get(p.id) ?? []])] : [p.key];
+    const rollsUp = program.rollUp?.[p.recipeId] !== undefined;
+    const { keys: search, unsearched: left } = searchKeysOf(p.key, ownKeys.get(p.id) ?? [], rollsUp, trees.get(p.id));
+    if (left > 0) unsearched.set(p.id, left);
     const searched = new Set(p.linkedKeys ?? [p.key]);
-    if (p.linkedFetchedAt !== undefined && now - p.linkedFetchedAt < LINKED_REFRESH_MS && keys.every((k) => searched.has(k))) continue;
+    if (p.linkedFetchedAt !== undefined && now - p.linkedFetchedAt < LINKED_REFRESH_MS && search.every((k) => searched.has(k))) continue;
     if (parseIssueKey(p.key)) { ghIssues.push(p); continue; }
     const orgs = [...tabsOf.get(p.id)!.flatMap((t) => PR_OWNER.exec(urlOf(t))?.[1] ?? []), ...strings(program.params?.[p.recipeId]?.githubOrgs)];
     const k = [...new Set(orgs.map((o) => o.toLowerCase()))].sort().join(',');
-    byOrgs.set(k, [...(byOrgs.get(k) ?? []), { p, keys }]);
+    byOrgs.set(k, [...(byOrgs.get(k) ?? []), { p, keys: search }]);
   }
   const out = new Map<string, Linked>();
   for (const [k, ps] of byOrgs) {
@@ -235,7 +250,29 @@ async function fetchLinked(ctx: ProjectContext, program: Program, open: Project[
       out.set(p.id, { keys: [p.key], ...(prs && { prs }) });
     }
   }
-  return out;
+  return { linked: out, unsearched };
+}
+
+/**
+ * #324: the tree (SourceService.treeOf) of each open project whose recipe rolls up (EG-R72) and whose key is a root
+ * with a tree (Hierarchy.hasTree, EG-R12), asked by this pass's ticket lookup (`tickets`: on the connection's site,
+ * EG-R74: another site's same-key epic is another ticket), by project id. EG-R73: the walk stops at an epic from its
+ * child's answer, so an epic with no tab open has no entry of its own until this pass's ticket lookup (fetchIssues)
+ * caches it: wait for that lookup, which costs no request of its own, rather than search without its tree. One tree
+ * after another: SourceService runs its calls one at a time, so they would not overlap anyway (EG-R92). A tree is read
+ * from Jira at most once per epic per jira.children TTL; otherwise this is a cache read.
+ */
+async function treesOf(ctx: ProjectContext, program: Program, open: Project[], tickets: Promise<{ asked: Set<string> }>): Promise<Map<string, JiraIssue[]>> {
+  const trees = new Map<string, JiraIssue[]>();
+  const rolls = open.filter((p) => program.rollUp?.[p.recipeId] && !parseIssueKey(p.key));
+  if (rolls.length === 0) return trees;
+  const { asked } = await tickets;
+  const hierarchy = await ctx.deps.sources.hierarchy();
+  for (const p of rolls) {
+    const tree = asked.has(p.id) && hierarchy.hasTree(p.key) ? await ctx.deps.sources.treeOf?.(p.key) : undefined;
+    if (tree) trees.set(p.id, tree);
+  }
+  return trees;
 }
 
 /** One project's linked-PR search (fetchLinked). */

@@ -53,7 +53,7 @@ const memoryArea = () => {
 };
 const stored = (o: Partial<Project> = {}): Project => ({ id: PID, recipeId: RID, key: 'ABC-1', createdAt: NOW, updatedAt: NOW, manual: [], excluded: [], linked: [], ...o });
 
-function harness(o: { recipeName?: (id: string) => Promise<string | undefined>; program?: Program; hierarchy?: HierarchyData } = {}) {
+function harness(o: { recipeName?: (id: string) => Promise<string | undefined>; program?: Program; hierarchy?: HierarchyData; treeOf?: (epic: string) => Promise<JiraIssue[] | undefined> } = {}) {
   const f = new FakeBrowserPort();
   f.addWindow(1, { focused: true });
   f.addWindow(2);
@@ -67,6 +67,7 @@ function harness(o: { recipeName?: (id: string) => Promise<string | undefined>; 
     githubIssues: vi.fn(async () => new Map()),
     hierarchy: vi.fn(async () => hierarchyView(o.hierarchy ?? { jiraIssue: () => ({ state: 'failed' }) }, 'acme.atlassian.net')),
     queueHierarchy: vi.fn<(keys: readonly string[]) => Promise<boolean>>(async () => true),
+    ...(o.treeOf && { treeOf: vi.fn(o.treeOf) }),
   };
   const store = new ProjectStore(memoryArea());
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
@@ -181,9 +182,9 @@ const pr = (n: number, title: string): PrInfo => ({ owner: 'acme', repo: 'api', 
 describe('ProjectService: linked PRs of an epic project (Jira epic grouping)', () => {
   beforeEach(() => { fakeBrowser.reset(); });
   const P5 = `${RID}:SCRUM-5`;
-  const epicHarness = (groupByEpic: boolean) => {
+  const epicHarness = (groupByEpic: boolean, treeOf?: (epic: string) => Promise<JiraIssue[] | undefined>) => {
     const h = harness({
-      program: program(epicRecipe, { groupByEpic }),
+      program: program(epicRecipe, { groupByEpic }), ...(treeOf && { treeOf }),
       hierarchy: { jiraIssue: (k) => (HIERARCHY[k] ? { state: 'answered', data: HIERARCHY[k] } : { state: 'failed' }) },
     });
     // The search finds a PR naming the subtask only.
@@ -230,5 +231,165 @@ describe('ProjectService: linked PRs of an epic project (Jira epic grouping)', (
     expect(h.sources.linkedFor.mock.calls.map(([keys]) => keys)).toEqual([['SCRUM-5']]);
     expect(home?.linked).toEqual([]);
     expect((await h.store.list()).find((p) => p.id === P5)?.linkedKeys).toBeUndefined();
+  });
+
+  describe('#324: an epic searches the open tickets of its tree, at most 30 keys', () => {
+    const child = (key: string, statusCategory: JiraIssue['statusCategory'] = 'new'): JiraIssue => ({ key, url: browse(key), statusCategory });
+
+    it('searches the epic, its member tickets, then its other open children; lists a PR of a ticket never opened', async () => {
+      const tree = [child('SCRUM-6', 'indeterminate'), child('SCRUM-7'), child('SCRUM-8'), child('SCRUM-9', 'done'), child('SCRUM-10')];
+      const h = epicHarness(true, async () => tree);
+      h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.map((k) => [k, k === 'SCRUM-7' ? [pr(11, 'SCRUM-7 export')] : []])));
+      const home = await h.svc.home(P5);
+      expect(h.sources.treeOf).toHaveBeenCalledWith('SCRUM-5');
+      expect(h.sources.linkedFor.mock.calls.map(([keys]) => keys)).toEqual([['SCRUM-5', 'SCRUM-6', 'SCRUM-8', 'SCRUM-7', 'SCRUM-10']]);
+      expect(home?.linked).toEqual([{ url: 'https://github.com/acme/api/pull/11', title: 'SCRUM-7 export', state: 'open' }]);
+      expect(home).not.toHaveProperty('unsearched');
+      expect((await h.store.list()).find((p) => p.id === P5)?.linkedKeys).toEqual(['SCRUM-5', 'SCRUM-6', 'SCRUM-8', 'SCRUM-7', 'SCRUM-10']);
+    });
+
+    it('a tree key the last search left out (late tree, new or reopened child) searches on the next pass; a smaller tree does not', async () => {
+      let tree: JiraIssue[] | undefined;
+      const h = epicHarness(true, async () => tree);
+      h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.map((k) => [k, k === 'SCRUM-7' ? [pr(11, 'SCRUM-7 export')] : []])));
+      await h.svc.home(P5); // no tree yet: the member keys
+      tree = [child('SCRUM-6', 'indeterminate'), child('SCRUM-7'), child('SCRUM-8'), child('SCRUM-9', 'done')];
+      const home = await h.svc.home(P5); // the tree arrives: SCRUM-7 is new
+      expect(home?.linked.map((l) => l.url)).toEqual(['https://github.com/acme/api/pull/11']);
+      await h.svc.home(P5); // same tree, within 15 minutes: no search
+      tree = [...tree.slice(0, 3), child('SCRUM-9', 'indeterminate')];
+      await h.svc.home(P5); // SCRUM-9 reopened
+      tree = tree.slice(0, 3);
+      await h.svc.home(P5); // a smaller tree waits
+      expect(h.sources.linkedFor.mock.calls.map(([keys]) => keys)).toEqual([
+        ['SCRUM-5', 'SCRUM-6', 'SCRUM-8'],
+        ['SCRUM-5', 'SCRUM-6', 'SCRUM-8', 'SCRUM-7'],
+        ['SCRUM-5', 'SCRUM-6', 'SCRUM-8', 'SCRUM-7', 'SCRUM-9'],
+      ]);
+      expect((await h.store.list()).find((p) => p.id === P5)?.linkedKeys).toEqual(['SCRUM-5', 'SCRUM-6', 'SCRUM-8', 'SCRUM-7', 'SCRUM-9']);
+    });
+
+    it('EG-R41: a later search that answers the other keys but not a tree child keeps that child\'s PR, after the new ones', async () => {
+      let tree = [child('SCRUM-6', 'indeterminate'), child('SCRUM-7'), child('SCRUM-8')];
+      const h = epicHarness(true, async () => tree);
+      h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.map((k) => [k, k === 'SCRUM-7' ? [pr(11, 'SCRUM-7 export')] : []])));
+      expect((await h.svc.home(P5))?.linked.map((l) => l.url)).toEqual(['https://github.com/acme/api/pull/11']);
+      // A new child starts a new search; GitHub answers every key but SCRUM-7 (its batch failed, the hold, signed out).
+      tree = [...tree, child('SCRUM-10')];
+      h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.filter((k) => k !== 'SCRUM-7').map((k) => [k, k === 'SCRUM-10' ? [pr(12, 'SCRUM-10 api')] : []])));
+      const home = await h.svc.home(P5);
+      expect(h.sources.linkedFor.mock.calls.map(([keys]) => keys)).toEqual([
+        ['SCRUM-5', 'SCRUM-6', 'SCRUM-8', 'SCRUM-7'],
+        ['SCRUM-5', 'SCRUM-6', 'SCRUM-8', 'SCRUM-7', 'SCRUM-10'],
+      ]);
+      expect(home?.linked.map((l) => l.url)).toEqual(['https://github.com/acme/api/pull/12', 'https://github.com/acme/api/pull/11']);
+      const p = (await h.store.list()).find((x) => x.id === P5);
+      expect(p?.linked.map((l) => l.url)).toEqual(['https://github.com/acme/api/pull/12', 'https://github.com/acme/api/pull/11']);
+      expect(p?.linkedKeys).toEqual(['SCRUM-5', 'SCRUM-6', 'SCRUM-8', 'SCRUM-7', 'SCRUM-10']);
+    });
+
+    it('40 open children: 30 keys searched, and the card says how many were not, also when the next pass does not search', async () => {
+      const tree = Array.from({ length: 40 }, (_, i) => child(`SCRUM-${100 + i}`));
+      const h = epicHarness(true, async () => tree);
+      const home = await h.svc.home(P5);
+      const keys = h.sources.linkedFor.mock.calls[0]![0];
+      expect(keys).toHaveLength(30);
+      expect(keys.slice(0, 4)).toEqual(['SCRUM-5', 'SCRUM-6', 'SCRUM-8', 'SCRUM-100']);
+      expect(home?.unsearched).toBe(13);
+      expect((await h.svc.home(P5))?.unsearched).toBe(13); // within 15 minutes: not searched again, still shown
+      expect(h.sources.linkedFor).toHaveBeenCalledTimes(1);
+    });
+
+    it('no tree (no connection, a failed lookup): the member keys alone, as before', async () => {
+      const h = epicHarness(true, async () => undefined);
+      const home = await h.svc.home(P5);
+      expect(h.sources.treeOf).toHaveBeenCalledWith('SCRUM-5');
+      expect(h.sources.linkedFor.mock.calls.map(([keys]) => keys)).toEqual([['SCRUM-5', 'SCRUM-6', 'SCRUM-8']]);
+      expect(home).not.toHaveProperty('unsearched');
+    });
+
+    it('EG-R12: an epic with no tab open is known from the pass\'s own issue lookup: its first search has the tree', async () => {
+      // The walk stops at the epic (its child's parent field says level 1): the epic's own entry is not cached yet.
+      const cache: Record<string, JiraIssue> = { 'SCRUM-6': HIERARCHY['SCRUM-6']!, 'SCRUM-8': HIERARCHY['SCRUM-8']! };
+      const tree = [child('SCRUM-6', 'indeterminate'), child('SCRUM-7'), child('SCRUM-8')];
+      const h = harness({
+        program: program(epicRecipe, { groupByEpic: true }), treeOf: async () => tree,
+        hierarchy: { jiraIssue: (k) => (cache[k] ? { state: 'answered', data: cache[k] } : { state: 'failed' }) },
+      });
+      // The card pass's lookup answers the epic after a network round trip and caches it, as SourceService.issues does.
+      h.sources.issues.mockImplementation(async (keys) => {
+        await new Promise((r) => setTimeout(r, 0));
+        for (const k of keys) if (HIERARCHY[k]) cache[k] = HIERARCHY[k];
+        return new Map(keys.filter((k) => HIERARCHY[k]).map((k) => [k, { data: HIERARCHY[k], via: 'api', fetchedAt: NOW, final: false, stale: false }]));
+      });
+      h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.map((k) => [k, k === 'SCRUM-7' ? [pr(11, 'SCRUM-7 export')] : []])));
+      h.f.addTab(tab(2, browse('SCRUM-6'), '[SCRUM-6] Story six - Jira'));
+      h.f.addTab(tab(3, browse('SCRUM-8'), '[SCRUM-8] Subtask eight - Jira'));
+      const home = await h.svc.home(P5);
+      expect(home?.tabs.map((t) => t.tabId).sort()).toEqual([2, 3]);
+      expect(h.sources.linkedFor.mock.calls.map(([keys]) => keys)).toEqual([['SCRUM-5', 'SCRUM-6', 'SCRUM-8', 'SCRUM-7']]);
+      expect(home?.linked).toEqual([{ url: 'https://github.com/acme/api/pull/11', title: 'SCRUM-7 export', state: 'open' }]);
+    });
+
+    it('EG-R12: only an epic\'s project asks for its tree; groupByEpic off asks none', async () => {
+      const h = epicHarness(true, async () => []);
+      h.f.addTab(tab(4, browse('ABC-1'), '[ABC-1] No hierarchy - Jira')); // its lookup failed: its own project, not an epic
+      await h.svc.cards();
+      expect((await h.store.list()).map((p) => p.key).sort()).toEqual(['ABC-1', 'SCRUM-5']);
+      expect(h.sources.treeOf!.mock.calls).toEqual([['SCRUM-5']]);
+      // An answered story (level 0) that is its own project's key (it has no parent) is no epic either.
+      const story: JiraIssue = { key: 'ABC-2', url: browse('ABC-2'), hierarchyKnown: true, level: 0 };
+      const st = harness({ program: program(epicRecipe, { groupByEpic: true }), treeOf: async () => [],
+        hierarchy: { jiraIssue: (k) => (k === 'ABC-2' ? { state: 'answered', data: story } : { state: 'failed' }) } });
+      st.f.addTab(tab(5, browse('ABC-2'), '[ABC-2] Lone story - Jira'));
+      await st.svc.cards();
+      expect((await st.store.list()).map((p) => p.key)).toEqual(['ABC-2']);
+      expect(st.sources.treeOf).not.toHaveBeenCalled();
+      const off = epicHarness(false, async () => []);
+      await off.svc.cards();
+      expect(off.sources.treeOf).not.toHaveBeenCalled();
+    });
+
+    it('EG-R12: with two Jira recipes, the epic of the one with groupByEpic off searches its own key only', async () => {
+      // Off recipe first, on other.atlassian.net; the on recipe (epicRecipe) takes acme's tickets.
+      const offRecipe = { ...epicRecipe, recipe: 'jira-off', rules: epicRecipe.rules.map((r) => ({ ...r, id: `${r.id}-off`, match: { url: 'other.atlassian.net/browse/*' } })) } as unknown as Recipe;
+      const onRecipe = { ...epicRecipe, rules: epicRecipe.rules.map((r) => ({ ...r, match: { url: 'acme.atlassian.net/browse/*' } })) } as unknown as Recipe;
+      const c: Config = { ...defaultConfig(), recipes: [
+        { id: 'jira-off', enabled: true, params: { groupByEpic: false }, source: 'builtin' },
+        { id: RID, enabled: true, params: { groupByEpic: true }, source: 'builtin' },
+      ] };
+      const { program: p, errors } = compileProgram(c, { 'jira-off': offRecipe, [RID]: onRecipe });
+      expect(errors).toEqual([]);
+      expect(Object.keys(p.rollUp ?? {})).toEqual([RID]);
+      const OPS1: JiraIssue = { key: 'OPS-1', summary: 'Ops epic', url: 'https://other.atlassian.net/browse/OPS-1', hierarchyKnown: true, level: 1 };
+      const h = harness({
+        program: p,
+        treeOf: async (epic) => (epic === 'OPS-1' ? [child('OPS-2')] : [child('SCRUM-7')]),
+        hierarchy: { jiraIssue: (k) => (k === 'OPS-1' ? { state: 'answered', data: OPS1 } : HIERARCHY[k] ? { state: 'answered', data: HIERARCHY[k] } : { state: 'failed' }) },
+      });
+      h.f.addTab(tab(1, browse('SCRUM-5'), '[SCRUM-5] Epic five - Jira'));
+      h.f.addTab(tab(2, 'https://other.atlassian.net/browse/OPS-1', '[OPS-1] Ops epic - Jira'));
+      const cards = await h.svc.cards();
+      expect(cards.map((x) => x.key).sort()).toEqual(['OPS-1', 'SCRUM-5']);
+      expect(h.sources.treeOf!.mock.calls).toEqual([['SCRUM-5']]);
+      const searched = h.sources.linkedFor.mock.calls.flatMap(([keys]) => keys);
+      expect(searched).toContain('OPS-1');
+      expect(searched).not.toContain('OPS-2');
+    });
+
+    it('M3-R110: an epic project on another Jira site never searches the connected site\'s tree of the same key', async () => {
+      // acme (the connection) caches its own SCRUM-5 as an epic; this project's SCRUM-5 is other.atlassian.net's.
+      const h = harness({
+        program: program(epicRecipe, { groupByEpic: true }), treeOf: async () => [child('SCRUM-7')],
+        hierarchy: { jiraIssue: (k) => (HIERARCHY[k] ? { state: 'answered', data: HIERARCHY[k] } : { state: 'failed' }) },
+      });
+      await h.store.put(stored({ id: P5, key: 'SCRUM-5', site: 'other.atlassian.net' }));
+      h.f.addTab(tab(9, 'https://other.atlassian.net/browse/SCRUM-5', '[SCRUM-5] Other epic - Jira'));
+      const home = await h.svc.home(P5);
+      expect(home?.tabs.map((t) => t.tabId)).toEqual([9]);
+      expect(h.sources.issues).not.toHaveBeenCalled(); // fetchIssues keeps to the project's site
+      expect(h.sources.treeOf).not.toHaveBeenCalled();
+      expect(h.sources.linkedFor.mock.calls.map(([keys]) => keys)).toEqual([['SCRUM-5']]);
+    });
   });
 });

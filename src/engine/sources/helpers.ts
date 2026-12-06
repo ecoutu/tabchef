@@ -7,6 +7,10 @@ import type { Cond, Rule, SourceQueryKind } from '../../core/lang/types';
 import { prKey, type PrRef } from '../../core/sources/github';
 import { type IssueFailureDetail } from '../../core/sources/jira';
 
+/**
+ * A Jira issue names its site (the tab's host, M3-R110): only the connected site's issues are looked up through the
+ * API. A GitHub issue (`ghIssue`) is lower-cased like a PR (M3-R61).
+ */
 export type Target = { pr: PrRef } | { ghIssue: IssueRef } | { issue: string; site: string };
 
 export const KEY_RE = new RegExp(`^${DEFAULT_KEY_PATTERN}$`);

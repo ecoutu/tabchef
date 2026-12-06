@@ -44,7 +44,10 @@ const jiraParent: HierarchySource = {
   },
 };
 
-export const HIERARCHY_SOURCES: readonly HierarchySource[] = [jiraParent];
+/** Jira's children of a parent (`parent = A`, jira.children query): lists an epic's tree top-down; never walked (EG-R8). */
+const jiraChildren: HierarchySource = { name: 'jira.children', from: 'jira-key', to: 'jira-key', connectionKind: 'jira', provides: 'children' };
+
+export const HIERARCHY_SOURCES: readonly HierarchySource[] = [jiraParent, jiraChildren];
 export const MAX_WALK_STEPS = 8;
 
 /**
@@ -106,9 +109,13 @@ export function walk(ref: Ref, o: { rootKind: RefKind; data: HierarchyData; via?
   return { root: cur, path, ...(summary !== undefined && { summary }), via, ...(refresh.length > 0 && { need: refresh }) };
 }
 
-/** What the engine's roll-up reads: the walk the resolver asks per candidate tab (ResolveInput.rollUp), over `data`. */
+/**
+ * What the engine reads: the walk the resolver asks per candidate tab (ResolveInput.rollUp), over `data`; `hasTree`:
+ * whether `key` is a root whose tree (a `children` source) a card lists: a Jira epic, level 1 or above (EG-R12).
+ */
 export interface Hierarchy extends HierarchyData {
   walk(ref: Ref, via: readonly string[] | undefined, tab: TabSnap): WalkResult;
+  hasTree(key: string): boolean;
   answeredPrefixes(): Iterable<string>;
 }
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return undefined; } };
@@ -125,6 +132,10 @@ export function hierarchyView(data: HierarchyData, site?: string, sources?: read
       const url = tab.pendingUrl || tab.url;
       if (isJiraTicketTab(url, ref.id) && hostOf(url) !== site) return { unknown: true };
       return walk(ref, { rootKind: 'jira-key', data, ...(via && { via }), ...(sources && { sources }) });
+    },
+    hasTree(key) {
+      const l = data.jiraIssue(key);
+      return l.state === 'answered' && (l.data.level ?? -1) >= 1;
     },
   };
 }

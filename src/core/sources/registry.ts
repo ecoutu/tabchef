@@ -6,13 +6,17 @@ export interface SourceQueryInfo { connectionKind: ConnectionKind; batch: number
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
-/** [call] values: open-PR TTL 5 min, key search 15 min, batch 50 PRs / 10 keys; Jira issue 5 min batch 50, projects 24 h. */
+/**
+ * [call] values: open-PR TTL 5 min, key search 15 min, batch 50 PRs / 10 keys; Jira issue 5 min batch 50, projects 24 h;
+ * an epic's children 15 min, batch 50 parents.
+ */
 export const SOURCE_QUERIES: Record<SourceQueryKind, SourceQueryInfo> = {
   'github.pull_request': { connectionKind: 'github', batch: 50, final: (d) => (d as { state?: unknown } | null)?.state === 'merged', ttlMs: 5 * MIN },
   'github.search_prs_by_key': { connectionKind: 'github', batch: 10, final: () => false, ttlMs: 15 * MIN },
   'github.issue': { connectionKind: 'github', batch: 50, final: () => false, ttlMs: 5 * MIN },
   'jira.issue': { connectionKind: 'jira', batch: 50, final: () => false, ttlMs: 5 * MIN },
   'jira.projects': { connectionKind: 'jira', batch: 1, final: () => false, ttlMs: 24 * HOUR },
+  'jira.children': { connectionKind: 'jira', batch: 50, final: () => false, ttlMs: 15 * MIN },
 };
 
 /**

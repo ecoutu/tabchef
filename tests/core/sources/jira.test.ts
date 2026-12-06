@@ -5,7 +5,9 @@ import workflow from '../../../fixtures/m3/jira-issue-search-workflow.synthetic.
 import hierarchy from '../../../fixtures/m3/jira-search-hierarchy.synthetic.json?raw';
 import hierarchyLevels from '../../../fixtures/m3/jira-search-hierarchy-levels.synthetic.json?raw';
 import search from '../../../fixtures/m3/jira-search.synthetic.json?raw';
-import { buildIssueSearch, buildProjectKeysRequest, parseIssueSearch, parseProjectKeys, resolveInHalves, splitOnBadRequest, type IssueExec } from '../../../src/core/sources/jira';
+import children1 from '../../../fixtures/m3/jira-children-page1.synthetic.json?raw';
+import children2 from '../../../fixtures/m3/jira-children-page2.synthetic.json?raw';
+import { buildChildrenSearch, buildIssueSearch, buildProjectKeysRequest, parseChildrenSearch, parseIssueSearch, parseProjectKeys, resolveInHalves, splitOnBadRequest, type IssueExec } from '../../../src/core/sources/jira';
 import { SOURCE_QUERIES } from '../../../src/core/sources/registry';
 import type { JiraIssue } from '../../../src/core/sources/types';
 
@@ -188,5 +190,59 @@ describe('project keys', () => {
   it('stops on an empty non-last page and on garbage', () => {
     expect(parseProjectKeys({ isLast: false, startAt: 5, values: [] })).toEqual({ keys: [] });
     expect(parseProjectKeys(undefined)).toEqual({ keys: [] });
+  });
+});
+
+describe('jira.children search', () => {
+  it('is registered: jira connection, batch 50, 15 min, never final', () => {
+    expect(SOURCE_QUERIES['jira.children']).toMatchObject({ connectionKind: 'jira', batch: 50, ttlMs: 15 * 60_000 });
+    expect(SOURCE_QUERIES['jira.children'].final({})).toBe(false);
+  });
+  it('one parent: parent = A; several: parent in (A,B); fields without parent', () => {
+    expect(buildChildrenSearch(['SCRUM-5'])).toEqual({
+      method: 'GET', path: '/rest/api/3/search/jql',
+      query: { jql: 'parent = SCRUM-5', fields: 'summary,status,issuetype', maxResults: '100' },
+    });
+    expect(buildChildrenSearch(['SCRUM-6', 'SCRUM-7']).query?.jql).toBe('parent in (SCRUM-6,SCRUM-7)');
+  });
+  it('withSelf: asks for the parent itself too (EG-R82)', () => {
+    expect(buildChildrenSearch(['SCRUM-5'], undefined, true).query?.jql).toBe('key = SCRUM-5 OR parent = SCRUM-5');
+  });
+  it('asks the next page with its token', () => {
+    expect(buildChildrenSearch(['SCRUM-5'], 'CAEaAggD').query).toMatchObject({ jql: 'parent = SCRUM-5', nextPageToken: 'CAEaAggD' });
+    expect(buildChildrenSearch(['SCRUM-5']).query).not.toHaveProperty('nextPageToken');
+  });
+  it('accepts 50 parents and throws over 50, or with none', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => `ABC-${i + 1}`);
+    expect(() => buildChildrenSearch(many(50))).not.toThrow();
+    expect(() => buildChildrenSearch(many(51))).toThrow();
+    expect(() => buildChildrenSearch([])).toThrow();
+  });
+  it('rejects JQL injection and non-keys', () => {
+    expect(() => buildChildrenSearch(['SCRUM-5 OR project = X'])).toThrow();
+    expect(() => buildChildrenSearch(['SCRUM-5', 'ABC-1) OR (1=1'])).toThrow();
+    expect(() => buildChildrenSearch(['scrum-5'])).toThrow();
+  });
+  it('page 1 carries the next token; page 2 is the last', () => {
+    const p1 = parseChildrenSearch(JSON.parse(children1), 'acme.atlassian.net');
+    expect(p1.next).toBe('CAEaAggD');
+    expect(p1.issues.map((i) => i.key)).toEqual(['SCRUM-6', 'SCRUM-7']);
+    const p2 = parseChildrenSearch(JSON.parse(children2), 'acme.atlassian.net');
+    expect(p2).not.toHaveProperty('next');
+    expect(p2.issues.map((i) => i.key)).toEqual(['SCRUM-10']);
+  });
+  it('each issue has its summary, status, statusCategory, level and url; never hierarchyKnown (no parent asked)', () => {
+    const { issues } = parseChildrenSearch(JSON.parse(children1), 'acme.atlassian.net');
+    expect(issues[0]).toEqual({
+      key: 'SCRUM-6', url: 'https://acme.atlassian.net/browse/SCRUM-6', summary: 'Migrate the export job',
+      status: 'In Progress', statusCategory: 'indeterminate', level: 0,
+    });
+    expect(issues[1]?.statusCategory).toBe('new');
+    expect(parseChildrenSearch(JSON.parse(children2), 'acme.atlassian.net').issues[0]?.statusCategory).toBe('done');
+  });
+  it('a token on a last page, or garbage, ends the paging', () => {
+    expect(parseChildrenSearch({ issues: [], nextPageToken: 't', isLast: true }, 'x')).toEqual({ issues: [] });
+    expect(parseChildrenSearch({ issues: [null, { key: 5 }], nextPageToken: 7 }, 'x')).toEqual({ issues: [] });
+    expect(parseChildrenSearch(undefined, 'x')).toEqual({ issues: [] });
   });
 });
