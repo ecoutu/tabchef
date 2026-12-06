@@ -48,7 +48,10 @@
 `docs/superpowers/**`, `MEMORY.md`, `NEXT.md`, `spikes/`, `fixtures/*.real.json`. These are local only, and most are listed in `.git/info/exclude`.
 
 ## Before committing
-Run the scripts from `package.json`: `npm run lint`, `npm run check`, `npm test` (it needs Chromium: see Tests). Never guess other commands.
+Run the scripts from `package.json`: `npm run lint` (it also fails a new function over cognitive complexity 15), `npm run check`, `npm run check:deps` (import boundaries), `npm test` (it needs Chromium: see Tests). Never guess other commands.
+- `check:deps` fails only on what is new against `.dependency-cruiser-known-violations.json`. Keep connector code behind `src/core/sources` / `src/engine/sources` rather than listing a violation. A listed violation that no longer occurs fails too, until `npm run check:deps:baseline` removes it (it never adds). A deliberate exception or a moved file is a hand edit of the file, explained in the commit body.
+- Rewriting the import text of a listed violation (`'../keys/x'` to `'./../keys/x'`) makes its entry stale while the violation is still ignored: `check:deps:baseline` drops the entry and the violation then fails as new, so re-add it by hand.
+- `npm run lint` fails a new function over cognitive complexity 15: split it rather than suppress it. Functions already over 15 are listed in `eslint-suppressions.json`, per file and count. After simplifying one, `npm run lint` fails until `npm run lint:prune` removes its entry. Never add entries (`--suppress-*`) without saying why in the commit body. Loophole: within one file, a function that shrinks frees a slot for a new one, and growth of a listed function is not gated (the PR's complexity delta report flags both when the new one is larger).
 
 ## Tests: every user-visible change ships a regression test
 - Each `feat`, `fix` or `perf` commit adds or changes a test that fails without it (check by reverting the change), unless no test can reach it (below). Dependency bumps (scope `deps`) are exempt. Put it at the lowest level that catches the bug coming back:
