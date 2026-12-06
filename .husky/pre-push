@@ -12,7 +12,7 @@ runner=$(set -f; set -- ${TABCHEF_TEST_CMD:-}; printf '%s' "$*")
 if [ -n "$runner" ]; then printf 'pre-push: tests run through %s\n' "$runner"; else echo "pre-push: tests run on this machine"; fi
 tests() { (set -f; ${TABCHEF_TEST_CMD:-} "$@"); }
 
-npm run lint && npm run check && npm run check:cycles && npm run check:size && npm run check:terms && npm run validate:recipes \
+npm run lint && npm run format:check && npm run check && npm run check:cycles && npm run check:size && npm run check:terms && npm run validate:recipes \
   && tests npm test || exit $? # keeps a runner's 127 ("not found") visible to husky
 
 # e2e is slow: run it only when the push changes the manifest config or the e2e suite, which unit tests don't cover.

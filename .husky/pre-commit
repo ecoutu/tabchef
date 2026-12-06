@@ -1,0 +1,2 @@
+# ESLint --fix, then Prettier, on the staged files only (package.json "lint-staged"). Re-stages what they fix.
+npx --no -- lint-staged
