@@ -1,0 +1,11 @@
+{
+  "_comment": "Hand-written from Atlassian's documented GET /rest/api/3/search/jql shape with fields=summary,status,parent,issuetype. The parent's issuetype carries hierarchyLevel.",
+  "issues": [
+    { "id": "10006", "key": "SCRUM-6", "fields": {
+      "summary": "Migrate the export job", "status": { "name": "In Progress", "statusCategory": { "key": "indeterminate", "name": "In Progress" } },
+      "issuetype": { "name": "Story", "subtask": false, "hierarchyLevel": 0 },
+      "parent": { "id": "10005", "key": "SCRUM-5", "fields": {
+        "summary": "Export overhaul", "status": { "name": "To Do", "statusCategory": { "key": "new", "name": "To Do" } },
+        "issuetype": { "name": "Epic", "subtask": false, "hierarchyLevel": 1 } } } } }
+  ]
+}

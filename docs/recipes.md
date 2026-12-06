@@ -158,6 +158,18 @@ one per Jira ticket. The tab joins the project named by `key`, else the one name
 lets it start a new project. Projects show in the popup's Projects tab and in the side panel. Only
 recipe rules can assign projects.
 
+`rollUp` groups a key under its parent ticket: with `rollUp: {when: '{params.groupByEpic}', via: [jira.parent]}`, a
+story's tab joins its epic's project (a subtask goes up through its story), titled with the epic's key and summary.
+`when` turns it on or off, usually from a recipe setting; `via` lists the sources it may use, in order, and leaving it
+out uses them all. The only source is `jira.parent`, which reads each ticket's parent from the Jira connection, so
+without the connection a tab stays in its own key's project. A ticket tab (a rule with `create: true`) whose parent is
+not known yet waits a few seconds ungrouped, then joins its own key's project and moves once the answer comes. A rule
+without `create` (a pull request's) only reads what Tabchef already knows: until a ticket tab has looked its key up,
+the tab goes where it would without `rollUp`, and Jira is never asked about it. A ticket whose own project is archived
+stays out of every group. So does a story whose epic's project is archived, unless its tab is already in the story's
+own group: then it stays there. Like `assignProject`, `rollUp` works only in recipe rules: Customize leaves it out of
+the copy.
+
 Once a project's Jira ticket is done or its GitHub issue is closed, its card asks whether to close its group, with
 **Close group**, **Close and archive** and **Keep open**, and the popup's Finished tab lists the project with the same
 buttons, above the tabs it suggests closing. The Finished tab shows while the Finished recipe is on, or a recipe whose

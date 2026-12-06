@@ -35,7 +35,7 @@ function holdArchived(r: ResolveResult, archived: Set<string>): Omit<Run, 'heldT
     created: r.created.filter((p) => !archived.has(p.id)),
     summaries: new Map([...r.summaries].filter(([id]) => !archived.has(id))),
     sticky: new Map([...r.sticky].filter(([, x]) => !archived.has(x.projectId))),
-    rebound: r.rebound,
+    rebound: r.rebound, rollUpPending: r.rollUpPending, rollUpHeld: r.rollUpHeld,
   };
 }
 /**

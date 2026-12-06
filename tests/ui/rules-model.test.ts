@@ -3,17 +3,23 @@ import { reorderRules, addRule, updateRule, removeRule, orderedUserRules } from 
 import { addSampleRule, RULE_SAMPLES } from '../../src/ui/rules/samples';
 import { liveErrors, previewMatches, patternError, configPatternErrors, errorsForPath } from '../../src/ui/rules/patterns';
 import { ruleRows } from '../../src/ui/rules/rows';
-import { setRecipeRuleOn } from '../../src/ui/rules/customize';
+import { customizeRule, setRecipeRuleOn } from '../../src/ui/rules/customize';
 import { formRule, ruleForm } from '../../src/ui/rules/form';
 import { addNewRule, groupRuleChoices } from '../../src/ui/rules/new-rule';
 import { defaultConfig } from '../../src/core/config/defaults';
 import { validateConfig } from '../../src/core/config/schema';
 import type { Config, GroupRule, Rule, TabSnap } from '../../src/core/types';
+import type { Recipe } from '../../src/core/lang/types';
 import { withGroupRules } from '../helpers/config';
 import { compileProgram } from '../../src/core/lang/compile';
 import { evaluateTab } from '../../src/core/lang/evaluate';
 import { builtinRecipes } from '../../src/recipes/load';
 import { withRecipe } from '../../src/ui/recipes-model';
+import Ajv from 'ajv';
+import ruleSchema from '../../src/core/lang/rule.schema.json';
+import recipeSchema from '../../src/core/lang/recipe.schema.json';
+import recipeRuleSchema from '../../src/core/lang/recipe-rule.schema.generated.json';
+import configSchema from '../../src/core/config/config.schema.json';
 
 const rule = (id: string, url: string | string[] = 'a.com/*'): GroupRule => ({ id, name: id, enabled: true, match: { url }, group: { title: id, color: 'blue' } });
 const cfg = (...ids: string[]): Config => withGroupRules(ids.map((i) => rule(i)));
@@ -269,6 +275,76 @@ describe('rules-model: order across user and recipe rules (M2 T15)', () => {
     const next = customizeRule(c, 'github-prs/group-by-repo', builtinRecipes());
     expect(next.rules.map((r) => r.id)).toEqual(['github-prs-group-by-repo', 'github-prs-group-by-repo-2']);
     expect(customizedCopy(next, 'github-prs/group-by-repo', builtinRecipes())?.id).toBe('github-prs-group-by-repo-2');
+  });
+});
+
+describe('rules-model: Customize never writes assignProject.rollUp (Jira epic grouping, Review Focus 2)', () => {
+  /** The synced-config check of a build before rollUp: rule.schema.json without it, compiled with ajv. */
+  const olderValidate = () => {
+    const rule = JSON.parse(JSON.stringify(ruleSchema)) as { $defs: { action: { oneOf: { properties: Record<string, { properties: Record<string, unknown> }> }[] } } };
+    const assign = rule.$defs.action.oneOf.find((a) => 'assignProject' in a.properties)!.properties.assignProject!;
+    expect(assign.properties).toHaveProperty('rollUp');
+    delete assign.properties.rollUp;
+    const ajv = new Ajv({ allErrors: true, unicode: false });
+    for (const s of [rule, recipeSchema, recipeRuleSchema, configSchema]) ajv.addSchema(s);
+    return ajv.getSchema('https://schemas.tabchef.invalid/config.json')!;
+  };
+  /** The built-in jira-ticket-title with its ticket rule rolling up under a groupByEpic param (as Task 8 adds). */
+  const builtins = (): Record<string, Recipe> => {
+    const b = builtinRecipes();
+    const t = JSON.parse(JSON.stringify(b['jira-ticket-title'])) as Recipe;
+    t.params = { ...t.params, groupByEpic: { type: 'boolean', default: false, label: 'Group by epic' } };
+    for (const a of t.rules.find((r) => r.id === 'ticket')!.actions) {
+      if ('assignProject' in a) a.assignProject.rollUp = { when: '{params.groupByEpic}' as unknown as boolean };
+    }
+    return { ...b, 'jira-ticket-title': t };
+  };
+
+  it('the copy of jira-ticket-title/ticket with groupByEpic on has no rollUp, and an older build accepts the config', () => {
+    const b = builtins();
+    const base = defaultConfig();
+    const c: Config = { ...base, recipes: base.recipes.map((r) => (r.id === 'jira-ticket-title' ? { ...r, enabled: true, params: { groupByEpic: true } } : r)) };
+    expect(compileProgram(c, b).program.rollUp).toEqual({ 'jira-ticket-title': { kind: 'jira-key' } }); // the recipe rule does roll up
+    const out = customizeRule(c, 'jira-ticket-title/ticket', b);
+    const copy = out.rules.find((r) => r.id === 'jira-ticket-title-ticket')!;
+    const assigns = copy.actions.filter((a) => 'assignProject' in a);
+    expect(assigns).toHaveLength(1);
+    for (const a of assigns) expect(a.assignProject).not.toHaveProperty('rollUp');
+    expect(validateConfig(out).ok).toBe(true);
+    const older = olderValidate();
+    expect(older(out), JSON.stringify(older.errors)).toBe(true);
+    // The check has teeth: the same config with the rollUp put back is rejected by the older build.
+    const withRollUp = { ...out, rules: out.rules.map((r) => (r === copy ? { ...r, actions: r.actions.map((a) => ('assignProject' in a ? { assignProject: { ...a.assignProject, rollUp: { when: true } } } : a)) } : r)) };
+    expect(older(withRollUp)).toBe(false);
+  });
+  it('T4-I1 repro: a user rule with assignProject.rollUp is refused by the YAML editor, import and restore', async () => {
+    const { yamlToRule } = await import('../../src/ui/rules/yaml');
+    const yaml = [
+      'id: mine', 'name: Mine', 'enabled: true', 'match:', '  url: example.atlassian.net/browse/*',
+      'extract:', '  key:', '    from: url', '    jiraKey: {}',
+      'actions:', '  - assignProject:', '      key: "{key}"', '      rollUp:', '        when: true',
+    ].join('\n');
+    // YAML editor (RuleYaml.svelte -> yamlToRule): must not accept it.
+    const y = yamlToRule(yaml);
+    expect(y.ok, JSON.stringify(y)).toBe(false);
+    if (!y.ok) expect(y.errors).toEqual([{ line: 13, message: expect.stringContaining('only recipe rules can roll up') }]);
+    // Import / Backups restore / config.set (ConfigStore.write -> validateConfig): enabled or disabled, never stored.
+    const r = { id: 'mine', name: 'Mine', enabled: true, match: { url: 'example.atlassian.net/browse/*' },
+      extract: { key: { from: 'url', jiraKey: {} } }, actions: [{ assignProject: { key: '{key}', rollUp: { when: true } } }] } as unknown as Rule;
+    for (const rule of [r, { ...r, enabled: false }]) {
+      const c: Config = { ...defaultConfig(), rules: [rule], order: [...defaultConfig().order, 'user/mine'] };
+      // An older build rejects this synced config wholesale.
+      expect(olderValidate()(c)).toBe(false);
+      expect(validateConfig(c).ok, `enabled=${rule.enabled}`).toBe(false);
+    }
+  });
+  it('the source recipe body is left untouched', () => {
+    const b = builtins();
+    const base = defaultConfig();
+    const c: Config = { ...base, recipes: base.recipes.map((r) => (r.id === 'jira-ticket-title' ? { ...r, enabled: true, params: { groupByEpic: true } } : r)) };
+    customizeRule(c, 'jira-ticket-title/ticket', b);
+    const ticket = b['jira-ticket-title']!.rules.find((r) => r.id === 'ticket')!;
+    expect(ticket.actions.find((a) => 'assignProject' in a)).toMatchObject({ assignProject: { rollUp: { when: '{params.groupByEpic}' } } });
   });
 });
 

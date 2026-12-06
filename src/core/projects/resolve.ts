@@ -7,6 +7,12 @@
 // candidates ranked before its sticky one, and stays when none resolves. A `create: false` candidate (a PR) resolves
 // only into a project that exists (stored or created in pass 1/2) or whose key prefix is confirmed (`allowPrefixes` ∪
 // `knownPrefixes`, Review Focus #5).
+// Jira epic grouping: every candidate joins the key projectKeyFor gives it (roll-up.ts): its root's when the walk
+// answers (`ownKey` records its own), else its own key; a prefix is confirmed on the own key. Only a create candidate
+// (a ticket tab) queues the keys its walk needs (`rollUpPending`: EG-R5, R46), and only one with no sticky
+// membership, grouped or not, waits for a pending root, however long (`rollUpHeld`: R25, R44, Revision 4). A PR reads
+// the cache only: with no answer it resolves on its own key, as with the toggle off. A sticky tab stays while its walk
+// is pending or unknown, by the key that rolled it in (R22, R36, R61, R62), or when rolled to an archived root (R47).
 import { COLORS } from '../config/schema';
 import { parseIssueKey, type IssueRef } from '../keys/github-issue';
 import { evaluateTab, type ProjectCandidate } from '../lang/evaluate';
@@ -15,15 +21,21 @@ import { normalizeUrl } from '../url/normalize';
 import type { GroupTarget } from '../group/evaluate';
 import type { Program, TabFacts } from '../lang/types';
 import type { GroupColor, Snapshot, TabSnap } from '../types';
+import type { Ref, WalkResult } from '../sources/hierarchy';
+import { projectKeyFor, type KeyFor } from './roll-up';
 import type { Project, ProjectAssignment, ProjectDef } from './types';
+
+export { projectKeyFor, type KeyFor } from './roll-up';
 
 /**
  * tabId → the project a tab joined by rules, the normalized URL it had then, and the assigning rule (key and index;
  * T15 persists it in RuntimeState.projectTabs, M3-R42/R66). Entries without the rule are from before it was stored.
  * `sig` is that rule's signature (ruleSig) when the tab joined: once the rule is gone or its signature differs, a
  * settings change has touched it, and only the tab's own candidate keeps it. Entries without it are from older builds.
+ * `ownKey`: the tab's own key that rolled it up into the project (the assignment's ownKey), so a later pass whose walk
+ * is pending or unknown keeps it by that key only (EG-R61).
  */
-export type StickyMap = Map<number, { projectId: string; url: string; ruleKey?: string; index?: number; sig?: string }>;
+export type StickyMap = Map<number, { projectId: string; url: string; ruleKey?: string; index?: number; sig?: string; ownKey?: string }>;
 
 export interface ResolveInput {
   snap: Snapshot;
@@ -51,6 +63,11 @@ export interface ResolveInput {
    * excludes never joins it, so a rule never revives a closed project the user took the tab out of. Default: none.
    */
   storedExcluded?: ReadonlyMap<string, readonly string[]>;
+  /**
+   * Jira epic grouping, built by the engine (EG-R15): `walk` answers a candidate's root over one cache snapshot (pure;
+   * EG-R7: it gets the candidate's tab). Default: no roll-up.
+   */
+  rollUp?: { walk(ref: Ref, via: readonly string[] | undefined, tab: TabSnap): WalkResult };
 }
 export interface ResolveResult {
   assignments: Map<number, ProjectAssignment>;
@@ -65,7 +82,17 @@ export interface ResolveResult {
    * the project, the entry's index in `manual` and its new tab id.
    */
   rebound: { projectId: string; index: number; tabId: number }[];
+  /**
+   * The keys the create candidates' walks need (EG-R5: a pending key or an ancestor; R46: a stale step due a
+   * refetch): the engine queues their lookups.
+   */
+  rollUpPending: Set<string>;
+  /** Tabs left unassigned this pass, waiting for their root where they are (Revision 4: until it is known). */
+  rollUpHeld: Set<number>;
 }
+
+/** A candidate as the passes see it: `key` is the one it joins (projectKeyFor), `own` its own key. */
+type Cand = ProjectCandidate & { own: string; roll: KeyFor['state']; rootSummary?: string };
 
 const projectId = (recipeId: string, key: string): string => `${recipeId}:${key}`;
 /** A key's project prefix: everything before its last `-`, uppercased (`abc-def-12` → `ABC-DEF`). */
@@ -158,48 +185,69 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
     return p;
   };
   const sigs = new Map(program.rules.map((r) => [r.key, ruleSig(r)]));
-  const join = (tabId: number, url: string, p: Project, c: Pick<ProjectCandidate, 'ruleKey' | 'index'>): void => {
-    assignments.set(tabId, { projectId: p.id, key: p.key, via: 'rule', ruleKey: c.ruleKey, index: c.index });
+  const join = (tabId: number, url: string, p: Project, c: Pick<Cand, 'ruleKey' | 'index'> & { own?: string }): void => {
+    const ownKey = c.own !== undefined && c.own !== p.key ? c.own : undefined;
+    assignments.set(tabId, { projectId: p.id, key: p.key, via: 'rule', ruleKey: c.ruleKey, index: c.index, ...(ownKey !== undefined && { ownKey }) });
     const sig = sigs.get(c.ruleKey);
-    sticky.set(tabId, { projectId: p.id, url, ruleKey: c.ruleKey, index: c.index, ...(sig !== undefined && { sig }) });
+    sticky.set(tabId, { projectId: p.id, url, ruleKey: c.ruleKey, index: c.index, ...(sig !== undefined && { sig }), ...(ownKey !== undefined && { ownKey }) });
   };
 
   /**
-   * Whether a candidate can resolve now: its project exists, it creates, or its prefix is confirmed. One whose project
-   * excludes this tab's URL never applies to it.
+   * Whether a candidate can resolve now: its project exists, it creates, or its own key's prefix is confirmed (before
+   * the roll-up). One whose project excludes this tab's URL never applies to it.
    */
-  const resolvable = (c: ProjectCandidate, url: string): boolean => {
+  const resolvable = (c: Cand, url: string): boolean => {
     const id = projectId(recipeOf.get(c.ruleKey)!, c.key);
-    return !excluded(id, url) && (c.create || byId.has(id) || confirmed.has(prefixOf(c.key)));
+    return !excluded(id, url) && (c.create || byId.has(id) || confirmed.has(prefixOf(c.own)));
+  };
+
+  // Roll-up: each candidate's key through projectKeyFor. Only a create candidate queues what its walk needs.
+  const rollUpPending = new Set<string>();
+  const rollUpHeld = new Set<number>();
+  const roll = (t: TabSnap, c: ProjectCandidate, recipeId: string): Cand => {
+    const w = input.rollUp?.walk;
+    const k = projectKeyFor(c, recipeId, { ...(w && { walk: (ref, via) => w(ref, via, t) }), ...(input.archived && { archived: input.archived }) });
+    if (c.create) for (const n of k.need ?? []) rollUpPending.add(n);
+    return { ...c, key: k.key, own: c.key, roll: k.state, ...(k.summary !== undefined && { rootSummary: k.summary }) };
   };
 
   // Rule candidates, and sticky membership for tabs whose URL is unchanged. A sticky tab's candidates are those ranked
   // before its sticky one, and `keep` is the project and candidate that keep it when none of them resolves.
-  type Keep = { p: Project; c: Pick<ProjectCandidate, 'ruleKey' | 'index'> };
-  const pending: { t: TabSnap; url: string; cands: ProjectCandidate[]; keep?: Keep }[] = [];
+  type Keep = { p: Project; c: Pick<Cand, 'ruleKey' | 'index'> & { own?: string } };
+  type Pending = { t: TabSnap; url: string; cands: Cand[]; keep?: Keep };
+  const pending: Pending[] = [];
   for (const { t, url } of tabs) {
     if (assignments.has(t.id)) continue;
     const f = input.facts(t.id);
-    const cands = evaluateTab(program, { ...f, tab: t }, now).project ?? [];
+    const cands = (evaluateTab(program, { ...f, tab: t }, now).project ?? []).flatMap((c) => {
+      const recipeId = recipeOf.get(c.ruleKey);
+      return recipeId === undefined ? [] : [roll(t, c, recipeId)];
+    });
     const s = input.sticky.get(t.id);
     const sp = s && s.url === url ? byId.get(s.projectId) : undefined;
     if (sp && !excluded(sp.id, url)) {
       // The tab's own candidate for that key, else the rule that assigned it (at its current index), else the
       // lowest-priority assignProject rule of the recipe (a sticky tab never outranks a group rule it might not have
       // outranked). When a settings change turned the assigning rule off or changed it (its signature differs), only
-      // the tab's own candidate keeps it: the rule may no longer match (#196).
-      const own = cands.find((c) => recipeOf.get(c.ruleKey) === sp.recipeId && c.key === sp.key);
+      // the tab's own candidate keeps it: the rule may no longer match (#196). Its own candidate is also one rolled up
+      // from the project's key to an archived root (R47: it stays until the root is unarchived), or one of the
+      // assigning rule whose root is pending or unknown when its own key is the one that rolled the tab in (the sticky
+      // ownKey: R22, R36, R61); never another key of that rule. The fallback keeps that ownKey (R62).
+      const rolledToArchived = (c: Cand): boolean => c.roll === 'rolled' && (input.archived?.has(projectId(recipeOf.get(c.ruleKey)!, c.key)) ?? false);
+      const own = cands.find((c) => recipeOf.get(c.ruleKey) === sp.recipeId
+        && (c.key === sp.key || (c.own === sp.key && rolledToArchived(c))
+          || ((c.roll === 'pending' || c.roll === 'unknown') && c.ruleKey === s?.ruleKey && s.ownKey !== undefined && c.own === s.ownKey)));
       const assigned = s?.ruleKey !== undefined ? program.rules.find((r) => r.key === s.ruleKey && r.recipeId === sp.recipeId) : undefined;
       const changed = s?.sig !== undefined && (!assigned || s.sig !== sigs.get(assigned.key));
       const fallback = assigned ?? program.rules.filter((r) => r.recipeId === sp.recipeId && r.rule.actions.some((a) => 'assignProject' in a)).at(-1);
-      const c = own ?? (!changed && fallback ? { ruleKey: fallback.key, index: fallback.index } : undefined);
+      const c = own ?? (!changed && fallback ? { ruleKey: fallback.key, index: fallback.index, ...(s?.ownKey !== undefined && { own: s.ownKey }) } : undefined);
       if (c) {
         // Ranked before it: the candidates listed before its own, else those of its rule (other keys) and earlier
         // ones (the two agree because candidates come in rule-priority order and `index` is that priority). Cut at
         // the first one naming an archived project that would resolve (`archived`); pass over the others.
         const ranked = (own ? cands.slice(0, cands.indexOf(own)) : cands.filter((x) => x.index <= c.index))
           .filter((x) => recipeOf.get(x.ruleKey) !== undefined);
-        const isArchived = (x: ProjectCandidate): boolean => input.archived?.has(projectId(recipeOf.get(x.ruleKey)!, x.key)) ?? false;
+        const isArchived = (x: Cand): boolean => input.archived?.has(projectId(recipeOf.get(x.ruleKey)!, x.key)) ?? false;
         const cut = ranked.findIndex((x) => isArchived(x) && resolvable(x, url));
         pending.push({ t, url, cands: (cut < 0 ? ranked : ranked.slice(0, cut)).filter((x) => !isArchived(x)), keep: { p: sp, c } });
         continue;
@@ -208,13 +256,16 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
     if (cands.length) pending.push({ t, url, cands: cands.filter((c) => recipeOf.get(c.ruleKey) !== undefined) });
   }
 
-  /** The first summary a project's creating tab reports: its rule's source `summary` field, else its extract. */
-  const noteSummary = (p: Project, t: TabSnap, c: ProjectCandidate): void => {
-    const v = input.facts(t.id).source?.[c.ruleKey]?.data?.summary;
-    const s = typeof v === 'string' && v !== '' ? v : c.summary;
+  /**
+   * The first summary a project's creating tab reports: its rule's source `summary` field, else its extract. A rolled-up
+   * candidate reports its root's summary from the walk only, never its own ticket's.
+   */
+  const noteSummary = (p: Project, t: TabSnap, c: Cand): void => {
+    const v = c.roll === 'rolled' ? undefined : input.facts(t.id).source?.[c.ruleKey]?.data?.summary;
+    const s = c.roll === 'rolled' ? c.rootSummary : typeof v === 'string' && v !== '' ? v : c.summary;
     if (s !== undefined && !summaries.has(p.id)) summaries.set(p.id, s);
   };
-  const create = (t: TabSnap, url: string, c: ProjectCandidate): boolean => {
+  const create = (t: TabSnap, url: string, c: Cand): boolean => {
     const recipeId = recipeOf.get(c.ruleKey)!;
     if (excluded(projectId(recipeId, c.key), url)) return false;
     const p = ensure(recipeId, c.key);
@@ -223,10 +274,22 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
     return true;
   };
 
+  /**
+   * Whether tab `x`, about to create or join by `c`, waits for `c`'s pending root instead (added to rollUpHeld): only a
+   * create candidate (a ticket tab; a PR never waits) of a tab with no sticky membership, grouped or not (one Chrome
+   * opened in its opener's group waits there, R44). No timer: it waits until the root is known (Revision 4).
+   */
+  const holds = (x: Pending, c: Cand): boolean => {
+    if (!c.create || c.roll !== 'pending' || x.keep) return false;
+    rollUpHeld.add(x.t.id);
+    return true;
+  };
+
   // Pass 1: tabs whose first candidate creates (ticket tabs).
   const rest: typeof pending = [];
   for (const x of pending) {
     const first = x.cands[0];
+    if (first?.create && resolvable(first, x.url) && holds(x, first)) continue;
     if (!(first?.create && create(x.t, x.url, first))) rest.push(x);
   }
   // Pass 2a: tabs whose first candidate that can resolve now creates, so a PR listed before such a tab still finds
@@ -234,10 +297,11 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
   const later: typeof rest = [];
   for (const x of rest) {
     const c = x.cands.find((y) => resolvable(y, x.url));
+    if (c && holds(x, c)) continue;
     if (!(c?.create && create(x.t, x.url, c))) later.push(x);
   }
-  /** Joins the first of `cands` that resolves (creates, exists, or has a confirmed prefix); false when none does. */
-  const settle = (t: TabSnap, url: string, cands: ProjectCandidate[]): boolean => {
+  /** Joins the first of `cands` that resolves (creates, exists, or has a confirmed own prefix); false when none does. */
+  const settle = (t: TabSnap, url: string, cands: Cand[]): boolean => {
     for (const c of cands) {
       if (c.create) { if (create(t, url, c)) return true; continue; }
       const recipeId = recipeOf.get(c.ruleKey)!;
@@ -248,7 +312,7 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
         join(t.id, url, p, c);
         return true;
       }
-      if (confirmed.has(prefixOf(c.key))) {
+      if (confirmed.has(prefixOf(c.own))) {
         const np = ensure(recipeId, c.key);
         join(t.id, url, np, c);
         noteSummary(np, t, c);
@@ -259,7 +323,7 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
   };
   // Pass 2b: the first candidate that resolves; a sticky tab none of whose candidates resolves stays.
   for (const { t, url, cands, keep } of later) if (!settle(t, url, cands) && keep) join(t.id, url, keep.p, keep.c);
-  return { assignments, created, summaries, sticky, rebound };
+  return { assignments, created, summaries, sticky, rebound, rollUpPending, rollUpHeld };
 }
 
 /** An issue's title forms, least to most specific: `#N`, `repo#N`, `owner/repo#N`. */

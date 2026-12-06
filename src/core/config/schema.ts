@@ -3,7 +3,7 @@ import type { Rule } from '../lang/types';
 import schema from './config.schema.json';
 import { validate, validateRule } from './validate-config.generated.js';
 import { validateRecipe } from '../lang/schema';
-import { dedupeProblems, formatSchemaError, ruleProblems, type Problem, type Tables } from './rule-problems';
+import { dedupeProblems, formatSchemaError, ruleProblems, userRecipeProblems, userRuleProblems, type Problem, type Tables } from './rule-problems';
 
 // The rule, regex, pattern and schema-error checks live in rule-problems.ts (no dependency on lang/schema, which
 // imports them); re-exported here for existing importers.
@@ -53,7 +53,8 @@ const tablesOf = (input: Record<string, unknown>): Tables | undefined => (isObj(
  * problems (title, pattern, regex, duration, color) is DISABLED, never dropped, so a config saved by an older,
  * laxer version still loads instead of falling back to defaults (which the next edit would then write over sync).
  * Strict checks apply to enabled rules only, so the result validates. Malformed input is returned unchanged for
- * validateConfig to report. Does not mutate its input.
+ * validateConfig to report, as is a user rule with rollUp: older builds reject it even disabled (EG-R20, EG-R98).
+ * Does not mutate its input.
  */
 export function repairConfig(input: unknown): { config: unknown; warnings: string[] } {
   if (!isObj(input) || !Array.isArray(input.rules)) return { config: input, warnings: [] };
@@ -116,13 +117,14 @@ function repairSections(input: unknown, rules: unknown[]): { sections: unknown; 
 function recipeBodyErrors(body: unknown, i: number): string[] {
   if (body === undefined) return [];
   const v = validateRecipe(body);
-  return v.ok ? [] : v.errors.map((e) => `/recipes/${i}/body${e.path === '/' ? '' : e.path} ${e.message}`);
+  const errors = v.ok ? userRecipeProblems(v.recipe) : v.errors;
+  return errors.map((e) => `/recipes/${i}/body${e.path === '/' ? '' : e.path} ${e.message}`);
 }
 
 /**
  * R41: stored config keeps `recipes[].body` loose in the schema; each enabled entry's body is checked here with
- * validateRecipe. An invalid one is DISABLED (kept, never dropped), and its errors go into the warning, the way
- * repairConfig handles rules. Built-in entries carry no body and are left alone.
+ * validateRecipe, then userRecipeProblems (a rollUp, EG-R47). An invalid one is DISABLED (kept, never dropped), and its
+ * errors go into the warning, the way repairConfig handles rules. Built-in entries carry no body and are left alone.
  */
 function repairRecipes(input: unknown): { recipes: unknown; disabled: string[] } {
   if (!Array.isArray(input)) return { recipes: input, disabled: [] };
@@ -130,8 +132,9 @@ function repairRecipes(input: unknown): { recipes: unknown; disabled: string[] }
   const recipes = input.map((r: unknown) => {
     if (!isObj(r) || r.enabled !== true || r.body === undefined) return r;
     const v = validateRecipe(r.body);
-    if (v.ok) return r;
-    disabled.push(`${String(r.id)} (${v.errors.map((e) => `${e.path} ${e.message}`).join('; ')})`);
+    const errors = v.ok ? userRecipeProblems(v.recipe) : v.errors;
+    if (!errors.length) return r;
+    disabled.push(`${String(r.id)} (${errors.map((e) => `${e.path} ${e.message}`).join('; ')})`);
     return { ...r, enabled: false };
   });
   return { recipes, disabled };
@@ -150,6 +153,7 @@ export function validateConfig(input: unknown): ValidationResult {
   config.rules.forEach((r, i) => {
     if (seen.has(r.id)) errors.push(`/rules/${i}/id duplicate rule id: ${r.id}`);
     seen.add(r.id);
+    for (const p of userRuleProblems(r)) errors.push(`/rules/${i}${p.path} ${p.message}`);
     if (r.enabled) for (const p of ruleProblems(r, config.tables)) errors.push(`/rules/${i}${p.path} ${p.message}`);
   });
   config.recipes.forEach((r, i) => { if (r.enabled) errors.push(...recipeBodyErrors(r.body, i)); });

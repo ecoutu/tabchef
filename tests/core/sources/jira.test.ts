@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import page1 from '../../../fixtures/m3/jira-projects-page1.synthetic.json?raw';
 import page2 from '../../../fixtures/m3/jira-projects-page2.synthetic.json?raw';
 import workflow from '../../../fixtures/m3/jira-issue-search-workflow.synthetic.json?raw';
+import hierarchy from '../../../fixtures/m3/jira-search-hierarchy.synthetic.json?raw';
+import hierarchyLevels from '../../../fixtures/m3/jira-search-hierarchy-levels.synthetic.json?raw';
 import search from '../../../fixtures/m3/jira-search.synthetic.json?raw';
 import { buildIssueSearch, buildProjectKeysRequest, parseIssueSearch, parseProjectKeys, resolveInHalves, splitOnBadRequest, type IssueExec } from '../../../src/core/sources/jira';
 import { SOURCE_QUERIES } from '../../../src/core/sources/registry';
@@ -11,8 +13,11 @@ describe('buildIssueSearch', () => {
   it('builds the exact JQL request', () => {
     expect(buildIssueSearch(['ABC-1', 'DEF-22'])).toEqual({
       method: 'GET', path: '/rest/api/3/search/jql',
-      query: { jql: 'key in (ABC-1,DEF-22)', fields: 'summary,status', maxResults: '2' },
+      query: { jql: 'key in (ABC-1,DEF-22)', fields: 'summary,status,parent,issuetype', maxResults: '2' },
     });
+  });
+  it('asks for parent and issuetype', () => {
+    expect(buildIssueSearch(['ABC-1']).query?.fields).toBe('summary,status,parent,issuetype');
   });
   it('rejects injection and non-keys', () => {
     expect(() => buildIssueSearch(['ABC-1) OR (1=1'])).toThrow();
@@ -30,7 +35,7 @@ describe('buildIssueSearch', () => {
 describe('parseIssueSearch', () => {
   const m = parseIssueSearch(JSON.parse(search), 'acme.atlassian.net');
   it('maps summary, status, category and browse url', () => {
-    expect(m.get('ABC-1')).toEqual({ key: 'ABC-1', summary: 'Fix the login redirect', status: 'Done', statusCategory: 'done', url: 'https://acme.atlassian.net/browse/ABC-1' });
+    expect(m.get('ABC-1')).toEqual({ key: 'ABC-1', summary: 'Fix the login redirect', status: 'Done', statusCategory: 'done', url: 'https://acme.atlassian.net/browse/ABC-1', hierarchyKnown: true });
     expect(m.get('ABC-2')?.statusCategory).toBe('indeterminate');
   });
   it('leaves an unknown category unset (M3-R32)', () => {
@@ -56,6 +61,45 @@ describe('parseIssueSearch with statuses sharing a category', () => {
     expect(m.get('SCRUM-2')?.summary).toBe('Add dark mode to settings');
     expect(m.get('SCRUM-5')?.summary).toBe('Review CSV export fix');
     for (const k of ['SCRUM-1', 'SCRUM-2', 'SCRUM-3', 'SCRUM-5']) expect(m.get(k)?.url).toBe(`https://acme.atlassian.net/browse/${k}`);
+  });
+});
+
+describe('parseIssueSearch with parent and hierarchy', () => {
+  const m = parseIssueSearch(JSON.parse(hierarchy), 'acme.atlassian.net');
+  const ml = parseIssueSearch(JSON.parse(hierarchyLevels), 'acme.atlassian.net');
+  it("reads a subtask's parent without the parent's level", () => {
+    const i = m.get('SCRUM-8')!;
+    expect(i).toMatchObject({
+      level: -1, hierarchyKnown: true,
+      parent: { key: 'SCRUM-6', summary: 'Migrate the export job', status: 'In Progress', statusCategory: 'indeterminate' },
+    });
+    expect(i.parent?.level).toBeUndefined();
+    expect('level' in i.parent!).toBe(false);
+  });
+  it("reads the parent's level when Jira sends it", () => {
+    expect(ml.get('SCRUM-6')).toMatchObject({ level: 0, hierarchyKnown: true, parent: { key: 'SCRUM-5', level: 1, summary: 'Export overhaul', status: 'To Do', statusCategory: 'new' } });
+  });
+  it('a subtask without a parent field has no parent', () => {
+    const i = m.get('SCRUM-4')!;
+    expect(i).toMatchObject({ level: -1, hierarchyKnown: true });
+    expect('parent' in i).toBe(false);
+  });
+  it('marks an answer without issuetype as hierarchyKnown, with no level', () => {
+    const body = { issues: [{ key: 'ABC-1', fields: { summary: 'x', status: { name: 'To Do', statusCategory: { key: 'new' } } } }] };
+    const i = parseIssueSearch(body, 'acme.atlassian.net').get('ABC-1')!;
+    expect(i.hierarchyKnown).toBe(true);
+    expect('level' in i).toBe(false);
+  });
+  it('marks an answer with a null issuetype as hierarchyKnown, with no level', () => {
+    const body = { issues: [{ key: 'ABC-1', fields: { summary: 'x', issuetype: null } }] };
+    const i = parseIssueSearch(body, 'acme.atlassian.net').get('ABC-1')!;
+    expect(i.hierarchyKnown).toBe(true);
+    expect('level' in i).toBe(false);
+  });
+  it('a non-numeric hierarchyLevel is ignored', () => {
+    const i = m.get('SCRUM-9')!;
+    expect('level' in i).toBe(false);
+    expect(i.hierarchyKnown).toBe(true);
   });
 });
 

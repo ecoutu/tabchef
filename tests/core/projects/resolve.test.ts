@@ -1,15 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { compileProgram } from '../../../src/core/lang/compile';
 import { defaultConfig } from '../../../src/core/config/defaults';
 import { planGroups, type PlanContext } from '../../../src/core/group/plan';
 import {
-  issueTitlePrefixes, projectGroupTitle, projectTargets, resolveProjects, titleBelongsToProject, type ResolveInput, type StickyMap,
+  issueTitlePrefixes, projectGroupTitle, projectKeyFor, projectTargets, resolveProjects, titleBelongsToProject, type ResolveInput, type StickyMap,
 } from '../../../src/core/projects/resolve';
 import type { Project, ProjectDef } from '../../../src/core/projects/types';
 import type { Program, Recipe, Rule, TabFacts } from '../../../src/core/lang/types';
 import type { Config, Snapshot, TabSnap } from '../../../src/core/types';
 import { pickFields } from '../../../src/core/sources/registry';
 import { builtinRecipes } from '../../../src/recipes/load';
+import type { Ref, WalkResult } from '../../../src/core/sources/hierarchy';
 
 const NOW = 1_800_000_000_000;
 const RID = 'jira-ticket-title';
@@ -698,5 +699,339 @@ describe('GitHub issue projects: #N titles, disambiguated when two would collide
       for (const g of ['#12', 'web#12', 'web#12 · Fix login']) expect(alone.titleMatches?.(g)).toBe(false);
       expect(alone.titleMatches?.('acme/web#12')).toBe(true);
     });
+  });
+});
+
+describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', () => {
+  const UP = { when: true, via: ['jira.parent'] };
+  /** `r` with `rollUp` on each of its assignProject actions. */
+  const rolling = (r: Recipe): Recipe => ({ ...r, rules: r.rules.map((x) => ({
+    ...x, actions: x.actions.map((a) => ('assignProject' in a ? { assignProject: { ...a.assignProject, rollUp: UP } } : a)),
+  })) } as Recipe);
+  const roll = ((): Program => {
+    const c: Config = { ...defaultConfig(), recipes: [{ id: RID, enabled: true, params: {}, source: 'builtin' }] };
+    const { program: p, errors } = compileProgram(c, { [RID]: rolling(recipe) });
+    expect(errors).toEqual([]);
+    return p;
+  })();
+  const S8 = 'https://acme.atlassian.net/browse/SCRUM-8';
+  const ticket8 = (o: Partial<TabSnap> = {}) => tab(1, S8, '[SCRUM-8] Story eight - Jira', o);
+  const pr8 = tab(2, PR, 'SCRUM-8 fix login');
+  const root = (id: string, summary?: string): WalkResult =>
+    ({ root: { kind: 'jira-key', id }, path: [], via: ['jira.parent'], ...(summary !== undefined && { summary }) });
+  /** A fake walk over key → answer; a key not listed is unknown. */
+  const walkOf = (m: Record<string, WalkResult>) => vi.fn((ref: Ref): WalkResult => m[ref.id] ?? { unknown: true });
+  const rolled = (s: Snapshot, m: Record<string, WalkResult>, o: Partial<ResolveInput> = {}) => {
+    const walk = walkOf(m);
+    const r = resolve(s, { program: roll, rollUp: { walk }, ...o });
+    return { r, walk };
+  };
+
+  it('a ticket SCRUM-8 under epic SCRUM-5 creates SCRUM-5, titled with the epic\'s summary, never the story\'s', () => {
+    const { r, walk } = rolled(snapOf(ticket8()), { 'SCRUM-8': root('SCRUM-5', 'Epic five') });
+    expect(r.assignments.get(1)).toEqual({ projectId: `${RID}:SCRUM-5`, key: 'SCRUM-5', via: 'rule', ruleKey: `${RID}/ticket`, index: 0, ownKey: 'SCRUM-8' });
+    expect(r.created).toEqual([project('SCRUM-5', { createdAt: NOW, updatedAt: NOW })]);
+    expect(r.summaries).toEqual(new Map([[`${RID}:SCRUM-5`, 'Epic five']]));
+    // EG-R7: the walk gets the candidate's tab.
+    expect(walk).toHaveBeenCalledWith({ kind: 'jira-key', id: 'SCRUM-8' }, ['jira.parent'], expect.objectContaining({ id: 1 }));
+    // No root summary: no summary at all (not the story's).
+    expect(rolled(snapOf(ticket8()), { 'SCRUM-8': root('SCRUM-5') }).r.summaries).toEqual(new Map());
+    expect(r.rollUpPending).toEqual(new Set());
+    expect(r.rollUpHeld).toEqual(new Set());
+  });
+
+  it('a root that is the own key (an epic\'s own tab) stays own: no ownKey, the tab\'s summary', () => {
+    const { r } = rolled(snapOf(ticket8()), { 'SCRUM-8': root('SCRUM-8') });
+    expect(r.assignments.get(1)).toEqual({ projectId: `${RID}:SCRUM-8`, key: 'SCRUM-8', via: 'rule', ruleKey: `${RID}/ticket`, index: 0 });
+    expect(r.summaries).toEqual(new Map([[`${RID}:SCRUM-8`, 'Story eight']]));
+  });
+
+  it('a PR naming SCRUM-8 joins an existing SCRUM-5; with SCRUM-5 absent it needs its own key\'s prefix confirmed', () => {
+    const m = { 'SCRUM-8': root('SCRUM-5', 'Epic five') };
+    const joined = rolled(snapOf(pr8), m, { projects: [project('SCRUM-5')] }).r;
+    expect(joined.assignments.get(2)).toEqual({ projectId: `${RID}:SCRUM-5`, key: 'SCRUM-5', via: 'rule', ruleKey: `${RID}/pr`, index: 1, ownKey: 'SCRUM-8' });
+    expect(joined.created).toEqual([]);
+    const none = rolled(snapOf(pr8), m).r;
+    expect(none.assignments.size).toBe(0);
+    expect(none.created).toEqual([]);
+    const allowed = rolled(snapOf(pr8), m, { allowPrefixes: ['SCRUM'] }).r;
+    expect(allowed.assignments.get(2)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-8' });
+    expect(allowed.created.map((p) => p.id)).toEqual([`${RID}:SCRUM-5`]);
+    expect(allowed.summaries).toEqual(new Map([[`${RID}:SCRUM-5`, 'Epic five']]));
+  });
+
+  it('prefix confirmation checks the own key, not the root\'s', () => {
+    const pr = tab(2, PR, 'ABC-8 fix');
+    const m = { 'ABC-8': root('SCRUM-5') };
+    expect(rolled(snapOf(pr), m, { allowPrefixes: ['SCRUM'] }).r.assignments.size).toBe(0);
+    expect(rolled(snapOf(pr), m, { allowPrefixes: ['ABC'] }).r.assignments.get(2)?.projectId).toBe(`${RID}:SCRUM-5`);
+  });
+
+  it('Revision 4: pending: a ticket tab with no sticky membership waits where it is, ungrouped or in the group it opened in, with no timer', () => {
+    const m: Record<string, WalkResult> = { 'SCRUM-8': { pending: true, need: ['SCRUM-6'] } };
+    for (const groupId of [-1, 7]) {
+      const held = rolled(snapOf(ticket8({ groupId })), m).r;
+      expect(held.assignments.size).toBe(0);
+      expect(held.created).toEqual([]);
+      expect(held.sticky.size).toBe(0);
+      expect(held.rollUpHeld).toEqual(new Set([1]));
+      expect(held.rollUpPending).toEqual(new Set(['SCRUM-6']));
+    }
+    // Its PR is never held (Revision 3): with no project and no confirmed prefix, it stays free.
+    const withPr = rolled(snapOf(ticket8(), pr8), m).r;
+    expect(withPr.rollUpHeld).toEqual(new Set([1]));
+    expect(withPr.assignments.has(2)).toBe(false);
+  });
+
+  it('pending: a ticket tab its own key\'s project excludes is never held; it joins its next candidate at once', () => {
+    // SCRUM-8's project excludes the ticket's URL (the user took the tab out of it), so its create candidate never
+    // applies; a lower non-create rule names ZZZ-1 from the title, an existing project. Pending root: the tab
+    // joins ZZZ-1 at once instead of waiting for a root it can never use.
+    const r2: Recipe = rolling({ ...recipe, rules: [
+      recipe.rules[0]!,
+      { id: 'late', name: 'late', enabled: true, match: { url: '*.atlassian.net/browse/*' }, extract: { key: { from: 'title', jiraKey: {} } }, actions: [{ assignProject: { key: '{key}' } }] },
+    ] });
+    const c: Config = { ...defaultConfig(), recipes: [{ id: RID, enabled: true, params: {}, source: 'builtin' }] };
+    const { program: p, errors } = compileProgram(c, { [RID]: r2 });
+    expect(errors).toEqual([]);
+    const m: Record<string, WalkResult> = { 'SCRUM-8': { pending: true, need: ['SCRUM-6'] } };
+    const out = project('SCRUM-8', { excluded: [S8] });
+    const joins = rolled(snapOf(ticket8({ title: 'ZZZ-1 mentioned' })), m, { program: p, projects: [out, project('ZZZ-1')] }).r;
+    expect(joins.rollUpHeld).toEqual(new Set());
+    expect(joins.assignments.get(1)).toMatchObject({ projectId: `${RID}:ZZZ-1`, ruleKey: `${RID}/late` });
+    // Nothing else resolves: it stays free, not held either.
+    const free = rolled(snapOf(ticket8()), m, { projects: [out] }).r;
+    expect(free.rollUpHeld).toEqual(new Set());
+    expect(free.assignments.size).toBe(0);
+  });
+
+  it('Revision 3: a PR whose walk has no answer is resolved as today: own key, nothing queued, never held', () => {
+    // A PR reads the cache only (spec "Where the roll-up runs"): its key's walk never queues a lookup nor holds the tab.
+    for (const answer of [{ pending: true, need: ['SCRUM-6'] }, { unknown: true }] as WalkResult[]) {
+      const m = { 'SCRUM-8': answer };
+      const runs = [
+        { o: {}, check: (r: ReturnType<typeof resolve>) => expect(r.assignments.size).toBe(0) },
+        { o: { projects: [project('SCRUM-8')] }, check: (r: ReturnType<typeof resolve>) =>
+          expect(r.assignments.get(2)).toEqual({ projectId: `${RID}:SCRUM-8`, key: 'SCRUM-8', via: 'rule', ruleKey: `${RID}/pr`, index: 1 }) },
+        { o: { allowPrefixes: ['SCRUM'] }, check: (r: ReturnType<typeof resolve>) => expect(r.created.map((p) => p.id)).toEqual([`${RID}:SCRUM-8`]) },
+      ];
+      for (const { o, check } of runs) {
+        const { r } = rolled(snapOf(pr8), m, o);
+        check(r);
+        expect(r.rollUpPending).toEqual(new Set());
+        expect(r.rollUpHeld).toEqual(new Set());
+      }
+    }
+  });
+
+  it('Revision 3: a PR with a cached root joins it whatever its prefix; its stale steps are not refetched', () => {
+    // KAFKA-1234 is in the cache (a ticket tab asked for it): the PR follows it, though KAFKA is no confirmed prefix.
+    const pr = tab(2, PR, 'Port KAFKA-1234 to 3.x');
+    const P5 = `${RID}:SCRUM-5`;
+    const { r, walk } = rolled(snapOf(pr), { 'KAFKA-1234': { ...root('SCRUM-5'), need: ['KAFKA-1234'] } }, { projects: [project('SCRUM-5')] });
+    expect(walk).toHaveBeenCalledWith({ kind: 'jira-key', id: 'KAFKA-1234' }, ['jira.parent'], expect.objectContaining({ id: 2 }));
+    expect(r.assignments.get(2)).toMatchObject({ projectId: P5, ownKey: 'KAFKA-1234' });
+    expect(r.rollUpPending).toEqual(new Set());
+    // Control: a ticket tab's stale steps are queued for a refetch (R46).
+    const ticket = rolled(snapOf(ticket8()), { 'SCRUM-8': { ...root('SCRUM-5'), need: ['SCRUM-6'] } }).r;
+    expect(ticket.rollUpPending).toEqual(new Set(['SCRUM-6']));
+  });
+
+  it('unknown: the own key, not pending', () => {
+    const { r } = rolled(snapOf(ticket8()), {});
+    expect(r.assignments.get(1)).toEqual({ projectId: `${RID}:SCRUM-8`, key: 'SCRUM-8', via: 'rule', ruleKey: `${RID}/ticket`, index: 0 });
+    expect(r.rollUpPending).toEqual(new Set());
+    expect(r.rollUpHeld).toEqual(new Set());
+  });
+
+  it('R12-CYCLE: unknown naming stale steps due a refetch: the own key, never held, and the keys are queued', () => {
+    const { r } = rolled(snapOf(ticket8()), { 'SCRUM-8': { unknown: true, need: ['SCRUM-6'] } });
+    expect(r.assignments.get(1)).toEqual({ projectId: `${RID}:SCRUM-8`, key: 'SCRUM-8', via: 'rule', ruleKey: `${RID}/ticket`, index: 0 });
+    expect(r.rollUpPending).toEqual(new Set(['SCRUM-6']));
+    expect(r.rollUpHeld).toEqual(new Set());
+  });
+
+  it('an archived own key stops the roll-up: the candidate keeps its own key and the walk is not asked', () => {
+    const { r, walk } = rolled(snapOf(ticket8()), { 'SCRUM-8': root('SCRUM-5') }, { archived: new Set([`${RID}:SCRUM-8`]) });
+    expect(walk).not.toHaveBeenCalled();
+    // Its archived project (the engine's holdArchived holds the tab out, "Archived: reopen?").
+    expect(r.assignments.get(1)?.projectId).toBe(`${RID}:SCRUM-8`);
+  });
+
+  it('Review Focus 5 (EG-R2): a story whose root epic is archived is assigned to the archived epic, which holds it out', () => {
+    const s6 = tab(1, 'https://acme.atlassian.net/browse/SCRUM-6', '[SCRUM-6] Story six - Jira');
+    const { r } = rolled(snapOf(s6), { 'SCRUM-6': root('SCRUM-5', 'Epic five') }, { archived: new Set([`${RID}:SCRUM-5`]) });
+    expect(r.assignments.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-6' });
+    expect(r.assignments.get(1)?.projectId).not.toBe(`${RID}:SCRUM-6`);
+  });
+
+  it('no rollUp input, or a candidate without rollUp: today\'s result', () => {
+    const r = resolve(snapOf(ticket8()), { program: roll });
+    expect(r.assignments.get(1)).toEqual({ projectId: `${RID}:SCRUM-8`, key: 'SCRUM-8', via: 'rule', ruleKey: `${RID}/ticket`, index: 0 });
+    expect(r.rollUpPending).toEqual(new Set());
+    expect(r.rollUpHeld).toEqual(new Set());
+    const walk = walkOf({ 'SCRUM-8': root('SCRUM-5') });
+    const plain = resolve(snapOf(ticket8()), { rollUp: { walk } });
+    expect(walk).not.toHaveBeenCalled();
+    expect(plain.assignments.get(1)?.projectId).toBe(`${RID}:SCRUM-8`);
+  });
+
+  it('a sticky tab in its own key\'s project moves to the root once the walk answers', () => {
+    // The pass before the toggle (no walk) made the tab sticky in SCRUM-8.
+    const { sticky } = resolve(snapOf(ticket8()), { program: roll });
+    expect(sticky.get(1)?.projectId).toBe(`${RID}:SCRUM-8`);
+    const { r } = rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': root('SCRUM-5') }, { projects: [project('SCRUM-8')], sticky });
+    expect(r.assignments.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-8' });
+    expect(r.sticky.get(1)?.projectId).toBe(`${RID}:SCRUM-5`);
+  });
+
+  it('a sticky tab in its root\'s project stays there while the walk is pending (no bounce to its own key)', () => {
+    const a = rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': root('SCRUM-5') }).r;
+    expect(a.sticky.get(1)?.projectId).toBe(`${RID}:SCRUM-5`);
+    for (const groupId of [7, -1]) {
+      const { r } = rolled(snapOf(ticket8({ groupId })), { 'SCRUM-8': { pending: true, need: ['SCRUM-8'] } }, { projects: a.created, sticky: a.sticky });
+      expect(r.assignments.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-8' });
+      expect(r.created).toEqual([]);
+      expect(r.rollUpHeld).toEqual(new Set());
+      expect(r.rollUpPending).toEqual(new Set(['SCRUM-8']));
+    }
+  });
+
+  it('R2-CR-I1: a sticky tab in its root\'s project stays there while the walk is unknown', () => {
+    const a = rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': root('SCRUM-5') }).r;
+    expect(a.sticky.get(1)?.projectId).toBe(`${RID}:SCRUM-5`);
+    // The walk can no longer be answered (the connection removed), or a cycle names stale steps due a refetch.
+    for (const answer of [{ unknown: true }, { unknown: true, need: ['SCRUM-8'] }] as WalkResult[]) {
+      const { r } = rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': answer }, { projects: a.created, sticky: a.sticky });
+      expect(r.assignments.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-8' });
+      expect(r.created).toEqual([]);
+      expect(r.rollUpHeld).toEqual(new Set());
+      expect(r.rollUpPending).toEqual(new Set('need' in answer ? answer.need : []));
+    }
+  });
+
+  it('R4-ARCHIVED (EG-R22): turning grouping on keeps a sticky story tab in its own project when its epic is archived, cached or not', () => {
+    const s6 = tab(1, 'https://acme.atlassian.net/browse/SCRUM-6', '[SCRUM-6] Story six - Jira', { groupId: 7 });
+    // Before the toggle: the rule without rollUp made the tab sticky in SCRUM-6.
+    const before = resolve(snapOf(s6));
+    expect(before.sticky.get(1)?.projectId).toBe(`${RID}:SCRUM-6`);
+    const o = { projects: [project('SCRUM-6')], sticky: before.sticky, archived: new Set([`${RID}:SCRUM-5`]) };
+    // Warm cache: the walk answers the archived epic at once (the rule's signature changed with rollUp).
+    const warm = rolled(snapOf(s6), { 'SCRUM-6': root('SCRUM-5', 'Epic five') }, o).r;
+    expect(warm.assignments.get(1)).toEqual({ projectId: `${RID}:SCRUM-6`, key: 'SCRUM-6', via: 'rule', ruleKey: `${RID}/ticket`, index: 0 });
+    expect(warm.created).toEqual([]);
+    expect(warm.sticky.get(1)?.projectId).toBe(`${RID}:SCRUM-6`);
+    // Control: cold cache (pending) keeps it, and so does the next pass once the walk answers.
+    const cold = rolled(snapOf(s6), { 'SCRUM-6': { pending: true, need: ['SCRUM-6'] } }, o).r;
+    expect(cold.assignments.get(1)?.projectId).toBe(`${RID}:SCRUM-6`);
+    const next = rolled(snapOf(s6), { 'SCRUM-6': root('SCRUM-5') }, { ...o, sticky: cold.sticky }).r;
+    expect(next.assignments.get(1)?.projectId).toBe(`${RID}:SCRUM-6`);
+    // The epic unarchived: the tab moves to it (the roll-up resumes).
+    const back = rolled(snapOf(s6), { 'SCRUM-6': root('SCRUM-5') }, { projects: [project('SCRUM-6')], sticky: warm.sticky }).r;
+    expect(back.assignments.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-6' });
+  });
+
+  it('R9-ARCHIVEDMOVE: a rolled story kept in its epic by the fallback keeps the ownKey that rolled it in', () => {
+    // SCRUM-8 is sticky in epic SCRUM-5 (ownKey SCRUM-8).
+    const a = rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': root('SCRUM-5') }).r;
+    expect(a.sticky.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-8' });
+    const o = { projects: [...a.created], sticky: a.sticky };
+    const kept = (r: ReturnType<typeof resolve>): void => {
+      expect(r.assignments.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-8' });
+      expect(r.sticky.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-5`, ownKey: 'SCRUM-8' });
+      expect(r.created).toEqual([]);
+    };
+    // The story moved to epic SCRUM-9, whose project is archived: it stays in SCRUM-5 (EG-R22), still as SCRUM-8.
+    kept(rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': root('SCRUM-9') }, { ...o, archived: new Set([`${RID}:SCRUM-9`]) }).r);
+    // ... or SCRUM-9's project excludes the tab's URL (the user took it out).
+    kept(rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': root('SCRUM-9') }, { ...o, projects: [...a.created, project('SCRUM-9', { excluded: [a.sticky.get(1)!.url] })] }).r);
+    // ... or the story left every epic and its own project is archived.
+    kept(rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': root('SCRUM-8') }, { ...o, archived: new Set([`${RID}:SCRUM-8`]) }).r);
+    // A second pass from the kept sticky entry still keeps it (the ownKey sticks).
+    const once = rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': root('SCRUM-9') }, { ...o, archived: new Set([`${RID}:SCRUM-9`]) }).r;
+    kept(rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': root('SCRUM-9') }, { ...o, sticky: once.sticky, archived: new Set([`${RID}:SCRUM-9`]) }).r);
+    // Control: SCRUM-9 unarchived, the story moves to it.
+    expect(rolled(snapOf(ticket8({ groupId: 7 })), { 'SCRUM-8': root('SCRUM-9') }, o).r.assignments.get(1)).toMatchObject({ projectId: `${RID}:SCRUM-9`, ownKey: 'SCRUM-8' });
+  });
+
+  describe('either variant (title key, else branch key)', () => {
+    const JT = 'jira-ticket-either';
+    const either = ((): Program => {
+      const c: Config = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: r.id === JT })) };
+      const b = builtinRecipes();
+      const { program: p, errors } = compileProgram(c, { ...b, [JT]: rolling(b[JT]!) });
+      expect(errors).toEqual([]);
+      return p;
+    })();
+    const facts = (id: number): Partial<TabFacts> => (id !== 2 ? {} : {
+      source: Object.fromEntries(either.rules.filter((r) => r.rule.source?.query === 'github.pull_request')
+        .map((r) => [r.key, { data: pickFields({ headRefName: 'feature/scrum-9-login', state: 'open' } as never, r.rule.source!.fields) }])),
+    } as Partial<TabFacts>);
+    const run = (title: string, m: Record<string, WalkResult>) => {
+      const walk = walkOf(m);
+      return resolve(snapOf(tab(2, 'https://github.com/acme/api/pull/5', title)), {
+        program: either, facts, allowPrefixes: ['SCRUM'], rollUp: { walk },
+      });
+    };
+
+    it('title key pending, branch key rolled: the title key wins on its own key at once, never held', () => {
+      const m: Record<string, WalkResult> = { 'SCRUM-8': { pending: true, need: ['SCRUM-8'] }, 'SCRUM-9': root('SCRUM-5') };
+      const r = run('SCRUM-8 fix login', m);
+      expect(r.assignments.get(2)).toMatchObject({ projectId: `${JT}:SCRUM-8` });
+      expect(r.assignments.get(2)).not.toHaveProperty('ownKey');
+      expect(r.rollUpHeld).toEqual(new Set());
+      expect(r.rollUpPending).toEqual(new Set());
+    });
+
+    it('an unanswered title key that cannot resolve passes to the branch key', () => {
+      // ABC-8 (title) has no answer and its prefix is unconfirmed, so it cannot resolve on its own key: the branch's
+      // SCRUM-9 resolves, rolled up to SCRUM-5. Nothing is queued or held for a PR (Revision 3).
+      const r = run('ABC-8 fix login', { 'ABC-8': { pending: true, need: ['ABC-8'] }, 'SCRUM-9': root('SCRUM-5') });
+      expect(r.assignments.get(2)).toMatchObject({ projectId: `${JT}:SCRUM-5`, key: 'SCRUM-5', ownKey: 'SCRUM-9' });
+      expect(r.rollUpHeld).toEqual(new Set());
+      expect(r.rollUpPending).toEqual(new Set());
+    });
+
+    it('R8-PRKEY: a sticky PR keeps the branch key that rolled it as its ownKey, never an unresolved title key', () => {
+      const pr = (groupId = -1) => tab(2, 'https://github.com/acme/api/pull/5', 'OPS-77 follow-up', { groupId });
+      const go = (m: Record<string, WalkResult>, o: Partial<ResolveInput> = {}) =>
+        resolve(snapOf(pr(7)), { program: either, facts, allowPrefixes: ['SCRUM'], rollUp: { walk: walkOf(m) }, ...o });
+      // Pass 1: OPS-77 (title) has no answer yet and OPS is unconfirmed; the branch's SCRUM-9 rolls the tab into SCRUM-5.
+      const a = go({ 'OPS-77': { pending: true, need: ['OPS-77'] }, 'SCRUM-9': root('SCRUM-5') });
+      expect(a.assignments.get(2)).toMatchObject({ projectId: `${JT}:SCRUM-5`, ownKey: 'SCRUM-9' });
+      // Pass 2..: OPS-77 pending, failed, or retryable; SCRUM-9 still rolled, or its own walk failed too (EG-R36).
+      for (const ops of [{ pending: true, need: ['OPS-77'] }, { unknown: true }, { unknown: true, need: ['OPS-77'] }] as WalkResult[]) {
+        for (const s9 of [root('SCRUM-5'), { unknown: true }] as WalkResult[]) {
+          const r = go({ 'OPS-77': ops, 'SCRUM-9': s9 }, { projects: a.created, sticky: a.sticky });
+          // Stays in SCRUM-5 (no bounce), credited to SCRUM-9: OPS-77 is never the project's key.
+          expect(r.assignments.get(2)).toMatchObject({ projectId: `${JT}:SCRUM-5`, ownKey: 'SCRUM-9' });
+          expect(r.created).toEqual([]);
+        }
+      }
+    });
+  });
+});
+
+describe('projectKeyFor', () => {
+  const c = { key: 'SCRUM-8', ruleKey: `${RID}/ticket`, index: 0, create: true, rollUp: { kind: 'jira-key' as const, via: ['jira.parent'] } };
+  const rootOf = (id: string, summary?: string) => (): WalkResult => ({ root: { kind: 'jira-key', id }, path: [], via: [], ...(summary !== undefined && { summary }) });
+  it('rolled, pending (with the walk\'s need), unknown, own', () => {
+    expect(projectKeyFor(c, RID, { walk: rootOf('SCRUM-5', 'Epic') })).toEqual({ key: 'SCRUM-5', summary: 'Epic', state: 'rolled' });
+    expect(projectKeyFor(c, RID, { walk: () => ({ pending: true, need: ['SCRUM-6'] }) })).toEqual({ key: 'SCRUM-8', state: 'pending', need: ['SCRUM-6'] });
+    expect(projectKeyFor(c, RID, { walk: () => ({ unknown: true }) })).toEqual({ key: 'SCRUM-8', state: 'unknown' });
+    expect(projectKeyFor(c, RID, { walk: () => ({ unknown: true, need: ['SCRUM-6'] }) })).toEqual({ key: 'SCRUM-8', state: 'unknown', need: ['SCRUM-6'] });
+    expect(projectKeyFor(c, RID, {})).toEqual({ key: 'SCRUM-8', state: 'own' });
+    const plain = { key: c.key, ruleKey: c.ruleKey, index: c.index, create: c.create };
+    expect(projectKeyFor(plain, RID, { walk: rootOf('SCRUM-5') })).toEqual({ key: 'SCRUM-8', state: 'own' });
+  });
+  it('R3-REPARENT: a root walk naming stale steps passes its need on, state unchanged (own or rolled: never held)', () => {
+    const stale = (id: string) => (): WalkResult => ({ root: { kind: 'jira-key', id }, path: [], via: [], need: ['SCRUM-6'] });
+    expect(projectKeyFor(c, RID, { walk: stale('SCRUM-5') })).toEqual({ key: 'SCRUM-5', state: 'rolled', need: ['SCRUM-6'] });
+    expect(projectKeyFor(c, RID, { walk: stale('SCRUM-8') })).toEqual({ key: 'SCRUM-8', state: 'own', need: ['SCRUM-6'] });
+  });
+  it('an archived own project stops the roll-up', () => {
+    const walk = vi.fn(rootOf('SCRUM-5'));
+    expect(projectKeyFor(c, RID, { walk, archived: new Set([`${RID}:SCRUM-8`]) })).toEqual({ key: 'SCRUM-8', state: 'own' });
+    expect(walk).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import { isMap, isScalar, isSeq, LineCounter, parseDocument, stringify, type Node as YamlNode } from 'yaml';
 import type { Rule } from '../../core/lang/types';
 import { validateRule } from '../../core/lang/schema';
+import { userRuleProblems } from '../../core/config/rule-problems';
 
 // ---- M2 T15: YAML view ----
 
@@ -36,7 +37,7 @@ function lineOfPath(doc: ReturnType<typeof parseDocument>, segs: string[], lc: L
 
 /**
  * Parses the YAML view: syntax errors, then validateRule (schema, then the pattern / regex / duration / template
- * post-checks). Each error carries the line of the node its path names; an unknown key points at that key.
+ * post-checks), then the user-rule-only checks (userRuleProblems). Each error carries the line of the node its path names; an unknown key points at that key.
  */
 export function yamlToRule(s: string): YamlRuleResult {
   const lc = new LineCounter();
@@ -45,7 +46,9 @@ export function yamlToRule(s: string): YamlRuleResult {
     return { ok: false, errors: doc.errors.map((e) => ({ line: lc.linePos(e.pos[0]).line, message: e.message.split('\n')[0]! })) };
   }
   if (!isMap(doc.contents)) return { ok: false, errors: [{ line: 1, message: 'A rule must be a mapping (id, name, enabled, match, actions)' }] };
-  const v = validateRule(doc.toJS({ maxAliasCount: 100 }));
+  const r = validateRule(doc.toJS({ maxAliasCount: 100 }));
+  const user = r.ok ? userRuleProblems(r.rule) : []; // EG-R20: a user rule never carries rollUp
+  const v = r.ok && user.length ? { ok: false as const, errors: user } : r;
   if (v.ok) return { ok: true, rule: v.rule };
   return {
     ok: false,

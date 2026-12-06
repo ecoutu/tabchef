@@ -38,6 +38,10 @@
 // config.recipes is reported and skipped (M3-R17); enabling one through recipes.enable turns the others off
 // (conflictingRecipes).
 //
+// Jira epic grouping: `assignProject.rollUp` is recipe-only too (inside assignProject). Its `when` is a typed leaf; after
+// substitution a rollUp whose `when` is not true is dropped, so a toggle that is off compiles to today's actions. Each
+// recipe's first enabled one fills Program.rollUp[recipeId] (ref kind from the key's jiraKey extract, and `via`).
+//
 // Errors: a broken recipe (unknown body, bad param, unknown placeholder, invalid rule, bad urlTransform) is reported
 // in `errors` and skipped as a whole (rules, tables, views, needs); a broken user rule is reported and skipped alone.
 //
@@ -45,7 +49,7 @@
 // (src/core/match/pattern.ts); validation here warms the URL pattern cache. Memoizing whole Programs is the
 // engine's job (ProgramCache, T6).
 import { globHost } from '../match/pattern';
-import { formatSchemaError, regexProblem, ruleProblems, type Tables } from '../config/rule-problems';
+import { formatSchemaError, regexProblem, rollUpKind, ruleProblems, type Tables } from '../config/rule-problems';
 import { validateRule } from '../config/validate-config.generated.js';
 import { foldParams } from './cond';
 import { DURATION, parseDuration } from './duration';
@@ -280,6 +284,21 @@ function ruleErrors(rule: unknown, tables: Tables, params?: ReadonlySet<string>)
   return ruleProblems(rule as Rule, tables, params).map((p) => `${p.path} ${p.message}`);
 }
 
+/**
+ * `r` without each `assignProject.rollUp` whose `when` is not true (validated: a boolean), so a roll-up turned off
+ * compiles to exactly the action it had before rollUp existed (ruleSig and sticky membership unchanged).
+ */
+function withRollUpsOn(r: Rule): Rule {
+  if (!r.actions.some((a) => 'assignProject' in a && a.assignProject.rollUp && a.assignProject.rollUp.when !== true)) return r;
+  const actions = r.actions.map((a) => {
+    if (!('assignProject' in a) || !a.assignProject.rollUp || a.assignProject.rollUp.when === true) return a;
+    const rest = { ...a.assignProject };
+    delete rest.rollUp;
+    return { assignProject: rest };
+  });
+  return { ...r, actions };
+}
+
 interface Candidate { id: string; source: RecipeRef['source']; body: Recipe; ref: RecipeRef; values: Record<string, unknown>; defs: Record<string, ParamDef> }
 
 /**
@@ -433,9 +452,16 @@ export function compileProgram(
       if (es.length) (turnedOn ? errors : errs).push({ key, error: es.join('; ') });
       else {
         const match = foldParams(r.match, c.values); // validated first: the folded constants are runtime-only
-        rules.push(match === r.match ? r : { ...r, match });
+        rules.push(withRollUpsOn(match === r.match ? r : { ...r, match }));
       }
     });
+    // Program.rollUp is one policy per recipe, so when any assignProject rolls up, every one must roll up with the
+    // same via; otherwise a non-rolling rule would keep a ticket's tabs on its own key while a rolling one moves them.
+    const assigns = rules.flatMap((r) => r.actions.flatMap((a) => ('assignProject' in a ? [a.assignProject.rollUp] : [])));
+    const viaOf = (u: (typeof assigns)[number]) => (u?.when === true ? JSON.stringify(u.via ?? null) : undefined);
+    if (assigns.some((u) => u?.when === true) && new Set(assigns.map(viaOf)).size > 1) {
+      errs.push({ key: c.id, error: 'rollUp: every assignProject rule of a recipe must roll up the same way (same via)' });
+    }
     if (errs.length) errors.push(...errs);
     else recipes.push({ c, rules });
   }
@@ -497,6 +523,18 @@ export function compileProgram(
     return { ...PROJECT_DEFAULTS, placement: [...PROJECT_DEFAULTS.placement], ...given, key: p.key, title: p.title, color: p.color, container: p.container, join: p.join, recipeId: c.id }; // unknown fields dropped
   });
   const params = Object.fromEntries(survivors.filter((c) => Object.keys(c.values).length > 0).map((c) => [c.id, c.values]));
+  // Jira epic grouping: each recipe's rollUp, the same on all its assignProject rules (checked above; the key's ref kind by ruleProblems).
+  const rollUp: NonNullable<Program['rollUp']> = {};
+  for (const { c, rules } of recipes) {
+    for (const r of rules) {
+      for (const a of r.actions) {
+        if (own(rollUp, c.id) || !('assignProject' in a) || a.assignProject.rollUp?.when !== true) continue;
+        const kind = rollUpKind(r, a.assignProject);
+        const via = a.assignProject.rollUp.via;
+        if (kind) rollUp[c.id] = { kind, ...(via && { via: [...via] }) };
+      }
+    }
+  }
   // M3-R75 / M3-R78: the sources.refresh period, only from recipes that declare `refreshEvery` as a duration param.
   const refreshEvery = Object.fromEntries(survivors
     .filter((c) => own(c.defs, 'refreshEvery') && c.defs.refreshEvery?.type === 'duration' && typeof c.values.refreshEvery === 'string')
@@ -512,6 +550,7 @@ export function compileProgram(
       ...(Object.keys(levels).length && { levels }),
       ...(projects.length && { projects }),
       ...(Object.keys(params).length && { params }),
+      ...(Object.keys(rollUp).length && { rollUp }),
       ...(Object.keys(refreshEvery).length && { refreshEvery }),
       dryRun: config.dryRun === true,
     },

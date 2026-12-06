@@ -253,6 +253,21 @@ describe('evaluateTab: M3 T1 fields and projects', () => {
     expect(keys(fb('{a}', '{a}'))).toEqual(['42']);
     expect(keys(fb('{b}', '{b}'))).toBeUndefined();
   });
+  it('Jira epic grouping: candidates of an enabled rollUp carry its ref kind and via, for key and fallbackKey', () => {
+    const x = { extract: { a: { from: 'url' as const, jiraKey: {} }, b: { from: 'title' as const, jiraKey: {} } } };
+    const params = { on: { type: 'boolean' as const, default: false, label: 'On' } };
+    const b = { p: recipe('p', [rule('r', { url: 'acme.atlassian.net/*' }, [{ assignProject: { key: '{a}', fallbackKey: '{b}', rollUp: { when: '{params.on}' as unknown as boolean, via: ['jira.parent'] } } }], x)], { project, params }) };
+    const f = facts({ url: 'https://acme.atlassian.net/browse/SCRUM-8', title: 'SCRUM-9 Fix it' });
+    const on = ev(config({ recipes: [ref('p', { params: { on: true } })] }), f, b).project;
+    const up = { kind: 'jira-key', via: ['jira.parent'] };
+    expect(on).toEqual([
+      { key: 'SCRUM-8', ruleKey: 'p/r', index: 0, create: false, rollUp: up },
+      { key: 'SCRUM-9', ruleKey: 'p/r', index: 0, create: false, rollUp: up },
+    ]);
+    const off = ev(config({ recipes: [ref('p', { params: { on: false } })] }), f, b).project;
+    expect(off?.map((c) => c.key)).toEqual(['SCRUM-8', 'SCRUM-9']);
+    for (const c of off ?? []) expect(c).not.toHaveProperty('rollUp');
+  });
   it('a key that renders empty is skipped; no candidates leaves project undefined', () => {
     const b = { p: recipe('p', [rule('a', { url: 'github.com/*' }, [assign('{t}')], { extract: { t: { from: 'title', regex: '^(zzz)' } } })], { project }) };
     expect(ev(config({ recipes: [ref('p')] }), facts(), b).project).toBeUndefined();

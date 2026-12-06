@@ -4,6 +4,8 @@ import {
   matchPatternProblem, recipeJsonSchema, ruleJsonSchema, validateRecipe, validateRule,
 } from '../../../src/core/lang/schema';
 import type { Recipe, Rule } from '../../../src/core/lang/types';
+import { defaultConfig } from '../../../src/core/config/defaults';
+import { validateConfig } from '../../../src/core/config/schema';
 
 const rule = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 'r', name: 'R', enabled: true, match: { url: 'github.com/*' }, actions: [{ group: { title: 'GH', color: 'blue' } }], ...over,
@@ -261,6 +263,44 @@ describe('validateRule', () => {
   });
   it('placeholders are not allowed in a plain rule', () => {
     expect(validateRule(rule({ actions: [{ group: { title: 'T', color: 'red', collapsed: '{params.c}' } }] })).ok).toBe(false);
+  });
+});
+
+describe('assignProject.rollUp (Jira epic grouping)', () => {
+  const jira = { key: { from: 'url', jiraKey: {} } };
+  const roll = (rollUp: unknown, over: Record<string, unknown> = {}) =>
+    rule({ extract: jira, actions: [{ assignProject: { key: '{key}', rollUp } }], ...over });
+  const userConfig = (r: Record<string, unknown>) => ({ ...defaultConfig(), rules: [r], order: ['user/r'] });
+  it('a boolean when and known via names are accepted', () => {
+    expect(errorsOf(validateRule(roll({ when: true })))).toEqual([]);
+    expect(errorsOf(validateRule(roll({ when: false, via: ['jira.parent'] })))).toEqual([]);
+  });
+  it('in a user-rule config: a non-boolean when, an empty via, an unknown key or a missing when fail validation', () => {
+    // EG-R20: even a well-formed rollUp is refused on a user rule (older builds reject the synced config).
+    expect(validateConfig(userConfig(roll({ when: true }))).ok).toBe(false);
+    for (const bad of [{ when: 'yes' }, { when: true, via: [] }, { when: true, depth: 2 }, { via: ['jira.parent'] }, { when: true, via: [''] }]) {
+      expect(validateConfig(userConfig(roll(bad))).ok, JSON.stringify(bad)).toBe(false);
+      expect(validateRule(roll(bad)).ok, JSON.stringify(bad)).toBe(false);
+    }
+  });
+  it('a recipe may fill when from a boolean param placeholder', () => {
+    const params = { groupByEpic: { type: 'boolean', default: false, label: 'Group by epic' } };
+    const project = { key: '{key}', title: '{key}', color: 'blue', container: 'group', join: ['rules'] };
+    expect(errorsOf(validateRecipe(recipe({ params, project, rules: [roll({ when: '{params.groupByEpic}' })] })))).toEqual([]);
+  });
+  it('a via name that is not a parent hierarchy source is a problem naming it (EG-R8)', () => {
+    const r = validateRule(roll({ when: true, via: ['jira.parent', 'nope'] }));
+    expect(at(r, '/actions/0/assignProject/rollUp/via/1').map((e) => e.message)).toEqual([expect.stringContaining('nope')]);
+    expect(at(r, '/actions/0/assignProject/rollUp/via/0')).toEqual([]);
+  });
+  it('the key (and fallbackKey) must each be exactly a jiraKey extract', () => {
+    const msg = 'rollUp: the key must come from a jiraKey extract';
+    const regex = { k: { from: 'title', regex: '^(\\w+-\\d+)' } };
+    const p = (x: Record<string, unknown>) => at(validateRule(x), '/actions/0/assignProject/rollUp').map((e) => e.message);
+    expect(p(roll({ when: true }, { extract: regex, actions: [{ assignProject: { key: '{k}', rollUp: { when: true } } }] }))).toEqual([msg]);
+    expect(p(roll({ when: true }, { actions: [{ assignProject: { key: 'X-{key}', rollUp: { when: true } } }] }))).toEqual([msg]);
+    expect(p(roll({ when: true }, { extract: { ...jira, ...regex }, actions: [{ assignProject: { key: '{key}', fallbackKey: '{k}', rollUp: { when: true } } }] }))).toEqual([msg]);
+    expect(p(roll({ when: true }, { extract: { ...jira, b: { from: 'title', jiraKey: {} } }, actions: [{ assignProject: { key: '{key}', fallbackKey: '{b}', rollUp: { when: true } } }] }))).toEqual([]);
   });
 });
 
