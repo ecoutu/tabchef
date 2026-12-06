@@ -13,7 +13,6 @@ import type { AdapterId } from '../core/adapters';
 import type { ApiRequest, ApiResult, ConnErrorKind } from '../core/connections/types';
 import { issueKey, parseIssueKey, type IssueRef } from '../core/keys/github-issue';
 import { evalCond } from '../core/lang/cond';
-import { DURATION, parseDuration } from '../core/lang/duration';
 import { varsOf } from '../core/lang/evaluate';
 import type { NeedsKind } from '../core/lang/needs';
 import type { CompiledRule, Program, Rule, SourceQueryKind, TabFacts } from '../core/lang/types';
@@ -33,40 +32,13 @@ import type { KeyValueArea } from './connections/secret-store';
 import type { PageFacts } from './page-facts';
 import { hasData, publicOf, SourceCache, type CacheEntry } from './source-cache';
 import { askable, cacheKey, chunks, detailOf, DOWN, heldAfterError, issueId, KEY_RE, NO_DATA, optimistic, optimisticOf, SERVER_ERROR_HOLD_MS, siteOf, stateError, type Target, targetOf, UNREACHABLE } from './sources/helpers';
+import { DUE_SLACK_MS, freshnessMs, STATUS_QUERIES } from './sources/freshness';
 export { LISTING_ERROR_HOLD_MS, SERVER_ERROR_HOLD_MS } from './sources/helpers';
 
 export { CACHE_MAX, SOURCE_CACHE_KEY } from './source-cache';
 export const SOURCES_ALARM = 'sources.refresh';
-export const SOURCES_PERIOD_MINUTES = 5;
 export const POPUP_THROTTLE_MS = 30_000;
-/** The shortest `sources.refresh` period, as the `refreshEvery` params' `min` (M3-R75). */
-export const SOURCES_MIN_PERIOD_MINUTES = 1;
-
-/**
- * The `sources.refresh` alarm period (M3-R75): the smallest `refreshEvery` among the enabled recipes that declare it
- * as a duration param (Program.refreshEvery, M3-R78), in minutes; SOURCES_PERIOD_MINUTES when none does. Never below 1 minute.
- */
-export function refreshPeriodMinutes(p: Program): number {
-  const periods = Object.values(p.refreshEvery ?? {}).flatMap((d) => (DURATION.test(d) ? [parseDuration(d) / 60_000] : []));
-  return periods.length ? Math.max(SOURCES_MIN_PERIOD_MINUTES, Math.min(...periods)) : SOURCES_PERIOD_MINUTES;
-}
-/** The lookups whose answer is a status the `refreshEvery` setting checks (#198): their reuse is capped by its period. */
-const STATUS_QUERIES: ReadonlySet<SourceQueryKind> = new Set(['github.pull_request', 'github.issue', 'jira.issue']);
-/**
- * How early a status entry counts as due (#198): an alarm firing a moment sooner after the last one than that one did
- * after its own alarm still refetches what the last one fetched, instead of skipping a whole period.
- */
-const DUE_SLACK_MS = 5_000;
-
-/**
- * How long a `query` answer from the API is reused (#198): a status lookup (PR, GitHub issue, Jira ticket) for at most
- * the `sources.refresh` period, so a shorter "check every" setting really checks that often; never longer than the
- * query's own TTL. The key search (linked PRs) and Jira projects are no statuses and keep their TTL.
- */
-export function freshnessMs(query: SourceQueryKind, p: Program): number {
-  const ttl = SOURCE_QUERIES[query].ttlMs;
-  return STATUS_QUERIES.has(query) ? Math.min(ttl, refreshPeriodMinutes(p) * 60_000) : ttl;
-}
+export { freshnessMs, refreshPeriodMinutes, SOURCES_MIN_PERIOD_MINUTES, SOURCES_PERIOD_MINUTES } from './sources/freshness';
 
 /** The connection ids linkedFor / issues use (the built-in GitHub and Jira connections). */
 const GITHUB = 'github';
