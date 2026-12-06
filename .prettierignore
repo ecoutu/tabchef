@@ -1,0 +1,29 @@
+# Prettier formats TS, JS, Svelte, CSS and JSON. It also reads .gitignore, so build output and test results are skipped.
+
+# Hand-wrapped on purpose: docs at 120 columns, the built-in recipes, the workflows, the extension pages.
+*.md
+*.yml
+*.yaml
+*.html
+
+# Generated: rewrite the generator instead (npm run gen:validator).
+*.generated.*
+
+# Written by tools (npm run check:deps:baseline, npm run lint:prune).
+.dependency-cruiser-known-violations.json
+eslint-suppressions.json
+
+package-lock.json
+fixtures/
+.output*/
+.wxt/
+test-results*/
+
+# Local only, never committed.
+docs/superpowers/
+spikes/
+MEMORY.md
+NEXT.md
+.claude/
+graphify-out/
+.superpowers/

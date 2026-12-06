@@ -1,5 +1,6 @@
 import tseslint from 'typescript-eslint';
 import svelte from 'eslint-plugin-svelte';
+import prettier from 'eslint-config-prettier';
 import sonarjs from 'eslint-plugin-sonarjs';
 
 // Layering: core is pure; engine/storage/platform/recipes may use core but never the UI or entrypoints.
@@ -99,4 +100,6 @@ export default tseslint.config(
       }],
     },
   },
+  // Last: turns off the rules that Prettier's formatting would fight. The layering and late-read rules stay.
+  prettier,
 );
