@@ -1,6 +1,7 @@
 // R2-SF-I1: R's record in a merge log entry, cut to the entries K shares (an entry is O(K), not O(R)).
 import { describe, expect, it } from 'vitest';
-import { mergeRecord } from '../../../src/core/projects/combine';
+import { mergeProjects, mergeRecord, unmergeProject } from '../../../src/core/projects/combine';
+import type { MergeEntry } from '../../../src/core/projects/merge-log';
 import type { Project } from '../../../src/core/projects/types';
 
 const proj = (key: string, over: Partial<Project> = {}): Project => ({
@@ -38,5 +39,21 @@ describe('mergeRecord', () => {
     rec.saved!.tabs[0]!.title = 'x';
     expect(r).toEqual(rc);
     expect(k).toEqual(kc);
+  });
+
+  it('unmergeProject gives the same K and R from the record as from R\'s full copy', () => {
+    const e = (into: Project): MergeEntry => ({
+      id: `500:${k.id}`, at: 500, recipeId: 'jira', from: k, intoId: r.id, into, why: { source: 'jira.parent', path: ['S-1', 'E-1'] },
+    });
+    const merged = mergeProjects(r, k, 'E-1', 600);
+    const rNow = { ...merged, manual: [...merged.manual, { url: 'https://later.test', windowId: 1 }] };
+    expect(unmergeProject(rNow, e(mergeRecord(r, k)), 900)).toEqual(unmergeProject(rNow, e(r), 900));
+    const rNoSaved = { ...r, saved: undefined };
+    const rNow2 = mergeProjects(rNoSaved, k, 'E-1', 600);
+    expect(unmergeProject(rNow2, e(mergeRecord(rNoSaved, k)), 900)).toEqual(unmergeProject(rNow2, e(rNoSaved), 900));
+    const rSavedOnlyOwn = { ...r, saved: { tabs: [{ url: 'https://r.test/only', title: 'R' }], at: 10 } };
+    const rNow3 = mergeProjects(rSavedOnlyOwn, k, 'E-1', 600);
+    rNow3.saved = { ...rNow3.saved!, tabs: rNow3.saved!.tabs.filter((t) => t.url !== 'https://r.test/only') };
+    expect(unmergeProject(rNow3, e(mergeRecord(rSavedOnlyOwn, k)), 900)).toEqual(unmergeProject(rNow3, e(rSavedOnlyOwn), 900));
   });
 });

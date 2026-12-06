@@ -732,8 +732,8 @@ describe('resolveProjects: roll-up through projectKeyFor (Jira epic grouping)', 
     expect(r.assignments.get(1)).toEqual({ projectId: `${RID}:SCRUM-5`, key: 'SCRUM-5', via: 'rule', ruleKey: `${RID}/ticket`, index: 0, ownKey: 'SCRUM-8' });
     expect(r.created).toEqual([project('SCRUM-5', { createdAt: NOW, updatedAt: NOW })]);
     expect(r.summaries).toEqual(new Map([[`${RID}:SCRUM-5`, 'Epic five']]));
-    // EG-R7: the walk gets the candidate's tab.
-    expect(walk).toHaveBeenCalledWith({ kind: 'jira-key', id: 'SCRUM-8' }, ['jira.parent'], 1);
+    // EG-R7: the walk gets the candidate's tab; EG-R66: and the noRollUp stop (its behavior: the R10-SUBTASKS test).
+    expect(walk).toHaveBeenCalledWith({ kind: 'jira-key', id: 'SCRUM-8' }, ['jira.parent'], 1, expect.any(Function));
     // No root summary: no summary at all (not the story's).
     expect(rolled(snapOf(ticket8()), { 'SCRUM-8': root('SCRUM-5') }).r.summaries).toEqual(new Map());
     expect(r.rollUpPending).toEqual(new Set());
@@ -1122,6 +1122,15 @@ describe('projectKeyFor', () => {
     expect(projectKeyFor(c, RID, { walk: stale('SCRUM-5'), noRollUp })).toEqual({ key: 'SCRUM-5', state: 'rolled', need: ['SCRUM-6'] });
     expect(projectKeyFor(c, RID, { walk: stale('SCRUM-8'), noRollUp })).toEqual({ key: 'SCRUM-8', state: 'own', need: ['SCRUM-6'] });
   });
+  it('R10-SUBTASKS: the walk stops at an ancestor marked noRollUp (same recipe only)', () => {
+    const walk = vi.fn((_ref: unknown, _via?: readonly string[], stop?: (r: { kind: 'jira-key'; id: string }) => boolean): WalkResult =>
+      (stop?.({ kind: 'jira-key', id: 'SCRUM-6' })
+        ? { root: { kind: 'jira-key', id: 'SCRUM-6' }, path: [], via: [], summary: 'Story six' }
+        : { root: { kind: 'jira-key', id: 'SCRUM-5' }, path: [], via: [] }));
+    expect(projectKeyFor(c, RID, { walk, noRollUp: new Set([`${RID}:SCRUM-6`]) })).toEqual({ key: 'SCRUM-6', summary: 'Story six', state: 'rolled' });
+    expect(projectKeyFor(c, RID, { walk, noRollUp: new Set(['other-recipe:SCRUM-6']) })).toEqual({ key: 'SCRUM-5', state: 'rolled' });
+  });
+
   it('an archived or noRollUp own project stops the roll-up', () => {
     const walk = vi.fn(rootOf('SCRUM-5'));
     expect(projectKeyFor(c, RID, { walk, archived: new Set([`${RID}:SCRUM-8`]), noRollUp })).toEqual({ key: 'SCRUM-8', state: 'own' });

@@ -1377,6 +1377,9 @@ describe('projects.* (M3 T15)', () => {
     exportProjects: vi.fn(async () => [{ id: 'm:a', recipeId: 'm', key: 'a', createdAt: 1, updatedAt: 1, manual: [], excluded: [], linked: [] }]),
     importProjects: vi.fn(async () => ({ added: [{ id: 'm:a', title: 'a' }], overwritten: [], skipped: [], dropped: [] })),
     unmanagedGroups: vi.fn(async () => [{ id: 5, title: 'Taxes', color: 'blue' as const, tabCount: 2 }]),
+    merges: vi.fn(async () => [{ id: '1:r:S-1', at: 1, from: 'S-1', into: 'E-1' }]),
+    restoreMerge: vi.fn(async () => {}),
+    allowMerge: vi.fn(async () => {}),
     home: vi.fn(async (id: string) => (id === 'r:ABC-1' ? {
       id, key: 'ABC-1', title: 'ABC-1', done: false, tabs: [], linked: [], groups: [], recipeName: 'r',
       settings: { container: 'group' as const, placement: ['existing' as const], join: ['rules' as const], onOpenElsewhere: 'leave' as const, onSwitchAway: 'unload' as const },
@@ -1412,6 +1415,19 @@ describe('projects.* (M3 T15)', () => {
     expect(isRequest({ type: 'projects.setKeep', projectId: 'r:ABC-1', keep: true })).toBe(true);
     expect(isRequest({ type: 'projects.setKeep', projectId: 'r:ABC-1', keep: 'yes' })).toBe(false);
     expect(isRequest({ type: 'projects.setKeep', projectId: 'r:ABC-1' })).toBe(false);
+  });
+
+  it('epic grouping: merges / restoreMerge / allowMerge reach the ProjectService; its errors come back; content scripts are refused', async () => {
+    const p = projects();
+    const s = setup({ projects: p });
+    expect(await s.handle({ type: 'projects.merges' }, ui)).toEqual({ ok: true, data: [{ id: '1:r:S-1', at: 1, from: 'S-1', into: 'E-1' }] });
+    expect(await s.handle({ type: 'projects.restoreMerge', id: '1:r:S-1' }, ui)).toEqual({ ok: true, data: null });
+    expect(p.restoreMerge).toHaveBeenCalledWith('1:r:S-1');
+    expect(await s.handle({ type: 'projects.allowMerge', id: '1:r:S-1' }, ui)).toEqual({ ok: true, data: null });
+    expect(p.allowMerge).toHaveBeenCalledWith('1:r:S-1');
+    p.restoreMerge.mockRejectedValue(new Error('already restored'));
+    expect(await s.handle({ type: 'projects.restoreMerge', id: '1:r:S-1' }, ui)).toEqual({ ok: false, error: 'already restored' });
+    expect(await s.handle({ type: 'projects.merges' }, content)).toEqual({ ok: false, error: 'forbidden' });
   });
 
   it('M4 T9: archive / closeAndArchive / unarchive / delete / savedLists validate, reach the ProjectService; content scripts are refused', async () => {

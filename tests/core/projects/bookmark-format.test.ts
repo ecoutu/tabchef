@@ -39,6 +39,16 @@ describe('bookmark folder format', () => {
     expect(fromFolder(toFolder(project))).toEqual(project);
   });
 
+  it('EG-R33: writes noRollUp only when set and reads it back; a value other than true stays in extra', () => {
+    expect(decode(metaOf(toFolder({ ...project, noRollUp: true })).url!)).toMatchObject({ noRollUp: true });
+    expect(decode(metaOf(toFolder(project)).url!)).not.toHaveProperty('noRollUp');
+    expect(fromFolder(toFolder({ ...project, noRollUp: true }))).toEqual({ ...project, noRollUp: true });
+    const raw = { id: 'a', recipeId: 'r', key: 'k', updatedAt: 1, noRollUp: 'yes' };
+    const r = fromFolder({ title: 'x', children: [{ title: 'm', url: encode(raw) }] }) as SyncedProject;
+    expect(r).toEqual({ id: 'a', recipeId: 'r', key: 'k', updatedAt: 1, groups: [], extra: { noRollUp: 'yes' } });
+    expect(decode(metaOf(toFolder(r)).url!)).toEqual(raw);
+  });
+
   it('lets known fields win over extra of the same name', () => {
     const f = toFolder({ ...project, extra: { key: 'evil', updatedAt: 1 } });
     expect(fromFolder(f)).toMatchObject({ key: 'ABC-1', updatedAt: 1_800_000_000_000 });

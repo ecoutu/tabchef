@@ -10,6 +10,7 @@ import type { LevelStatus, Needs, NeedStatus } from '../permissions';
 import type { PendingAsk } from '../ask';
 import type { PauseDuration } from '../safety';
 import type { SyncStatus } from '../project-sync';
+import type { MergeSummary } from '../../core/projects/merge-log';
 import type { Project, ProjectCardData, ProjectHomeData, ProjectImportResult, SavedProjectData } from '../../core/projects/types';
 import type { ViewData, ViewSummary } from '../views';
 import type { ConnErrorKind, ConnectionDef, ConnectionStatus } from '../../core/connections/types';
@@ -146,6 +147,12 @@ export type Request =
    * ids in `overwrite`, never deletes. `dryRun`: what it would do (the import preview).
    */
   | { type: 'projects.import'; projects: unknown[]; overwrite: string[]; dryRun?: boolean }
+  /** Jira epic grouping (Backups "Merged projects"): the merge log, newest first. */
+  | { type: 'projects.merges' }
+  /** Restores the merge `id`: its ticket's project comes back, marked so it is not merged again. Fails 'not found' / 'merged again since' / 'already restored'. */
+  | { type: 'projects.restoreMerge'; id: string }
+  /** Merge again: clears the restored project's mark (the entry stays restored); the next pass merges it again. */
+  | { type: 'projects.allowMerge'; id: string }
   /** M4 T14: whether kept projects sync through bookmarks on this device, and the last sync's time and result. */
   | { type: 'projects.sync.status' }
   /** M4 T14: the per-device sync toggle; turning it on needs the bookmarks permission. Answers the new status. */
@@ -280,6 +287,9 @@ export interface ResponseData {
   'projects.savedLists': { saved: SavedProjectData[]; archived: SavedProjectData[] };
   'projects.export': Project[];
   'projects.import': ProjectImportResult;
+  'projects.merges': MergeSummary[];
+  'projects.restoreMerge': null;
+  'projects.allowMerge': null;
   'projects.sync.status': SyncStatus;
   'projects.sync.set': SyncStatus;
   'projects.sync.dismiss': SyncStatus;

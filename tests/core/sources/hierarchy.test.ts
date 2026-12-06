@@ -50,6 +50,16 @@ describe('the jira.parent source', () => {
     expect(data.asked).toEqual(['SCRUM-8', 'SCRUM-6']);
   });
 
+  it('R10-SUBTASKS: a stop ancestor is the root (SCRUM-5 never asked); the own ref is never a stop', () => {
+    const data = fakeData({ 'SCRUM-8': ok(sub8()), 'SCRUM-6': ok(story6()), 'SCRUM-5': ok(epic5) });
+    const stop = (r: Ref) => r.id === 'SCRUM-6';
+    expect(walk(jira('SCRUM-8'), { rootKind: 'jira-key', data, stop })).toEqual({
+      root: jira('SCRUM-6'), path: [jira('SCRUM-8'), jira('SCRUM-6')], summary: 'Story six', via: ['jira.parent'],
+    });
+    expect(data.asked).toEqual(['SCRUM-8']);
+    expect(walk(jira('SCRUM-6'), { rootKind: 'jira-key', data, stop })).toMatchObject({ root: jira('SCRUM-5') });
+  });
+
   it('a ticket with no epic is its own root', () => {
     const data = fakeData({ 'SCRUM-1': ok(issue('SCRUM-1', { level: 0 })) });
     expect(rollUp('SCRUM-1', data)).toEqual({ root: jira('SCRUM-1'), path: [jira('SCRUM-1')], via: ['jira.parent'] });

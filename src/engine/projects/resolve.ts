@@ -84,11 +84,12 @@ function run(ctx: ProjectContext, snap: Snapshot, program: Program, stored: Proj
   const tabs = new Map(snap.tabs.map((t) => [t.id, t]));
   const archived = new Set(stored.filter(isArchived).map((p) => p.id));
   const storedExcluded = new Map(stored.filter((p) => (isTomb(p) || isArchived(p)) && p.excluded.length > 0).map((p) => [p.id, p.excluded]));
+  const noRollUp = new Set(stored.filter((p) => p.noRollUp).map((p) => p.id));
   const heldTabIds = new Set(stored.flatMap((p) => p.manual.flatMap((m) => (m.tabId === undefined ? [] : [m.tabId]))));
   const r = holdArchived(resolveProjects({
     snap, program, now: ctx.now(), projects: stored.filter((p) => !isTomb(p) && !isArchived(p)), sticky, heldTabIds, archived, storedExcluded,
     // EG-R23: a restored merge's own key never rolls up, also once a rule revives its tombstone.
-    noRollUp: new Set(stored.filter((p) => p.noRollUp).map((p) => p.id)),
+    noRollUp,
     ...(rollUp && { rollUp }),
     facts: (id): Partial<TabFacts> => {
       const t = tabs.get(id);
@@ -106,7 +107,7 @@ function run(ctx: ProjectContext, snap: Snapshot, program: Program, stored: Proj
   const rootOf = rollUp && ((recipeId: string, key: string): string | undefined => {
     const ru = program.rollUp?.[recipeId];
     if (!ru) return undefined;
-    const w = rollUp.walk({ kind: ru.kind, id: key }, ru.via, NO_TAB);
+    const w = rollUp.walk({ kind: ru.kind, id: key }, ru.via, NO_TAB, (x) => noRollUp.has(`${recipeId}:${x.id}`));
     return 'root' in w ? w.root.id : undefined;
   });
   return { ...r, heldTabIds, ...(rootOf && { rootOf }) };
@@ -136,7 +137,7 @@ export async function resolve(ctx: ProjectContext, snap: Snapshot): Promise<Reso
   // Epic roll-up: stored projects whose key walks to another root join its project first (no tab: no off-site check),
   // so this pass's tabs and sticky entries already see the merged ones.
   const merges = rollUp && !full.dryRun
-    ? await mergePass(ctx, program, stored, st, (ref, via) => rollUp.walk(ref, via, NO_TAB))
+    ? await mergePass(ctx, program, stored, st, (ref, via, stop) => rollUp.walk(ref, via, NO_TAB, stop))
     : undefined;
   if (merges) stored = merges.projects;
   const r = run(ctx, snap, program, stored, st.projectTabs, rollUp);

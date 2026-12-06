@@ -9,6 +9,7 @@
   import type { ProjectImportResult } from '../../core/projects/types';
   import { previewThenApply } from '../../ui/preview-flow';
   import PreviewDialog from './PreviewDialog.svelte';
+  import MergedProjects from './MergedProjects.svelte';
 
   const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
   const UNSAVED = 'You have unsaved changes on this page; they will be discarded.';
@@ -245,6 +246,8 @@
       </li>
     {/each}
   </ul>
+
+  <MergedProjects />
 </section>
 
 <style>

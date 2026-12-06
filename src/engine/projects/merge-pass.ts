@@ -10,7 +10,7 @@ import { log, type ProjectContext } from './context';
 import { isArchived, isTomb, revive } from './helpers';
 
 /** A walk with no tab: the resolver's `rollUp.walk` for a stored project's key (no tab, so no off-site check). */
-export type StoredWalk = (ref: Ref, via: readonly string[] | undefined) => WalkResult;
+export type StoredWalk = (ref: Ref, via: readonly string[] | undefined, stop?: (ref: Ref) => boolean) => WalkResult;
 
 /**
  * Merges every stored, non-archived, non-noRollUp (EG-R23) project of a recipe with a live rolling-up rule whose key
@@ -39,11 +39,13 @@ export async function mergePass(ctx: ProjectContext, program: Program, stored: P
   // rawSaved): a merge would drop it from K (replace removes K) or overwrite it in R, and neither the merged project nor
   // the log record holds it, so Restore could not bring it back. Such a K or R is left as it is (as project sync does).
   const unreadable = await ctx.deps.store.unreadableSaved();
+  // A stored project marked noRollUp (tombstoned included, EG-R23) is a root: a ticket under it merges into it (R10-SUBTASKS).
+  const noRollUp = new Set(stored.filter((p) => p.noRollUp).map((p) => p.id));
   let merged = 0;
   for (const k of stored) {
     const r = rollUp[k.recipeId];
     if (!r || isArchived(k) || k.noRollUp || unreadable.has(k.id) || (k.site !== undefined && k.site !== site) || byId.get(k.id) !== k) continue;
-    const w = walk({ kind: r.kind, id: k.key }, r.via);
+    const w = walk({ kind: r.kind, id: k.key }, r.via, (x) => noRollUp.has(`${k.recipeId}:${x.id}`));
     if (!('root' in w)) {
       for (const n of w.need ?? []) pending.add(n);
       continue;

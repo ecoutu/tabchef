@@ -92,6 +92,9 @@ const VALIDATORS: { [T in Request['type']]: (x: Fields) => boolean } = {
   'projects.export': none,
   'projects.import': (x) => Array.isArray(x.projects) && Array.isArray(x.overwrite) && x.overwrite.every(str)
     && (x.dryRun === undefined || typeof x.dryRun === 'boolean'),
+  'projects.merges': none,
+  'projects.restoreMerge': (x) => str(x.id),
+  'projects.allowMerge': (x) => str(x.id),
   'projects.sync.status': none,
   'projects.sync.set': (x) => typeof x.enabled === 'boolean',
   'projects.sync.dismiss': (x) => num(x.upTo),

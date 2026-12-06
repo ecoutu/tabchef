@@ -310,3 +310,76 @@ describe('Backups: projects travel with the config', () => {
     expect(sent('projects.import')).toHaveLength(0);
   });
 });
+
+describe('Backups: Merged projects', () => {
+  const merges = [
+    { id: '100:jira:STORY-4', at: 100_000, from: 'STORY-4', into: 'EPIC-1', restoredAt: 150_000 },
+    { id: '200:jira:STORY-5', at: 200_000, from: 'STORY-5', into: 'EPIC-1' },
+  ];
+  beforeEach(() => {
+    send.mockImplementation(async (req: { type: string }) => {
+      if (req.type === 'config.backups') return { ok: true, data: [] };
+      if (req.type === 'projects.merges') return { ok: true, data: merges };
+      return { ok: true, data: null };
+    });
+  });
+  const section = async () => within((await screen.findByRole('heading', { name: 'Merged projects' })).closest('section')!);
+  const rows = async () => (await section()).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+  const sent = (type: string) => send.mock.calls.map((c) => c[0] as { type: string }).filter((r) => r.type === type);
+
+  it('lists the merges newest first, a restored one with Merge again', async () => {
+    render(Backups, props());
+    await screen.findByText('STORY-5 merged into EPIC-1');
+    expect(await rows()).toEqual([
+      `STORY-5 merged into EPIC-1 ${new Date(200_000).toLocaleString()} Restore`,
+      `STORY-4 merged into EPIC-1 ${new Date(100_000).toLocaleString()} Restored Merge again`,
+    ]);
+  });
+
+  it('Restore sends projects.restoreMerge and the row turns Restored; Merge again sends projects.allowMerge and reloads', async () => {
+    render(Backups, props());
+    await fireEvent.click(await screen.findByRole('button', { name: 'Restore STORY-5' }));
+    expect(send).toHaveBeenCalledWith({ type: 'projects.restoreMerge', id: '200:jira:STORY-5' });
+    await waitFor(async () => expect((await rows())[0]).toMatch(/Restored Merge again$/));
+    const loads = sent('projects.merges').length;
+    await fireEvent.click(await screen.findByRole('button', { name: 'Merge STORY-4 again' }));
+    expect(send).toHaveBeenCalledWith({ type: 'projects.allowMerge', id: '100:jira:STORY-4' });
+    await waitFor(() => expect(sent('projects.merges').length).toBe(loads + 1));
+    // The entry stays restored: Merge again never offers Restore on it again.
+    expect((await rows())[1]).toMatch(/Restored Merge again$/);
+  });
+
+  it('an entry merged again since says so, with no button', async () => {
+    send.mockImplementation(async (req: { type: string }) => {
+      if (req.type === 'projects.merges') {
+        return { ok: true, data: [
+          { id: '300:jira:STORY-4', at: 300_000, from: 'STORY-4', into: 'EPIC-1' },
+          { id: '100:jira:STORY-4', at: 100_000, from: 'STORY-4', into: 'EPIC-1', restoredAt: 150_000, superseded: true },
+        ] };
+      }
+      return { ok: true, data: [] };
+    });
+    render(Backups, props());
+    await screen.findByText('Merged again');
+    expect((await rows())[1]).toBe(`STORY-4 merged into EPIC-1 ${new Date(100_000).toLocaleString()} Merged again`);
+    expect((await section()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Restore STORY-4']);
+  });
+
+  it('a failed Restore shows the error and leaves the row', async () => {
+    send.mockImplementation(async (req: { type: string }) => {
+      if (req.type === 'projects.merges') return { ok: true, data: merges };
+      if (req.type === 'projects.restoreMerge') return { ok: false, error: 'already restored' };
+      return { ok: true, data: [] };
+    });
+    render(Backups, props());
+    await fireEvent.click(await screen.findByRole('button', { name: 'Restore STORY-5' }));
+    await screen.findByText('Could not restore STORY-5: already restored');
+    expect((await rows())[0]).toMatch(/Restore$/);
+  });
+
+  it('says so when nothing was merged', async () => {
+    send.mockImplementation(async () => ({ ok: true, data: [] }));
+    render(Backups, props());
+    await screen.findByText('No merged projects.');
+  });
+});

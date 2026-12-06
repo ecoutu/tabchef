@@ -23,6 +23,17 @@ export interface MergeEntry {
   restoredAt?: number;
 }
 
+/** A merge as Backups' "Merged projects" lists it (`projects.merges`): K's and R's keys. */
+export interface MergeSummary {
+  id: string;
+  at: number;
+  from: string;
+  into: string;
+  restoredAt?: number;
+  /** K was merged again since (a newer entry): this one offers neither Restore nor Merge again. */
+  superseded?: true;
+}
+
 /** Local only (storage.local), never synced. */
 export const MERGE_LOG_KEY = 'projectMerges';
 /** At most 50 entries over a day old: a merge's record is never dropped within a day of it, however many there are. */

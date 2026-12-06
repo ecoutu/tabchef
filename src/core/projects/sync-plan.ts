@@ -31,7 +31,8 @@ export function toSynced(p: Project, ownTitle: string = p.name ?? p.key): Synced
   const groups = [...titles.filter((g) => g !== ''), ...titles.filter((g) => g === '')].map((title) => ({ title, tabs: byGroup.get(title)! }));
   return {
     id: p.id, recipeId: p.recipeId, key: p.key, ...(p.name !== undefined && { name: p.name }), ...(p.color !== undefined && { color: p.color }),
-    updatedAt: p.updatedAt, ...(p.archivedAt !== undefined && { archivedAt: p.archivedAt }), groups, ...(p.syncExtra && { extra: p.syncExtra }),
+    updatedAt: p.updatedAt, ...(p.archivedAt !== undefined && { archivedAt: p.archivedAt }), ...(p.noRollUp && { noRollUp: true }),
+    groups, ...(p.syncExtra && { extra: p.syncExtra }),
   };
 }
 
@@ -49,7 +50,7 @@ export function applySynced(local: Project | undefined, s: SyncedProject): Proje
     : { id: s.id, recipeId: s.recipeId, key: s.key, createdAt: s.updatedAt, updatedAt: s.updatedAt, manual: [], excluded: [], linked: [] };
   p.keep = true;
   p.updatedAt = s.updatedAt;
-  for (const [k, v] of [['name', s.name], ['color', s.color], ['archivedAt', s.archivedAt], ['syncExtra', s.extra]] as const) {
+  for (const [k, v] of [['name', s.name], ['color', s.color], ['archivedAt', s.archivedAt], ['noRollUp', s.noRollUp], ['syncExtra', s.extra]] as const) {
     if (v === undefined) delete p[k];
     else Object.assign(p, { [k]: v });
   }

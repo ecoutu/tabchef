@@ -45,6 +45,7 @@ export function createHandler(deps: HandlerDeps): (req: unknown, sender: Message
       case 'projects.home': case 'projects.create': case 'projects.start': case 'projects.closeAndSave': case 'projects.reopen':
       case 'projects.setKeep': case 'projects.keepDone': case 'projects.groups': case 'projects.saveGroup': case 'projects.archive': case 'projects.closeAndArchive':
       case 'projects.unarchive': case 'projects.delete': case 'projects.savedLists': case 'projects.export': case 'projects.import':
+      case 'projects.merges': case 'projects.restoreMerge': case 'projects.allowMerge':
         return deps.projects ? runProjects(req, deps.projects) : fail('projects unavailable');
       case 'projects.sync.status': return deps.projectSync ? ok(await deps.projectSync.status()) : fail('project sync unavailable');
       case 'projects.sync.set': return deps.projectSync ? ok(await deps.projectSync.setEnabled(req.enabled)) : fail('project sync unavailable');

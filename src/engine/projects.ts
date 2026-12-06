@@ -7,16 +7,19 @@
 // LINKED_REFRESH_MS per project.
 // The service is the one entry point; its work is in engine/projects/ (#273): resolve.ts (membership each pass),
 // actions.ts and lifecycle.ts (the user's actions), transfer.ts (saved lists, backups), repair.ts (undo, browser
-// restart, replaced tabs) and cards.ts (what the UI reads). They share one ProjectContext (context.ts) per service: its
-// state and the queue every method that reads or writes the store runs in.
+// restart, replaced tabs), cards.ts (what the UI reads) and merges.ts (the epic grouping merge log: Restore). They
+// share one ProjectContext (context.ts) per service: its state and the queue every method that reads or writes the
+// store runs in.
 import type { GroupTarget } from '../core/group/evaluate';
 import type { Program } from '../core/lang/types';
+import type { MergeSummary } from '../core/projects/merge-log';
 import type { DoneProject, Project, ProjectCardData, ProjectHomeData, ProjectImportResult, SavedProjectData } from '../core/projects/types';
 import type { GroupColor, Snapshot } from '../core/types';
 import * as actions from './projects/actions';
 import * as cards from './projects/cards';
 import { ProjectContext, type ProjectServiceDeps } from './projects/context';
 import * as lifecycle from './projects/lifecycle';
+import * as mergeLog from './projects/merges';
 import * as repair from './projects/repair';
 import * as resolve from './projects/resolve';
 import * as transfer from './projects/transfer';
@@ -166,6 +169,23 @@ export class ProjectService {
   /** {@link transfer.importProjects} */
   importProjects(raw: unknown[], o: { overwrite: string[]; dryRun?: boolean }): Promise<ProjectImportResult> {
     return transfer.importProjects(this.ctx, raw, o);
+  }
+
+  // Jira epic grouping: the merge log, Restore and Merge again (projects/merges.ts).
+
+  /** {@link mergeLog.merges} */
+  merges(): Promise<MergeSummary[]> {
+    return mergeLog.merges(this.ctx);
+  }
+
+  /** {@link mergeLog.restoreMerge} */
+  restoreMerge(id: string): Promise<void> {
+    return mergeLog.restoreMerge(this.ctx, id);
+  }
+
+  /** {@link mergeLog.allowMerge} */
+  allowMerge(id: string): Promise<void> {
+    return mergeLog.allowMerge(this.ctx, id);
   }
 
   // Undo, browser restart and replaced tabs (projects/repair.ts).

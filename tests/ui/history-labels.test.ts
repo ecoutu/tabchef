@@ -29,6 +29,7 @@ describe('history labels (#40)', () => {
     expect(reasonLabel('project-closed')).toBe('closed with its project');
     expect(actionLabel('project-leave')).toBe('removed from its project');
     expect(actionLabel('project-merge')).toBe("joined its epic's project");
+    expect(actionLabel('project-unmerge')).toBe('restored from a merge');
     expect(reasonLabel('rule')).toBe('rule');
     expect(actionLabel('grouped')).toBe('grouped');
   });

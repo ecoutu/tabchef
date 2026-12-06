@@ -293,6 +293,31 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     expect((await h.store.list())[0]!.closedAt).toBeUndefined();
   });
 
+  it('R10-SUBTASKS: a subtask of a restored story (noRollUp) joins the story, not its epic', async () => {
+    const P6 = `${RID}:SCRUM-6`;
+    const story: Project = { id: P6, recipeId: RID, key: 'SCRUM-6', createdAt: NOW, updatedAt: NOW, manual: [], excluded: [], linked: [], noRollUp: true };
+    const h = harness({ cached: ['SCRUM-8', 'SCRUM-6'] });
+    await h.store.put(story);
+    h.f.addTab(tab(1, S8, '[SCRUM-8] Subtask eight - Jira'));
+    // A target's `key` is its rule key, so read the title: the walk stops at the story, whose summary it reports.
+    expect((await h.pass()).get(1)?.title).toBe('SCRUM-6 · Story six');
+    expect(await ids(h.store)).toEqual([P6]);
+    expect(h.sources.queueHierarchy).not.toHaveBeenCalled();
+  });
+
+  it('R10-SUBTASKS: the merge pass merges a stored subtask project into its restored story, not its epic', async () => {
+    const P6 = `${RID}:SCRUM-6`;
+    const story: Project = { id: P6, recipeId: RID, key: 'SCRUM-6', createdAt: NOW, updatedAt: NOW, manual: [], excluded: [], linked: [], noRollUp: true };
+    const sub: Project = { id: P8, recipeId: RID, key: 'SCRUM-8', createdAt: NOW, updatedAt: NOW, manual: [], excluded: ['https://x/'], linked: [] };
+    const h = harness({ cached: ['SCRUM-8', 'SCRUM-6'] });
+    await h.store.put(story);
+    await h.store.put(sub);
+    await h.pass();
+    expect(await ids(h.store)).toEqual([P6]);
+    const merged = (await h.store.list())[0]!;
+    expect(merged).toMatchObject({ noRollUp: true, excluded: ['https://x/'] });
+  });
+
   it('previews walk the cache but never hold a tab or queue a lookup', async () => {
     const cold = harness();
     cold.f.addTab(tab(1, S8, '[SCRUM-8] Subtask eight - Jira'));

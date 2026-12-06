@@ -81,7 +81,7 @@ export interface HandlerDeps {
   connections?: ConnectionsDeps;
   /** projects.* (M3 T15). Without it they fail. */
   projects?: Pick<ProjectService, 'cards' | 'addTab' | 'removeTab' | 'openLinked' | 'closeGroup' | 'home' | 'create' | 'start' | 'closeAndSave' | 'reopen' | 'setKeep' | 'keepDone' | 'saveGroup' | 'unmanagedGroups'
-    | 'archive' | 'closeAndArchive' | 'unarchive' | 'remove' | 'savedLists' | 'exportProjects' | 'importProjects'>;
+    | 'archive' | 'closeAndArchive' | 'unarchive' | 'remove' | 'savedLists' | 'exportProjects' | 'importProjects' | 'merges' | 'restoreMerge' | 'allowMerge'>;
   /** projects.sync.* (M4 T14). Without it they fail. */
   projectSync?: Pick<ProjectSync, 'status' | 'setEnabled' | 'dismiss'>;
   /** sources.refresh (M3 T17). Without it the request fails. */

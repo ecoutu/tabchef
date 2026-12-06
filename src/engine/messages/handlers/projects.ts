@@ -24,6 +24,9 @@ export async function runProjects(req: Exclude<Extract<Request, { type: `project
     case 'projects.delete': await p.remove(req.projectId); return ok(null);
     case 'projects.savedLists': return ok(await p.savedLists());
     case 'projects.export': return ok(await p.exportProjects());
+    case 'projects.merges': return ok(await p.merges());
+    case 'projects.restoreMerge': await p.restoreMerge(req.id); return ok(null);
+    case 'projects.allowMerge': await p.allowMerge(req.id); return ok(null);
     case 'projects.import':
       if ((JSON.stringify(req.projects) ?? '').length > MAX_IMPORT_BYTES) return fail('Import data too large (max 5 MB)');
       return ok(await p.importProjects(req.projects, { overwrite: req.overwrite, dryRun: req.dryRun === true }));

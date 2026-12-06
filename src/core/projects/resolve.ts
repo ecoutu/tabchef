@@ -77,7 +77,7 @@ export interface ResolveInput {
    * once it expired. Default: no roll-up.
    */
   rollUp?: {
-    walk(ref: Ref, via: readonly string[] | undefined, tabId: number): WalkResult;
+    walk(ref: Ref, via: readonly string[] | undefined, tabId: number, stop?: (ref: Ref) => boolean): WalkResult;
     hold?(tabId: number): boolean;
     /** The connection's Jira host; undefined: none. A project with no `site` is on it (as fetchIssues reads it). */
     site?: string;
@@ -230,7 +230,7 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
   const noRollUp = input.noRollUp ?? new Set(input.projects.filter((p) => p.noRollUp).map((p) => p.id));
   const roll = (t: TabSnap, c: ProjectCandidate, recipeId: string): Cand => {
     const w = input.rollUp?.walk;
-    const k = projectKeyFor(c, recipeId, { ...(w && { walk: (ref, via) => w(ref, via, t.id) }), ...(input.archived && { archived: input.archived }), noRollUp });
+    const k = projectKeyFor(c, recipeId, { ...(w && { walk: (ref, via, stop) => w(ref, via, t.id, stop) }), ...(input.archived && { archived: input.archived }), noRollUp });
     for (const n of k.need ?? []) rollUpPending.add(n);
     return { ...c, key: k.key, own: c.key, roll: k.state, ...(k.summary !== undefined && { rootSummary: k.summary }) };
   };

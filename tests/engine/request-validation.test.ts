@@ -69,6 +69,9 @@ const SAMPLES: { [T in Request['type']]: Extract<Request, { type: T }> } = {
   'projects.savedLists': { type: 'projects.savedLists' },
   'projects.export': { type: 'projects.export' },
   'projects.import': { type: 'projects.import', projects: [], overwrite: [] },
+  'projects.merges': { type: 'projects.merges' },
+  'projects.restoreMerge': { type: 'projects.restoreMerge', id: '1:jira:S-1' },
+  'projects.allowMerge': { type: 'projects.allowMerge', id: '1:jira:S-1' },
   'projects.sync.status': { type: 'projects.sync.status' },
   'projects.sync.set': { type: 'projects.sync.set', enabled: true },
   'projects.sync.dismiss': { type: 'projects.sync.dismiss', upTo: 1 },
@@ -93,6 +96,10 @@ describe('isRequest covers every request type (#277)', () => {
   const pairs = samples.flatMap((s) => Object.keys(s).filter((k) => k !== 'type').map((k) => [label(s), k, s] as const));
   it.each(pairs)('rejects %s without %s', (_label, key, sample) => {
     expect(isRequest(Object.fromEntries(Object.entries(sample).filter(([k]) => k !== key)))).toBe(false);
+  });
+
+  it.each(['projects.restoreMerge', 'projects.allowMerge'])('%s takes a string id only', (type) => {
+    for (const id of [1, null, {}, ['x']]) expect(isRequest({ type, id })).toBe(false);
   });
 
   it('rejects an unknown type', () => {

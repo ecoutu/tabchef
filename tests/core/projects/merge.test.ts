@@ -152,6 +152,15 @@ describe('mergeProject', () => {
     });
   });
 
+  it('EG-R33: noRollUp merges three-way: cleared or set on one side only, that side wins', () => {
+    const marked = proj({ noRollUp: true });
+    for (const [l, r] of [[proj({ updatedAt: 200 }), proj({ updatedAt: 300, noRollUp: true })], [proj({ updatedAt: 300 }), proj({ updatedAt: 200, noRollUp: true })]] as const) {
+      expect(mergeProject(marked, l, r).result).not.toHaveProperty('noRollUp');
+      expect(mergeProject(marked, r, l).result).not.toHaveProperty('noRollUp');
+    }
+    expect(mergeProject(proj(), proj({ updatedAt: 200, noRollUp: true }), proj({ updatedAt: 300 })).result!.noRollUp).toBe(true);
+  });
+
   describe('M4-R38: other fields changed only on the older side', () => {
     const base = proj();
     it('a rename on the older side survives a colour change on the newer side (different fields)', () => {

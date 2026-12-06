@@ -12,6 +12,8 @@ export interface FolderNode { id?: string; title: string; url?: string; children
 
 export interface SyncedProject {
   id: string; recipeId: string; key: string; name?: string; color?: GroupColor; updatedAt: number; archivedAt?: number;
+  /** Jira epic grouping: restored from a merge, so no device merges it again (Project.noRollUp, EG-R33). */
+  noRollUp?: true;
   groups: { title: string; tabs: { url: string; title: string }[] }[];
   /** Metadata JSON fields this build doesn't know (M4-R22): parsed here and written back unchanged. */
   extra?: Record<string, unknown>;
@@ -42,7 +44,7 @@ const decode = (s: string): unknown => {
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
 };
 
-const KNOWN = ['id', 'recipeId', 'key', 'name', 'color', 'updatedAt', 'archivedAt'];
+const KNOWN = ['id', 'recipeId', 'key', 'name', 'color', 'updatedAt', 'archivedAt', 'noRollUp'];
 
 /** Throws an Error naming the project when its metadata bookmark would exceed 8 KB. */
 export function toFolder(p: SyncedProject): FolderNode {
@@ -53,6 +55,7 @@ export function toFolder(p: SyncedProject): FolderNode {
   if (p.name !== undefined) meta.name = clip(p.name);
   if (p.color !== undefined) meta.color = p.color;
   if (p.archivedAt !== undefined) meta.archivedAt = p.archivedAt;
+  if (p.noRollUp) meta.noRollUp = true;
   const url = META_URL_PREFIX + encode(meta);
   if (url.length > MAX_META_URL) throw new Error(`project ${p.id}: metadata is ${url.length} chars, over the ${MAX_META_URL} limit`);
   const tab = (t: { url: string; title: string }): FolderNode => ({ title: clip(t.title), url: t.url });
@@ -79,7 +82,10 @@ export function fromFolder(n: FolderNode): SyncedProject | { error: string } {
   if (typeof m.name === 'string') p.name = clip(m.name);
   if (typeof m.color === 'string' && COLORS.has(m.color)) p.color = m.color as GroupColor;
   if (typeof m.archivedAt === 'number') p.archivedAt = m.archivedAt;
-  const used: Record<string, boolean> = { name: p.name !== undefined, color: p.color !== undefined, archivedAt: p.archivedAt !== undefined };
+  if (m.noRollUp === true) p.noRollUp = true;
+  const used: Record<string, boolean> = {
+    name: p.name !== undefined, color: p.color !== undefined, archivedAt: p.archivedAt !== undefined, noRollUp: p.noRollUp !== undefined,
+  };
   const extra = Object.fromEntries(Object.entries(m).filter(([k]) => !KNOWN.includes(k) || (k in used && !used[k])));
   if (Object.keys(extra).length) p.extra = extra;
   // Any further metadata bookmark (one copied by hand) is never a tab; one naming another project makes the folder unreadable.

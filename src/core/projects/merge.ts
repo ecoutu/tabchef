@@ -41,6 +41,7 @@ const stable = (v: unknown): string => {
 /** Canonical form of a project: known fields, tabs as {url,title}, `extra` with sorted keys. */
 export const canon = (p: SyncedProject): string => stable({
   id: p.id, recipeId: p.recipeId, key: p.key, name: p.name, color: p.color, updatedAt: p.updatedAt, archivedAt: p.archivedAt,
+  noRollUp: p.noRollUp,
   groups: p.groups.map((g) => ({ title: g.title, tabs: g.tabs.map((t) => ({ url: t.url, title: t.title })) })),
   extra: p.extra,
 });
@@ -82,7 +83,7 @@ function mergeBoth(base: SyncedProject | undefined, local: SyncedProject, remote
   }));
   const out: SyncedProject = { ...newer, groups };
   if (base) {
-    for (const k of ['name', 'color', 'archivedAt', 'extra'] as const) {
+    for (const k of ['name', 'color', 'archivedAt', 'noRollUp', 'extra'] as const) {
       const v = pick(newer[k], older[k], base[k]);
       if (v === undefined) delete out[k];
       else Object.assign(out, { [k]: v });

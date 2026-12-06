@@ -114,7 +114,8 @@ export interface Project {
   closedIds?: string[];
   /**
    * Jira epic grouping: restored from a merge (Backups "Merged projects"), so the roll-up leaves its key as it is
-   * (projectKeyFor) instead of merging it again. Local only (EG-R1).
+   * (projectKeyFor) instead of merging it again. A kept project syncs it with its bookmark folder (EG-R33), so another
+   * device does not merge it again either.
    */
   noRollUp?: true;
 }

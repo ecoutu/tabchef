@@ -57,11 +57,12 @@ const sameRef = (a: Ref, b: Ref) => a.kind === b.kind && a.id === b.id;
 /**
  * Walk `ref` up to its root: at each ref, the first `parent` source (in `via` order when given, which also limits
  * the sources to those named; else registry order) whose `from` is the ref's kind. No such source: the ref is the
- * root. A repeated ref or MAX_WALK_STEPS steps stop at the last good ref. A root of a kind other than `rootKind`,
- * or any unknown step, is unknown; any pending step is pending.
+ * root. MAX_WALK_STEPS steps stop at the last good ref; a repeated ref is unknown (R12-CYCLE). A root of a kind other than `rootKind`,
+ * or any unknown step, is unknown; any pending step is pending. `stop`: an ancestor it holds is the root (a restored
+ * merge's key: its subtasks join it, R10-SUBTASKS); the own ref is never asked.
  */
 export function walk(ref: Ref, o: { rootKind: RefKind; data: HierarchyData; via?: readonly string[];
-  sources?: readonly HierarchySource[] }): WalkResult {
+  sources?: readonly HierarchySource[]; stop?: (ref: Ref) => boolean }): WalkResult {
   const all = (o.sources ?? HIERARCHY_SOURCES).filter((s) => s.provides === 'parent');
   const order = o.via ? o.via.flatMap((n) => all.filter((s) => s.name === n)) : all;
   const path: Ref[] = [ref];
@@ -85,7 +86,7 @@ export function walk(ref: Ref, o: { rootKind: RefKind; data: HierarchyData; via?
     path.push(r.next);
     cur = r.next;
     summary = r.summary;
-    if (r.nextIsRoot) break;
+    if (r.nextIsRoot || o.stop?.(cur)) break;
   }
   if (cur.kind !== o.rootKind) return { unknown: true };
   return { root: cur, path, ...(summary !== undefined && { summary }), via, ...(refresh.length > 0 && { need: refresh }) };

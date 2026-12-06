@@ -1,6 +1,6 @@
 // M4 T14: Project ↔ SyncedProject mapping (M4-R22) and the pure sync plan (M4-R19, M4-R23).
 import { describe, expect, it } from 'vitest';
-import type { SyncedProject } from '../../../src/core/projects/bookmark-format';
+import { fromFolder, toFolder, type FolderNode, type SyncedProject } from '../../../src/core/projects/bookmark-format';
 import { applySynced, planSync, toSynced } from '../../../src/core/projects/sync-plan';
 import { projectGroupTitle } from '../../../src/core/projects/resolve';
 import type { Project, ProjectDef } from '../../../src/core/projects/types';
@@ -351,5 +351,59 @@ describe("a project's own group syncs as its ungrouped tabs", () => {
     expect(again.put).toEqual([]);
     const stable = planSync({ stored: [p], open: new Set(), remote: new Map([[p.id, again.base[p.id]!]]), base: again.base, ownTitle });
     expect(stable.write.size).toBe(0);
+  });
+});
+
+describe('EG-R33: a restored merge\'s noRollUp mark syncs with its project', () => {
+  it('toSynced and applySynced carry it; a project without it syncs as before', () => {
+    expect(toSynced(project({ noRollUp: true }))).toEqual({ ...toSynced(project()), noRollUp: true });
+    expect(toSynced(project())).not.toHaveProperty('noRollUp');
+    expect(applySynced(undefined, synced({ noRollUp: true })).noRollUp).toBe(true);
+    expect(applySynced(project({ noRollUp: true }), synced())).not.toHaveProperty('noRollUp');
+  });
+
+  it('R2-CR-I4: device B gets the project restored on device A with its mark, so B does not merge it again', () => {
+    const a = plan({ stored: [project({ noRollUp: true })] });
+    const read = fromFolder(a.write.get(ID) as FolderNode) as SyncedProject;
+    const b = plan({ remote: [read] });
+    expect(b.put.map((p) => [p.id, p.noRollUp])).toEqual([[ID, true]]);
+  });
+
+  it('Merge again on another device (the mark cleared there) clears it here', () => {
+    const r = plan({ stored: [project({ noRollUp: true })], remote: [synced({ updatedAt: 200 })], base: [toSynced(project({ noRollUp: true }))] });
+    expect(r.put).toHaveLength(1);
+    expect(r.put[0]).not.toHaveProperty('noRollUp');
+  });
+});
+
+// An older build (1.6.0 to 1.13.x) has no typed noRollUp: KNOWN lacks it, so its fromFolder puts the field in `extra`
+// like any unknown field (M4-R22). From there its applySynced/toSynced/toFolder/mergeBoth are this build's lines with no
+// typed noRollUp set, so running them here on `extra: { noRollUp: true }` is the older build's path.
+describe('EG-R33: an older build keeps the noRollUp mark it does not know', () => {
+  const olderRead = (s: SyncedProject): SyncedProject => {
+    const { noRollUp, ...rest } = s;
+    return noRollUp ? { ...rest, extra: { ...rest.extra, noRollUp } } : rest;
+  };
+  const marked = olderRead(fromFolder(plan({ stored: [project({ noRollUp: true })] }).write.get(ID) as FolderNode) as SyncedProject);
+  const edit = (p: Project, url: string): Project => ({ ...p, updatedAt: 300, saved: { tabs: [...p.saved!.tabs, { url, title: url }], at: 300 } });
+
+  it('reads it into extra, keeps it through a tab edit and writes it back for this build to read', () => {
+    expect(marked.extra).toEqual({ noRollUp: true });
+    const stored = applySynced(undefined, marked);
+    expect(stored).not.toHaveProperty('noRollUp');
+    const back = fromFolder(toFolder(toSynced(edit(stored, C)))) as SyncedProject;
+    expect(back.noRollUp).toBe(true);
+    expect(back.groups.flatMap((g) => g.tabs.map((t) => t.url))).toContain(C);
+  });
+
+  it('planSync keeps it when one side or both sides edit only the tabs', () => {
+    const stored = applySynced(undefined, marked);
+    const local = plan({ stored: [edit(stored, C)], remote: [marked], base: [marked] });
+    expect((fromFolder(local.write.get(ID) as FolderNode) as SyncedProject).noRollUp).toBe(true);
+    const remote = plan({ stored: [stored], remote: [{ ...marked, updatedAt: 300, groups: [...marked.groups, { title: 'H', tabs: [{ url: C, title: 'C' }] }] }], base: [marked] });
+    expect(remote.put.map((p) => p.syncExtra)).toEqual([{ noRollUp: true }]);
+    const both = plan({ stored: [edit(stored, 'https://d.test/4')], remote: [{ ...marked, updatedAt: 400, groups: [...marked.groups, { title: 'H', tabs: [{ url: C, title: 'C' }] }] }], base: [marked] });
+    expect(both.put.map((p) => p.syncExtra)).toEqual([{ noRollUp: true }]);
+    expect((fromFolder(both.write.get(ID) as FolderNode) as SyncedProject).noRollUp).toBe(true);
   });
 });

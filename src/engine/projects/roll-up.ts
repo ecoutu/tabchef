@@ -29,11 +29,9 @@ export async function rollUpInput(ctx: ProjectContext, program: Program, snap: S
     return url !== undefined && isJiraTicketTab(url, key) && hostOf(url) !== site;
   };
   return {
-    walk: (ref, via, tabId) => {
-      const t = tabs.get(tabId);
-      const url = t && urlOf(t);
-      if (url !== undefined && isJiraTicketTab(url, ref.id) && hostOf(url) !== site) return { unknown: true };
-      return walk(ref, { rootKind: 'jira-key', data, ...(via && { via }) });
+    walk: (ref, via, tabId, stop) => {
+      if (offSite(tabId, ref.id)) return { unknown: true };
+      return walk(ref, { rootKind: 'jira-key', data, ...(via && { via }), ...(stop && { stop }) });
     },
     ...(site !== undefined && { site }),
     offSite,
