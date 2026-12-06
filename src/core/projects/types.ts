@@ -106,6 +106,11 @@ export interface Project {
    */
   closedAt?: number;
   closedIds?: string[];
+  /**
+   * Jira epic grouping: restored from a merge (Backups "Merged projects"), so the roll-up leaves its key as it is
+   * (projectKeyFor) instead of merging it again. Local only (EG-R1).
+   */
+  noRollUp?: true;
 }
 
 /** One project as listed to the UI (`projects.list`, T15); T17's buildProjectCards shapes it into a card. */
@@ -183,8 +188,11 @@ export interface SavedProjectData {
   updatedAt: number;
 }
 
-/** Why a tab is in a project. `index` is the assigning rule's priority (-1 for manual: it wins over every rule). */
-export interface ProjectAssignment { projectId: string; key: string; via: 'rule' | 'manual'; ruleKey?: string; index: number }
+/**
+ * Why a tab is in a project. `index` is the assigning rule's priority (-1 for manual: it wins over every rule).
+ * `ownKey`: the candidate's own key, when the roll-up joined it to another (its root's).
+ */
+export interface ProjectAssignment { projectId: string; key: string; via: 'rule' | 'manual'; ruleKey?: string; index: number; ownKey?: string }
 
 /** A project as a backup import reports it: its id and the title the Projects page shows. */
 export interface NamedProject { id: string; title: string }

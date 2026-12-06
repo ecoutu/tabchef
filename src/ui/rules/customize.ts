@@ -28,8 +28,8 @@ export function customizedCopy(c: Config, key: string, builtins: Record<string, 
 /**
  * "Customize": copies a recipe rule (params substituted) into a new user rule placed just above it, so the copy wins.
  * The id is `<recipeId>-<ruleId>` made unique (R38 pattern, sanitizeRuleId); `needs` is dropped (user rules declare
- * none, R44). One copy per recipe rule: when customizedCopy finds one, nothing is added. Unknown keys, user keys and
- * rows whose params fail → `c`.
+ * none, R44), and so is every `assignProject.rollUp` (older builds reject a config with one). One copy per recipe
+ * rule: when customizedCopy finds one, nothing is added. Unknown keys, user keys and rows whose params fail → `c`.
  */
 export function customizeRule(c: Config, key: string, builtins: Record<string, Recipe> = builtinRecipes()): Config {
   if (customizedCopy(c, key, builtins)) return c;
@@ -38,6 +38,8 @@ export function customizeRule(c: Config, key: string, builtins: Record<string, R
   if (!row || row.kind !== 'recipe' || row.error) return c;
   const copy: Rule = JSON.parse(JSON.stringify(row.rule));
   delete copy.needs;
+  // rollUp is recipe-only: builds before it reject a synced config whose user rule carries it (whole config lost).
+  for (const a of copy.actions) if ('assignProject' in a) delete a.assignProject.rollUp;
   const id = sanitizeRuleId(`${row.recipeId}-${row.rule.id}`, new Set(c.rules.map((r) => r.id)));
   const rule: Rule = { ...copy, id, name: `${row.rule.name} (custom)`, enabled: row.on };
   const full = fullOrder(c, rows.map((r) => r.key));

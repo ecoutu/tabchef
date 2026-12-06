@@ -499,6 +499,42 @@
                       "$ref": "recipe.json#/$defs/placeholder"
                     }
                   ]
+                },
+                "rollUp": {
+                  "$comment": "Jira epic grouping, recipe rules only: when `when` is true, the key is rolled up to the root of its hierarchy (a story's epic) through the named hierarchy sources (`via`, in order; omitted = every registered parent source). `when` is a typed leaf, usually `{params.groupByEpic}`; compileProgram drops a rollUp whose `when` is not true. Never stored on a user rule or in a user recipe's body: Customize strips it, validateConfig and the YAML editor reject it on a user rule (builds before this field reject a synced config whose rule carries it), and validateConfig rejects it in an enabled user recipe while load disables such a recipe (builds before this field turn it off and sync that to every device).",
+                  "type": "object",
+                  "required": [
+                    "when"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "when": {
+                      "oneOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "recipe.json#/$defs/placeholder"
+                        }
+                      ]
+                    },
+                    "via": {
+                      "oneOf": [
+                        {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048
+                          }
+                        },
+                        {
+                          "$ref": "recipe.json#/$defs/placeholder"
+                        }
+                      ]
+                    }
+                  }
                 }
               }
             }

@@ -8,6 +8,7 @@
 // title that renders to '' skips that rule for the group kind (an empty title would adopt the user's untitled
 // groups); evaluation continues to the next matching rule with a group action.
 import { COLORS } from '../config/schema';
+import { rollUpKind } from '../config/rule-problems';
 import { adapterValue } from '../adapters';
 import { extractGithubIssue } from '../keys/github-issue';
 import { extractJiraKeys } from '../keys/jira-key';
@@ -18,6 +19,7 @@ import { parseDuration } from './duration';
 import { evalCond, type CondScope } from './cond';
 import type { DedupeMode, GroupColor } from '../types';
 import type { CloseMode, CompiledRule, Cond, ExtractSpec, Program, TabFacts } from './types';
+import type { RefKind } from '../sources/hierarchy';
 
 export interface GroupResult {
   key: string; index: number; title: string; color: GroupColor; collapsed: boolean;
@@ -33,7 +35,11 @@ export interface CloseResult { key: string; afterMs: number; mode: CloseMode; dr
  * One `assignProject` candidate (M3): the key rendered with the rule's vars; `index` is the rule's priority.
  * `summary`: the rule's `summary` var (an extract), when non-empty; T14's resolveProjects reports it for the project.
  */
-export interface ProjectCandidate { key: string; ruleKey: string; index: number; create: boolean; summary?: string }
+export interface ProjectCandidate {
+  key: string; ruleKey: string; index: number; create: boolean; summary?: string;
+  /** Jira epic grouping: the rule's enabled `rollUp` (compile dropped a disabled one), with its key's ref kind. */
+  rollUp?: { kind: RefKind; via?: string[] };
+}
 /** No `notify` / `discard`: those actions do not exist in M2 (R26). */
 export interface EvalResult {
   group?: GroupResult;
@@ -207,10 +213,14 @@ export function evaluateTab(p: Program, f: TabFacts, now: number): EvalResult {
         const key = renderTemplate(a.assignProject.key, vars, p.tables);
         const fallback = a.assignProject.fallbackKey !== undefined ? renderTemplate(a.assignProject.fallbackKey, vars, p.tables) : '';
         const summary = vars.summary;
+        const up = a.assignProject.rollUp;
+        const kind = up?.when === true ? rollUpKind(r.rule, a.assignProject) : undefined;
+        const rollUp = kind && { kind, ...(up!.via && { via: up!.via }) };
         for (const k of new Set([key, fallback])) {
           if (k === '') continue;
           (out.project ??= []).push({
             key: k, ruleKey: r.key, index: r.index, create: a.assignProject.create ?? false, ...(summary ? { summary } : {}),
+            ...(rollUp && { rollUp }),
           });
         }
       }

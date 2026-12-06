@@ -290,6 +290,21 @@ describe('config schema: stored user recipe bodies (R41)', () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors).toEqual([expect.stringMatching(/^\/recipes\/0\/body .*eval/)]);
   });
+  it('EG-R20 for user recipes: validateConfig rejects an enabled user recipe whose rule rolls up; load disables it; a disabled one loads', () => {
+    // Builds before rollUp disable such a recipe on load, and the next write there syncs enabled: false to every device.
+    const rolling = body({
+      project: { key: '{key}', title: '{key}', color: 'blue', container: 'group', join: ['rules', 'manual'] },
+      rules: [v2({ id: 't', extract: { key: { from: 'url', jiraKey: {} } }, actions: [{ assignProject: { key: '{key}', create: true, rollUp: { when: true } } }] })],
+    });
+    const r = validateConfig(stored([ref('mine', rolling)]));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors).toEqual([expect.stringMatching(/^\/recipes\/0\/body\/rules\/0\/actions\/0\/assignProject\/rollUp rollUp: only built-in recipes/)]);
+    const repaired = repairConfig(stored([ref('mine', rolling)]));
+    expect((repaired.config as Config).recipes[0]!.enabled).toBe(false);
+    expect(validateConfig(repaired.config).ok).toBe(true);
+    expect(repaired.warnings.join()).toMatch(/mine \(\/rules\/0\/actions\/0\/assignProject\/rollUp /);
+    expect(validateConfig(stored([ref('mine', rolling, false)])).ok).toBe(true); // older builds ignore disabled bodies too
+  });
 });
 
 describe('RecipeRef.ruleEnabled (R56)', () => {

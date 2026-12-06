@@ -1,0 +1,17 @@
+{
+  "_comment": "Hand-written from Atlassian's documented GET /rest/api/3/search/jql shape with fields=summary,status,parent,issuetype. The parent's issuetype has no hierarchyLevel (the expected real shape). SCRUM-4 is a subtask without a parent field; SCRUM-9 has a non-numeric hierarchyLevel.",
+  "issues": [
+    { "id": "10008", "key": "SCRUM-8", "fields": {
+      "summary": "Write the migration script", "status": { "name": "To Do", "statusCategory": { "key": "new", "name": "To Do" } },
+      "issuetype": { "name": "Subtask", "subtask": true, "hierarchyLevel": -1 },
+      "parent": { "id": "10006", "key": "SCRUM-6", "fields": {
+        "summary": "Migrate the export job", "status": { "name": "In Progress", "statusCategory": { "key": "indeterminate", "name": "In Progress" } },
+        "issuetype": { "name": "Story", "subtask": false } } } } },
+    { "id": "10004", "key": "SCRUM-4", "fields": {
+      "summary": "Orphan subtask", "status": { "name": "To Do", "statusCategory": { "key": "new", "name": "To Do" } },
+      "issuetype": { "name": "Subtask", "subtask": true, "hierarchyLevel": -1 } } },
+    { "id": "10009", "key": "SCRUM-9", "fields": {
+      "summary": "Odd level", "status": { "name": "To Do", "statusCategory": { "key": "new", "name": "To Do" } },
+      "issuetype": { "name": "Task", "hierarchyLevel": "zero" } } }
+  ]
+}

@@ -154,13 +154,29 @@ export async function startMockServices(): Promise<MockServices> {
       }
       if (url.pathname === '/rest/api/3/search/jql') {
         // `key in (A-1,B-2)`; keys not set with setIssue are simply absent (200), like the real API.
+        const issueTypeName = (level?: number): string => (level === -1 ? 'Subtask' : level === 1 ? 'Epic' : level === 2 ? 'Initiative' : 'Task');
+        // The parent as Jira embeds it: its summary and status, and its hierarchyLevel only when the child sets `parentLevel`.
+        const parentField = (child: MockIssue) => {
+          const pk = child.parent!, p = issues.get(pk);
+          return {
+            id: String(10_000 + Number(pk.split('-')[1])), key: pk,
+            fields: p && {
+              summary: p.summary, status: { name: p.status, statusCategory: { key: p.category, name: p.status } },
+              issuetype: { name: issueTypeName(p.level), ...(child.parentLevel === true && { hierarchyLevel: p.level }) },
+            },
+          };
+        };
         const wanted = /key in \(([^)]*)\)/.exec(url.searchParams.get('jql') ?? '')?.[1]?.split(',') ?? [];
         json(200, {
           issues: wanted.filter((k) => issues.has(k)).map((k) => {
             const i = issues.get(k)!;
             return {
               id: String(10_000 + Number(k.split('-')[1])), key: k, self: `/rest/api/3/issue/${k}`,
-              fields: { summary: i.summary, status: { name: i.status, statusCategory: { key: i.category, name: i.status } } },
+              fields: {
+                summary: i.summary, status: { name: i.status, statusCategory: { key: i.category, name: i.status } },
+                issuetype: { name: issueTypeName(i.level), hierarchyLevel: i.level },
+                ...(i.parent !== undefined && { parent: parentField(i) }),
+              },
             };
           }),
           isLast: true,

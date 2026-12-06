@@ -3,6 +3,7 @@
 import type { DedupeMode, DedupeSettings, TabSnap } from '../types';
 import type { ProjectDef, ProjectDefaults } from '../projects/types';
 import type { AdapterId } from '../adapters/types';
+import type { RefKind } from '../sources/hierarchy';
 
 export type Pattern = string;                         // glob | /regex/flags | :param, as M1 compilePattern
 export type Cond =
@@ -44,8 +45,12 @@ export type Action =
    * (T16's either variant: the PR title's key, else its branch's; M2's `default:` filter takes only a literal).
    * `create` applies to both `key` and `fallbackKey`. The built-in PR rules never set it: a PR joins an existing
    * project, or starts one only when its key prefix is confirmed (projectPrefixes or a known Jira key, Review Focus #5).
+   * `rollUp` (Jira epic grouping): roll the key up to its hierarchy root through the `via` sources (default: all);
+   * compileProgram drops it unless `when` is true, and Customize never copies it into a user rule.
    */
-  | { assignProject: { key: string; fallbackKey?: string; create?: boolean /* default false */ } };
+  | { assignProject: { key: string; fallbackKey?: string; create?: boolean /* default false */; rollUp?: RollUp } };
+/** `assignProject.rollUp`: `when` is a typed leaf (`{params.groupByEpic}`); `via` names hierarchy sources (core/sources/hierarchy). */
+export interface RollUp { when: boolean; via?: string[] }
 /**
  * Host match patterns, optional permissions and connections a recipe (or one recipe rule, T10) needs to run.
  * `anyOf` lists alternatives, best first; the first satisfied one is the rule's level (needsLevel, M3-R12), which
@@ -141,6 +146,11 @@ export interface Program {
   projects?: ProjectDef[];
   /** The resolved param values of enabled recipes that declare params, by recipe id (M3 T15 projects, T13 views and the refresh period). */
   params?: Record<string, Record<string, unknown>>;
+  /**
+   * Jira epic grouping: per enabled recipe with an enabled `assignProject.rollUp` (its first), the ref kind of the
+   * rolled-up key (from its jiraKey extract) and the `via` sources.
+   */
+  rollUp?: Record<string /* recipeId */, { kind: RefKind; via?: string[] }>;
   /** M3-R75: the `refreshEvery` value of each enabled recipe that declares it as a duration param, by recipe id. */
   refreshEvery?: Record<string, string>;
   /**

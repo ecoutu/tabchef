@@ -7,7 +7,11 @@ import { builtinConnectionDefs } from '../../src/core/connections/builtin';
 import type { ConnectionDef } from '../../src/core/connections/types';
 import { CONNECTIONS_KEY, secretKey } from '../../src/engine/connections/secret-store';
 
-export interface MockIssue { summary: string; status: string; category: 'new' | 'indeterminate' | 'done' }
+/**
+ * `level`: the issue type's hierarchy level (subtask -1, story 0, epic 1). `parent`: the parent's key.
+ * `parentLevel`: whether the search also sends the parent's hierarchyLevel (real Jira is expected not to).
+ */
+export interface MockIssue { summary: string; status: string; category: 'new' | 'indeterminate' | 'done'; level?: number; parent?: string; parentLevel?: boolean }
 /** `closes`: the issues the pull request closes ('owner/repo#number'), as GitHub reads them from its description. */
 export interface MockPr { state: 'OPEN' | 'CLOSED' | 'MERGED'; title: string; mergedAt?: string; headRefName?: string; closes?: string[] }
 export interface MockGhIssue { state: 'OPEN' | 'CLOSED'; title: string }

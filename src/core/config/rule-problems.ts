@@ -1,7 +1,8 @@
 // Problems of rules, regexes, patterns, durations, titles and the dedupe lists, and ajv errors as Problems. Shared by
 // config validation (schema.ts), recipe validation (lang/schema.ts) and the compiler; a leaf of the import graph.
 import type { DedupeSettings, GroupColor } from '../types';
-import type { Comparison, Cond, Rule } from '../lang/types';
+import type { Action, Comparison, Cond, Recipe, Rule } from '../lang/types';
+import { HIERARCHY_SOURCES, type RefKind } from '../sources/hierarchy';
 import { compilePattern, MAX_REGEX_LEN, PatternError, patternCaptures } from '../match/pattern';
 import { slowRegexProblem } from '../match/regex-safety';
 import { DURATION } from '../lang/duration';
@@ -183,6 +184,52 @@ export function ruleTitleProblems(rule: Rule, tables?: Tables): string[] {
   return rule.actions.flatMap((a) => ('group' in a ? titleProblems(rule, a.group.title, tables) : []));
 }
 
+/** The `via` names a rollUp may use: the hierarchy sources that step to a parent (EG-R8). */
+const PARENT_SOURCES = HIERARCHY_SOURCES.filter((s) => s.provides === 'parent').map((s) => s.name);
+
+/**
+ * The ref kind of an `assignProject` key that rolls up: `key` and `fallbackKey` (when set) are each exactly `{<name>}`
+ * of a jiraKey extract → 'jira-key'; anything else → undefined (the walk could not tell what the key names).
+ */
+export function rollUpKind(rule: Pick<Rule, 'extract'>, a: Extract<Action, { assignProject: unknown }>['assignProject']): RefKind | undefined {
+  const jiraVar = (t: string | undefined) => {
+    const name = /^\{([^{}|]+)\}$/.exec(t ?? '')?.[1];
+    return name !== undefined && Object.prototype.hasOwnProperty.call(rule.extract ?? {}, name) && 'jiraKey' in rule.extract![name]!;
+  };
+  return jiraVar(a.key) && (a.fallbackKey === undefined || jiraVar(a.fallbackKey)) ? 'jira-key' : undefined;
+}
+
+/**
+ * What a user rule (config `rules[]`, synced) may not hold although the shared rule schema accepts it:
+ * `assignProject.rollUp` is recipe-only, and builds before it reject the whole synced config when a user rule carries
+ * it (EG-R20). Checked on every user rule, enabled or not (validateConfig, the YAML editor).
+ */
+export function userRuleProblems(rule: Rule): Problem[] {
+  const out: Problem[] = [];
+  rule.actions.forEach((a, j) => {
+    if ('assignProject' in a && a.assignProject.rollUp !== undefined) {
+      out.push({ path: `/actions/${j}/assignProject/rollUp`, message: 'rollUp: only recipe rules can roll up a key (older Tabchef versions would reject the synced config)' });
+    }
+  });
+  return out;
+}
+
+/**
+ * What a user recipe body (config `recipes[].body`, synced) may not hold although the recipe schema accepts it:
+ * `assignProject.rollUp` is for the built-in recipes' rules only, and builds before it turn off, on load, an enabled
+ * recipe whose rule carries it, then sync `enabled: false` to every device (EG-R20, EG-R47). Checked on enabled bodies
+ * only, as those builds do (validateConfig refuses, repairConfig disables).
+ */
+export function userRecipeProblems(body: Recipe): Problem[] {
+  const out: Problem[] = [];
+  body.rules.forEach((r, i) => r.actions.forEach((a, j) => {
+    if ('assignProject' in a && a.assignProject.rollUp !== undefined) {
+      out.push({ path: `/rules/${i}/actions/${j}/assignProject/rollUp`, message: 'rollUp: only built-in recipes can roll up a key (older Tabchef versions would turn this recipe off on every synced device)' });
+    }
+  }));
+  return out;
+}
+
 /**
  * Post-schema problems of a structurally valid rule: patterns, regexes, durations, colors and titles (and the
  * `{var}`s titles and colors use). Shared by validateConfig, repairConfig and the compiler (src/core/lang/compile.ts).
@@ -239,6 +286,14 @@ export function ruleProblems(rule: Rule, tables?: Tables, params?: ReadonlySet<s
         if (t === undefined) continue;
         const tp = templateProblem(t, tables);
         for (const m of tp ? [tp] : varProblems(rule, t)) out.push({ path: `/actions/${j}/assignProject/${k}`, message: m });
+      }
+      const up = a.assignProject.rollUp;
+      if (up !== undefined) {
+        const base = `/actions/${j}/assignProject/rollUp`;
+        if (Array.isArray(up.via)) up.via.forEach((n, i) => {
+          if (!PARENT_SOURCES.includes(n)) out.push({ path: `${base}/via/${i}`, message: `unknown hierarchy source: ${n} (known: ${PARENT_SOURCES.join(', ')})` });
+        });
+        if (!rollUpKind(rule, a.assignProject)) out.push({ path: base, message: 'rollUp: the key must come from a jiraKey extract' });
       }
     }
   });
