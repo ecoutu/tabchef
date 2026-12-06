@@ -5,6 +5,10 @@ on:
   # No push trigger: on every push to main, Release runs this workflow as its `ci` job before releasing.
   workflow_call:
 
+# Every job only reads the repository; artifact uploads use the runner's own token, not GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
