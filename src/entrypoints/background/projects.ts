@@ -45,7 +45,7 @@ export function setupMenu(deps: Core & SafetyAndCloses) {
  * through `late` (late.ts) by the submenu refresh, which is defined before the service is built.
  */
 export function setupProjects(late: LateServices, deps: Core & SafetyAndCloses & Menu & Connections) {
-  const { store, port, getProgram, whyLog, recentlyClosed, session, warn, pageFacts, reconciler, safety } = deps;
+  const { store, port, getProgram, whyLog, recentlyClosed, session, warn, pageFacts, reconciler, safety, rollUpHold } = deps;
   const { menuApi, refreshActiveMenu, localArea, sessionArea, sources } = deps;
   // Projects (M3 T15): stored in storage.local `projects` (not synced); sticky membership in the reconciler's state.
   // The "Add to project" submenu lists the Projects page's projects that take tabs (ProjectService.menuItems: open at
@@ -70,6 +70,7 @@ export function setupProjects(late: LateServices, deps: Core & SafetyAndCloses &
     store: new ProjectStore(localArea), port, getProgram, sources, facts: pageFacts, log: whyLog, recentlyClosed, safety, session,
     state: () => reconciler.liveState(),
     schedule: (r) => reconciler.schedule(r),
+    rollUpHold,
     onProjectsChanged: (ps) => { openProjects = ps.length; refreshProjectMenu(); },
     toast: (ids, text, focused) => { safety.toastGroup(ids, text, focused).catch(warn('undo toast')); },
     // The Project home names the recipe a project comes from: a built-in's name, else a user recipe body's.

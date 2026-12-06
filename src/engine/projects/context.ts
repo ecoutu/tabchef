@@ -6,6 +6,7 @@ import type { Project, ProjectAssignment, ProjectDef } from '../../core/projects
 import type { TabSnap } from '../../core/types';
 import type { BrowserPort } from '../../platform/browser-port';
 import type { PageFacts } from '../page-facts';
+import type { RollUpHold } from '../roll-up-hold';
 import type { WhyLog } from '../reconciler';
 import type { SafetyService } from '../safety';
 import type { SourceService } from '../sources';
@@ -18,7 +19,7 @@ export interface ProjectServiceDeps {
   store: ProjectStore;
   port: Pick<BrowserPort, 'snapshot' | 'createTab' | 'closeTab' | 'ungroup'>;
   getProgram: () => Promise<Program>;
-  sources: Pick<SourceService, 'factsFor' | 'issues' | 'linkedFor' | 'jiraSite' | 'githubIssues'>;
+  sources: Pick<SourceService, 'factsFor' | 'issues' | 'linkedFor' | 'jiraSite' | 'githubIssues' | 'jiraHierarchy' | 'queueHierarchy'>;
   facts: Pick<PageFacts, 'get'>;
   log: WhyLog;
   recentlyClosed: Pick<RecentlyClosed, 'add'>;
@@ -45,6 +46,8 @@ export interface ProjectServiceDeps {
   session?: { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> };
   /** A recipe's display name, for the Project home (`home`). Default (or undefined): the recipe id. */
   recipeName?: (recipeId: string) => Promise<string | undefined>;
+  /** Jira epic grouping: the 3 s hold of a new tab whose root is pending (background: one per worker). Default: none. */
+  rollUpHold?: RollUpHold;
   now?: () => number;
 }
 
@@ -52,6 +55,11 @@ export interface Resolved {
   program: Program; defs: ProjectDef[]; projects: Project[]; assignments: Map<number, ProjectAssignment>; held: Map<string, number[]>;
   /** Run's heldTabIds: the tab ids stored manual entries hold (tombstoned and archived ones included). */
   heldTabIds: ReadonlySet<number>;
+  /**
+   * Jira epic grouping: the root `key` walks to in recipe `recipeId`'s roll-up, from the cache as it is (nothing queued,
+   * no tab); undefined while unknown or pending, or when the recipe does not roll up (toggle off: absent).
+   */
+  rootOf?: (recipeId: string, key: string) => string | undefined;
 }
 
 /** The state of one ProjectService, shared by the modules of engine/projects/: created once per service. */
@@ -66,6 +74,8 @@ export class ProjectContext {
   lastMembers = new Map<string, Map<string, string>>();
   /** Whether lastMembers was read from storage.session by this worker. */
   membersRead = false;
+  /** The tabs the last live pass left waiting for their epic's lookup (ResolveResult.rollUpHeld). */
+  rollUpHeld = new Set<number>();
   /** The projects with a tab at the last pass (what onProjectsChanged reports): the submenu lists them (`menuItems`). */
   lastOpen = new Set<string>();
   /** #195: the done projects of the last listing and the kept Done prompts (storage.session). */

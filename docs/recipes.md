@@ -163,9 +163,10 @@ story's tab joins its epic's project (a subtask goes up through its story), titl
 `when` turns it on or off, usually from a recipe setting; `via` lists the sources it may use, in order, and leaving it
 out uses them all. The only source is `jira.parent`, which reads each ticket's parent from the Jira connection, so
 without the connection a tab stays in its own key's project. A tab whose parent is not known yet waits a few seconds
-ungrouped, then joins its own key's project and moves once the answer comes. A ticket whose own project is archived
-stays out of every group, and so does a story whose epic's project is archived. Like `assignProject`, `rollUp` works
-only in recipe rules: Customize leaves it out of the copy.
+where it is (ungrouped, or in the group it opened in), then joins its own key's project and moves once the answer
+comes. A ticket whose own project is archived stays out of every group, and so does a story whose epic's project is
+archived. `rollUp` works only in the built-in recipes' rules: your own rules and recipes can't use it, and Customize
+leaves it out of the copy.
 
 Once a project's Jira ticket is done or its GitHub issue is closed, its card asks whether to close its group, with
 **Close group**, **Close and archive** and **Keep open**, and the popup's Finished tab lists the project with the same
@@ -512,7 +513,7 @@ match:
 extract:
   key: {from: source.headRefName, jiraKey: {pattern: '{params.keyPattern}', allow: '{params.projectPrefixes}', ignore: '{params.ignoredPrefixes}'}}
 actions:
-  - assignProject: {key: '{key}'}
+  - assignProject: {key: '{key}', rollUp: {when: '{params.groupByEpic}'}}
 ```
 
 Step by step:

@@ -62,6 +62,7 @@ function harness(p: Program = program()) {
   const schedule = vi.fn();
   const sources = {
     factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(),
+    jiraHierarchy: async () => ({ jiraIssue: () => ({ state: 'failed' as const }) }), queueHierarchy: async () => true,
   };
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
   let r: Reconciler;

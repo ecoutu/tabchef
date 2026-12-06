@@ -6,18 +6,20 @@ import { projectGroupTitle, projectTargets, resolveProjects, type ResolveResult,
 import { parseIssueKey } from '../../core/keys/github-issue';
 import type { GroupTarget } from '../../core/group/evaluate';
 import type { Program, TabFacts } from '../../core/lang/types';
+import type { ResolveInput } from '../../core/projects/resolve';
 import type { Project, ProjectAssignment } from '../../core/projects/types';
 import type { Snapshot } from '../../core/types';
 import { log, type ProjectContext, type Resolved } from './context';
 import { isArchived, isObj, isTomb, LAST_MEMBERS_KEY, norm, openPrefixes, revive, setTabIds, strings, ticketSites, urlOf } from './helpers';
 import { dropStaleIds } from './repair';
+import { afterPass, rollUpInput } from './roll-up';
 import { growFrozen, refreshSaved, savedShape, savedTabs } from './saved-list';
 
 /**
  * `held`: projectId → archived tabs (holdArchived). `heldTabIds`: the tab ids manual entries of every stored project hold,
  * tombstoned and archived ones included (resolveProjects' heldTabIds, M4-R58).
  */
-type Run = ResolveResult & { held: Map<string, number[]>; heldTabIds: ReadonlySet<number> };
+type Run = ResolveResult & { held: Map<string, number[]>; heldTabIds: ReadonlySet<number>; rootOf?: Resolved['rootOf'] };
 /**
  * `r` without the archived projects `archived` (M4 T9): resolveProjects created a copy of one whose key a rule assigned
  * (it was not given the archived ones); that copy, its tabs and their sticky entries are dropped, the tabs counted in
@@ -65,21 +67,28 @@ export async function previewTargets(ctx: ProjectContext, snap: Snapshot, progra
   const defs = program.projects ?? [];
   if (defs.length === 0) return new Map();
   const [st, stored] = await Promise.all([ctx.deps.state(), ctx.deps.store.list()]);
-  const r = run(ctx, snap, program, stored, st.projectTabs);
+  // Epic roll-up from the cache as it is: no tab held, nothing queued.
+  const r = run(ctx, snap, program, stored, st.projectTabs, await rollUpInput(ctx, program, snap, { hold: false }));
   return projectTargets(r.assignments, withCreated(stored, r).projects, defs);
 }
 
+/** chrome.tabs.TAB_ID_NONE: the walk of a key no tab asked for (a stored project's, Resolved.rootOf's). */
+const NO_TAB = -1;
 /**
- * resolveProjects over `program` with this service's facts and prefixes, archived projects held out (holdArchived).
- * Pure apart from reading facts.
+ * resolveProjects over `program` with this service's facts and prefixes, archived projects held out (holdArchived), and
+ * the epic roll-up `rollUp` (rollUpInput) when given, with its `rootOf`. Pure apart from reading facts (and the roll-up's
+ * cache and hold).
  */
-function run(ctx: ProjectContext, snap: Snapshot, program: Program, stored: Project[], sticky: StickyMap): Run {
+function run(ctx: ProjectContext, snap: Snapshot, program: Program, stored: Project[], sticky: StickyMap, rollUp?: ResolveInput['rollUp']): Run {
   const tabs = new Map(snap.tabs.map((t) => [t.id, t]));
   const archived = new Set(stored.filter(isArchived).map((p) => p.id));
   const storedExcluded = new Map(stored.filter((p) => (isTomb(p) || isArchived(p)) && p.excluded.length > 0).map((p) => [p.id, p.excluded]));
   const heldTabIds = new Set(stored.flatMap((p) => p.manual.flatMap((m) => (m.tabId === undefined ? [] : [m.tabId]))));
   const r = holdArchived(resolveProjects({
     snap, program, now: ctx.now(), projects: stored.filter((p) => !isTomb(p) && !isArchived(p)), sticky, heldTabIds, archived, storedExcluded,
+    // EG-R23: a restored merge's own key never rolls up, also once a rule revives its tombstone.
+    noRollUp: new Set(stored.filter((p) => p.noRollUp).map((p) => p.id)),
+    ...(rollUp && { rollUp }),
     facts: (id): Partial<TabFacts> => {
       const t = tabs.get(id);
       const page = ctx.deps.facts.get(id);
@@ -90,7 +99,13 @@ function run(ctx: ProjectContext, snap: Snapshot, program: Program, stored: Proj
     // A key the Jira API answered for confirms its prefix (Review Focus #5); a GitHub issue key confirms none.
     knownPrefixes: new Set(stored.filter((p) => p.status?.via === 'api' && !parseIssueKey(p.key)).map((p) => p.key.slice(0, Math.max(0, p.key.lastIndexOf('-'))))),
   }), archived);
-  return { ...r, heldTabIds };
+  const rootOf = rollUp && ((recipeId: string, key: string): string | undefined => {
+    const ru = program.rollUp?.[recipeId];
+    if (!ru) return undefined;
+    const w = rollUp.walk({ kind: ru.kind, id: key }, ru.via, NO_TAB);
+    return 'root' in w ? w.root.id : undefined;
+  });
+  return { ...r, heldTabIds, ...(rootOf && { rootOf }) };
 }
 
 /**
@@ -105,13 +120,19 @@ export async function resolve(ctx: ProjectContext, snap: Snapshot): Promise<Reso
   // Before the no-projects return and under global dry run too: the ids are stale whatever the settings say.
   await dropStaleIds(ctx, snap, program);
   if (defs.length === 0) {
+    ctx.rollUpHeld = new Set();
     ctx.lastOpen = new Set();
     await ctx.done.retain(ctx.lastOpen);
     ctx.deps.onProjectsChanged?.([]);
     return { program, defs, projects: [], assignments: new Map(), held: new Map(), heldTabIds: new Set() };
   }
   const [st, stored] = await Promise.all([ctx.deps.state(), ctx.deps.store.list()]);
-  const r = run(ctx, snap, program, stored, st.projectTabs);
+  const r = run(ctx, snap, program, stored, st.projectTabs, await rollUpInput(ctx, program, snap, { hold: true }));
+  // Epic roll-up: the planner holds the tabs left waiting for their root (ProjectService.rollUpHeld); a tab that joined
+  // a project (or an archived one holds out) waits no more. The pending lookups are queued, never awaited here.
+  ctx.rollUpHeld = r.rollUpHeld;
+  for (const id of [...r.assignments.keys(), ...[...r.held.values()].flat()]) ctx.deps.rollUpHold?.end(id);
+  afterPass(ctx, r.rollUpPending);
   // A rule assigning a tombstoned key again revives the stored project rather than replacing it.
   const pass = withCreated(stored, r);
   const { created, revived } = pass;
@@ -200,7 +221,7 @@ export async function resolve(ctx: ProjectContext, snap: Snapshot): Promise<Reso
     const def = defOf.get(p.recipeId);
     return def && open.has(p.id) ? [{ id: p.id, title: projectGroupTitle(def, p, prefixes) }] : [];
   }));
-  return { program, defs, projects, assignments: r.assignments, held: r.held, heldTabIds: r.heldTabIds };
+  return { program, defs, projects, assignments: r.assignments, held: r.held, heldTabIds: r.heldTabIds, ...(r.rootOf && { rootOf: r.rootOf }) };
 }
 
 /** lastMembers, read once per worker from storage.session (I3: an MV3 worker sleeps after any idle stretch). */

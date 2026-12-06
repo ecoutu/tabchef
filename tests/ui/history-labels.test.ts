@@ -43,6 +43,7 @@ describe('history labels (#40)', () => {
     expect(triggerLabel('tab-created')).toBe('a tab opened');
     expect(triggerLabel('config')).toBe('settings changed');
     expect(triggerLabel('sourceUpdated')).toBe('a connection got new data');
+    expect(triggerLabel('rollup-hold')).toBe('an epic lookup timed out');
     expect(triggerLabel('nope')).toBe('nope');
     expect(triggerLabel('constructor')).toBe('constructor');
     expect(triggersLabel(['tab-created', 'config'])).toBe('after a tab opened, settings changed');
@@ -56,7 +57,7 @@ describe('history labels (#40)', () => {
   it('has words for every reason the engine schedules a pass with (#276)', () => {
     const codes = ['tab-created', 'tab-updated', 'tab-title', 'tab-titled', 'tab-loaded', 'tab-removed', 'tab-moved', 'tab-attached',
       'group-updated', 'group-removed', 'window-created', 'startup', 'installed', 'config', 'permissions', 'pageFacts', 'pageFacts-hold',
-      'load-hold', 'sourceUpdated', 'age', 'after-drag', 'after-drag-fallback', 'project', 'resume', 'undo', MORE_TRIGGERS];
+      'load-hold', 'rollup-hold', 'sourceUpdated', 'age', 'after-drag', 'after-drag-fallback', 'project', 'resume', 'undo', MORE_TRIGGERS];
     for (const code of codes) {
       expect(triggerLabel(code), code).not.toBe(code);
       expect(triggerLabel(code).trim(), code).not.toBe('');

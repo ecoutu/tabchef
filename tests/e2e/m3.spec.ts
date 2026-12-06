@@ -12,7 +12,7 @@ import { parse as parseYaml } from 'yaml';
 import type { ConnectionStatus } from '../../src/core/connections/types';
 import type { Recipe, RecipeRef } from '../../src/core/lang/types';
 import { RATE_KEY } from '../../src/engine/connections/rate-limiter';
-import { config, groups, isE2eBuild, launch, openTab, reset, send, setConfig, tabs, waitPastStartupGrace, type Harness } from './helpers';
+import { config, groups, isE2eBuild, launch, openTab, reset, rule, send, setConfig, tabs, waitPastStartupGrace, type Harness } from './helpers';
 import { connectionItems, issue, MOCK_LOGIN, mergedPr, mockGithubDef, mockJiraDef, openPr, prKey } from '../helpers/demo';
 import { startMockServices, type MockServices } from './mock-services';
 
@@ -22,6 +22,7 @@ interface WhyEntry { tabId?: number; ruleId?: string; action: string; detail: st
 const ROOT = resolve(import.meta.dirname, '../..');
 const RECIPE_ID = 'merged-prs-e2e';
 const JIRA_RECIPE_ID = 'jira-ticket-e2e';
+const EPIC_RECIPE_ID = 'jira-ticket-title';
 const GH_ISSUE_RECIPE_ID = 'github-issue';
 const manifestOf = (dir: string) => JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as { host_permissions?: string[] };
 
@@ -38,15 +39,17 @@ function mergedPrsRecipe(origin: string, over: Pick<RecipeRef, 'params' | 'ruleE
 }
 
 /**
- * The shipped jira-ticket-either recipe as a user recipe for the mock: only its PR URL pattern changes, to the mock origin
- * (a user rule cannot assign a project, M3-R15, so the recipe's own rule is repointed, as for Merged PRs). The Jira side
- * is the shipped rule with `jiraSite` set to the mock host.
+ * The shipped jira-ticket-either recipe (or another `variant`) as a user recipe for the mock: only its PR URL pattern
+ * changes, to the mock origin (a user rule cannot assign a project, M3-R15, so the recipe's own rule is repointed, as for
+ * Merged PRs). The Jira side is the shipped rule with `jiraSite` set to the mock host. Its `assignProject.rollUp`s are
+ * dropped: only a built-in recipe may roll a key up (EG-R49), so the epic grouping tests use the shipped recipe itself.
  */
-function jiraRecipe(origin: string, params: Record<string, unknown> = {}): RecipeRef {
-  const shipped = parseYaml(readFileSync(join(ROOT, 'src/recipes/builtin/jira-ticket-either.yaml'), 'utf8')) as Recipe;
+function jiraRecipe(origin: string, params: Record<string, unknown> = {}, variant = 'jira-ticket-either'): RecipeRef {
+  const shipped = parseYaml(readFileSync(join(ROOT, `src/recipes/builtin/${variant}.yaml`), 'utf8')) as Recipe;
   const host = new URL(origin).host;
   const body = JSON.parse(JSON.stringify(shipped).replaceAll('github.com/:owner/:repo/pull/', `${host}/:owner/:repo/pull/`)) as Recipe;
   body.recipe = JIRA_RECIPE_ID;
+  for (const r of body.rules) for (const a of r.actions) if ('assignProject' in a) delete a.assignProject.rollUp;
   return { id: JIRA_RECIPE_ID, enabled: true, source: 'user', body, params: { jiraSite: host, ...params } };
 }
 
@@ -75,6 +78,17 @@ test.describe('M3 with mocked services', () => {
   const recentUrls = async () => (await send<{ url: string }[]>(h, { type: 'recent.list' })).map((r) => r.url);
 
   const withRecipe = (ref: RecipeRef) => ({ ...config([]), recipes: [...config([]).recipes, ref] });
+  /**
+   * The shipped jira-ticket-title recipe as it is, enabled with `jiraSite` set to the mock host: the epic grouping tests'
+   * (EG-R49: a user copy cannot roll up). Its PR rule only knows github.com, so a PR tab there is answered by the
+   * browser context (prPage), as in (j).
+   */
+  const withEpicRecipe = (params: Record<string, unknown>) => {
+    const base = config([]);
+    const jiraSite = new URL(mock.origin).host;
+    return { ...base, recipes: base.recipes.map((r) => (r.id === EPIC_RECIPE_ID ? { ...r, enabled: true, params: { jiraSite, ...params } } : r)) };
+  };
+  const prPage = (title: string) => (route: Route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><title>${title}</title><p>tabchef e2e mock</p>` });
 
   /**
    * The github connection on the mock: a PAT connection whose apiBaseUrl is the mock, stored in the shape setToken
@@ -424,6 +438,95 @@ test.describe('M3 with mocked services', () => {
       expect(widths.scroll).toBeLessThanOrEqual(widths.client);
     } finally {
       await panel.close();
+    }
+  });
+
+  test('(m) epic grouping: an epic, a story, a subtask and a PR naming the subtask share the epic\'s group', async () => {
+    // Nothing of the hierarchy is cached when the tabs open: the worker holds each new tab up to 3 s while it looks the
+    // keys up. The subtask's answer names its story without the story's level (as real Jira is expected to), so the
+    // walk asks for the story, then reaches the epic. The PR tab is on github.com (the shipped recipe's PR rule),
+    // answered by the browser context: in a page Playwright opens, since context.route misses the first load of a tab
+    // chrome.tabs.create opens (CI run 47640602674: real GitHub's "Page not found", whose title names no key).
+    const prUrl21 = 'https://github.com/acme/api/pull/21';
+    mock.jira.setIssue('SCRUM-5', { ...issue('Checkout', 'In Progress'), level: 1 });
+    mock.jira.setIssue('SCRUM-6', { ...issue('Saved carts', 'In Progress'), level: 0, parent: 'SCRUM-5' });
+    mock.jira.setIssue('SCRUM-8', { ...issue('Saved carts API', 'In Progress'), level: -1, parent: 'SCRUM-6', parentLevel: false });
+    mock.github.setPr(prKey('acme/api', 21), openPr('SCRUM-8 fix'));
+    // Never opened: the epic's card lists it, found by the story's key.
+    mock.github.setPr(prKey('acme/api', 22), openPr('SCRUM-6 saved carts page'));
+    await send(h, { type: 'connections.disconnect', id: 'github' });
+    await send(h, { type: 'connections.disconnect', id: 'jira' });
+    await h.sw.evaluate(async ([items, rateKey]) => {
+      await chrome.storage.session.remove(rateKey);
+      await chrome.storage.local.set(items);
+    }, [connectionItems([mockGithubDef(mock.origin), mockJiraDef(mock.origin, new URL(mock.origin).host)]), RATE_KEY] as const);
+    expect(await send<{ login?: string }>(h, { type: 'connections.test', id: 'github' })).toEqual({ login: MOCK_LOGIN });
+    // The mock answers the linked PR search for this test only: other tests' cards would list their PRs as linked.
+    mock.github.answerSearch(true);
+    await h.context.route(prUrl21, prPage('SCRUM-8 fix by Someone · Pull Request #21 · acme/api · GitHub'));
+    try {
+      // User rules grouping every tab on the mock host (the tickets) and on github.com/acme (the PR), ranked after the
+      // recipe: they must never take a tab that waits for its epic, a PR whose ticket waits included (T9-I1b).
+      const site = config([rule('jira-site', `${new URL(mock.origin).host}/*`, 'Jira', 'grey'), rule('github-site', 'github.com/acme/*', 'GitHub', 'grey')]);
+      const withSiteRule = (params: Record<string, unknown>) =>
+        ({ ...withEpicRecipe(params), rules: site.rules, order: [`${EPIC_RECIPE_ID}/ticket`, `${EPIC_RECIPE_ID}/pr`, ...site.order] });
+      await setConfig(h, withSiteRule({ groupByEpic: true }));
+      const jiraRequests = mock.jira.requests;
+      // Every title a group takes: a held tab waits for its root, so no group is ever titled after a ticket's own key.
+      type Seen = { epicTitles?: string[]; epicSeen?: (g: { title?: string }) => void };
+      await h.sw.evaluate(() => {
+        const g = globalThis as Seen;
+        g.epicTitles = [];
+        g.epicSeen = (x) => { g.epicTitles!.push(x.title ?? ''); };
+        chrome.tabGroups.onCreated.addListener(g.epicSeen);
+        chrome.tabGroups.onUpdated.addListener(g.epicSeen);
+      });
+      const titles = () => h.sw.evaluate(() => [...new Set((globalThis as Seen).epicTitles)].sort());
+
+      const subtask = await openTab(h, `${mock.origin}/browse/SCRUM-8`);
+      const story = await openTab(h, `${mock.origin}/browse/SCRUM-6`);
+      const epic = await openTab(h, `${mock.origin}/browse/SCRUM-5`);
+      const prTab = await h.context.newPage();
+      await prTab.goto(prUrl21);
+      expect(await prTab.title()).toBe('SCRUM-8 fix by Someone · Pull Request #21 · acme/api · GitHub');
+      // In the tickets' window, so one SCRUM-5 group can hold all four.
+      const pr = await h.sw.evaluate(async ([u, w]) => {
+        const [t] = await chrome.tabs.query({ url: u });
+        if (t!.windowId !== w) await chrome.tabs.move(t!.id!, { windowId: w, index: -1 });
+        return t!.id!;
+      }, [prUrl21, (await tabById(subtask))!.windowId] as const);
+      const all = [subtask, story, epic, pr];
+      const state = async () => {
+        const gs = await groups(h);
+        const byId = new Map((await tabs(h)).map((t) => [t.id, t]));
+        return { groups: gs.map((g) => g.title).sort(), members: all.map((id) => gs.find((g) => g.id === byId.get(id)?.groupId)?.title ?? null) };
+      };
+      await expect.poll(state, { timeout: 15_000 }).toEqual({ groups: ['SCRUM-5'], members: ['SCRUM-5', 'SCRUM-5', 'SCRUM-5', 'SCRUM-5'] });
+      expect(mock.jira.requests).toBeGreaterThan(jiraRequests); // looked up after the tabs opened
+      expect((await titles()).filter((t) => t !== '')).toEqual(['SCRUM-5']);
+      // The epic's card: its four tabs, and the linked PRs searched by the epic's and its members' keys (PR 21, found by
+      // the subtask's key, is open in a tab of the project, so only PR 22 is listed).
+      const card = async () => (await send<{ id: string; tabs: { tabId: number }[]; linked: { url: string }[] }[]>(h, { type: 'projects.list' }))
+        .map((c) => ({ id: c.id, tabs: c.tabs.map((t) => t.tabId).sort(), linked: c.linked.map((l) => l.url).sort() }));
+      await expect.poll(card, { timeout: 10_000 }).toEqual([{
+        id: `${EPIC_RECIPE_ID}:SCRUM-5`, tabs: [...all].sort(),
+        linked: ['https://github.com/acme/api/pull/22'],
+      }]);
+
+      // Off: each ticket keeps its own group, and the PR joins the subtask it names.
+      await setConfig(h, withSiteRule({ groupByEpic: false }));
+      await expect.poll(state, { timeout: 15_000 })
+        .toEqual({ groups: ['SCRUM-5', 'SCRUM-6', 'SCRUM-8'], members: ['SCRUM-8', 'SCRUM-6', 'SCRUM-5', 'SCRUM-8'] });
+    } finally {
+      await h.context.unroute(prUrl21);
+      mock.github.answerSearch(false);
+      await h.sw.evaluate(() => {
+        const g = globalThis as { epicSeen?: (x: { title?: string }) => void };
+        if (g.epicSeen) {
+          chrome.tabGroups.onCreated.removeListener(g.epicSeen);
+          chrome.tabGroups.onUpdated.removeListener(g.epicSeen);
+        }
+      });
     }
   });
 

@@ -22,6 +22,7 @@ const TRIGGERS: Record<string, string> = {
   pageFacts: 'Tabchef read a page',
   'pageFacts-hold': 'a page finished loading',
   'load-hold': 'a page finished loading',
+  'rollup-hold': 'an epic lookup timed out',
   sourceUpdated: 'a connection got new data',
   age: 'time passed',
   'after-drag': 'a drag ended',

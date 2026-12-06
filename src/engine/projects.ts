@@ -47,6 +47,14 @@ export class ProjectService {
     return resolve.previewTargets(this.ctx, snap, program);
   }
 
+  /**
+   * The planner's hold (background `loading`): the last pass left the tab waiting where it is for its epic's lookup,
+   * and its 3 s are not over.
+   */
+  rollUpHeld(tabId: number): boolean {
+    return this.ctx.rollUpHeld.has(tabId) && (this.ctx.deps.rollUpHold?.held(tabId) ?? false);
+  }
+
   // Making a project and changing its tabs (projects/actions.ts).
 
   /** {@link actions.create} */

@@ -12,7 +12,7 @@ export type TabEvents = ReturnType<typeof setupTabEvents>;
  * they name is built by now, so none is read through `late`.
  */
 export function setupTabEvents(deps: Core & SafetyAndCloses & Menu & Connections & Projects) {
-  const { warn, pageFacts, loadHold, reconciler, anchors } = deps;
+  const { warn, pageFacts, loadHold, rollUpHold, reconciler, anchors } = deps;
   const { askController, dedupe, tabAges, safety, closeExecutor, candidate } = deps;
   const { refreshMenu, refreshActiveMenu, sources, startSourcesAlarm, projects } = deps;
   const schedule = (reason: string) => () => reconciler.schedule(reason);
@@ -90,6 +90,7 @@ export function setupTabEvents(deps: Core & SafetyAndCloses & Menu & Connections
     dedupe.onRemoved(tabId);
     tabAges.onRemoved(tabId);
     loadHold.onDone(tabId);
+    rollUpHold.end(tabId);
     anchors.onTabRemoved(tabId, info.isWindowClosing).catch(warn('anchor cleanup'));
     askController.onTabRemoved(tabId).catch((e: unknown) => console.warn('[tabchef] pending ask cleanup failed', e));
     reconciler.schedule('tab-removed');
@@ -100,6 +101,7 @@ export function setupTabEvents(deps: Core & SafetyAndCloses & Menu & Connections
     dedupe.onReplaced(added, removed);
     tabAges.onReplaced(added, removed);
     loadHold.onDone(removed);
+    rollUpHold.end(removed);
     anchors.onTabReplaced(added, removed).catch(warn('anchor replace'));
     projects.onReplaced(added, removed).catch(warn('project replace')); // a discarded tab keeps its project (Review Focus #4)
   });

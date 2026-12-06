@@ -82,6 +82,8 @@ function harness(o: {
     linkedFor: vi.fn<(keys: string[], orgs: string[]) => Promise<Map<string, PrInfo[]>>>(async () => new Map()),
     jiraSite: vi.fn<() => Promise<string | undefined>>(async () => 'acme.atlassian.net'),
     githubIssues: vi.fn<(keys: string[]) => Promise<Map<string, SourceEntry<GithubIssueInfo>>>>(async () => new Map()),
+    jiraHierarchy: vi.fn(async () => ({ jiraIssue: () => ({ state: 'failed' as const }) })),
+    queueHierarchy: vi.fn<(keys: readonly string[]) => Promise<boolean>>(async () => true),
   };
   const schedule = vi.fn();
   const toast = vi.fn();
@@ -396,6 +398,21 @@ describe('ProjectStore and pruning', () => {
     expect(byKey.get('K1')).not.toHaveProperty('archivedAt');
     expect(byKey.get('K2')).not.toHaveProperty('archivedAt');
     expect(local.set).not.toHaveBeenCalled();
+  });
+
+  it('a project with a malformed linkedKeys or noRollUp is read without that field (Jira epic grouping)', async () => {
+    const local = memoryArea();
+    const bad = (id: string, o: Record<string, unknown>) => ({ ...stored({ id: `${RID}:${id}`, key: id }), ...o });
+    local.data.set(PROJECTS_KEY, [
+      bad('L1', { linkedKeys: 'SCRUM-5', noRollUp: 'yes' }), bad('L2', { linkedKeys: ['SCRUM-5', 6], noRollUp: false }),
+      bad('OK', { linkedKeys: ['SCRUM-5', 'SCRUM-6'], noRollUp: true }),
+    ]);
+    const byKey = new Map((await new ProjectStore(local).list()).map((p) => [p.key, p]));
+    for (const k of ['L1', 'L2']) {
+      expect(byKey.get(k)).not.toHaveProperty('linkedKeys');
+      expect(byKey.get(k)).not.toHaveProperty('noRollUp');
+    }
+    expect(byKey.get('OK')).toMatchObject({ linkedKeys: ['SCRUM-5', 'SCRUM-6'], noRollUp: true });
   });
 
   it('an unreadable saved tab list stays stored as it was through a put without one, until a readable list replaces it or the project goes', async () => {

@@ -56,7 +56,7 @@ function harness(o: { f?: FakeBrowserPort; store?: ProjectStore; session?: Retur
   let r: Reconciler;
   const svc = new ProjectService({
     store, port: f, getProgram: async () => p,
-    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map() },
+    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(), jiraHierarchy: async () => ({ jiraIssue: () => ({ state: 'failed' as const }) }), queueHierarchy: async () => true },
     facts: { get: () => undefined }, log: { add: () => {} }, recentlyClosed: rc,
     safety: { isProtected: (t) => t.pinned || locked.has(t.id) }, state: () => r.liveState(), schedule: vi.fn(), now: () => NOW,
     session,

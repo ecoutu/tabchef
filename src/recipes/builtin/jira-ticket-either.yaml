@@ -6,6 +6,7 @@
 # The ticket rule's needs end with an empty alternative: without the Jira connection or host access it still runs at
 # the Titles level (key from the URL, summary from the title). A PR's key creates no project on its own unless its
 # prefix is confirmed (projectPrefixes, or a key the Jira API answered for): Review Focus #5.
+# groupByEpic (off by default) rolls the ticket and PR keys up to their epic (assignProject.rollUp); off, nothing changes.
 recipe: jira-ticket-either
 version: 1
 name: Jira ticket projects (PR title or branch)
@@ -53,6 +54,11 @@ params:
     default: false
     label: Group a board when it shows a ticket
     help: When on, a Jira board with a ticket open in its popup (?selectedIssue= in its address) joins that ticket's group while the popup is open, and leaves it when you close the popup. When off, only the ticket's own page joins.
+  groupByEpic:
+    type: boolean
+    default: false
+    label: Group child tickets under their epic
+    help: When on, a ticket or subtask joins its epic's group, and so do pull requests that name it. Needs the Jira connection; without it each ticket keeps its own group.
 project: {key: '{key}', title: '{params.titleFormat}', color: '{params.color}', container: group, join: [rules, manual]}
 conflicts: [jira-ticket-title, jira-ticket-branch]
 # A ticket's page (/browse/<KEY>, or Jira Cloud's /jira/browse/<KEY>, #300) opened with Jira's own query or fragment
@@ -103,7 +109,7 @@ rules:
       key: {from: url, jiraKey: {pattern: '{params.keyPattern}', allow: '{params.projectPrefixes}', ignore: '{params.ignoredPrefixes}'}}
       summary: {from: title, regex: '^\[[^\]]+\]\s*(?<s>.+?)\s*-\s*Jira$', group: s}
     actions:
-      - assignProject: {key: '{key}', create: true}
+      - assignProject: {key: '{key}', create: true, rollUp: {when: '{params.groupByEpic}'}}
   - id: pr
     name: PR by title or branch
     enabled: true
@@ -124,7 +130,7 @@ rules:
       keyTitle: {from: title, jiraKey: {pattern: '{params.keyPattern}', allow: '{params.projectPrefixes}', ignore: '{params.ignoredPrefixes}'}}
       keyBranch: {from: source.headRefName, jiraKey: {pattern: '{params.keyPattern}', allow: '{params.projectPrefixes}', ignore: '{params.ignoredPrefixes}'}}
     actions:
-      - assignProject: {key: '{keyTitle}', fallbackKey: '{keyBranch}'}
+      - assignProject: {key: '{keyTitle}', fallbackKey: '{keyBranch}', rollUp: {when: '{params.groupByEpic}'}}
 levels:
   - {id: titles, label: Titles, rules: [ticket, pr]}
   - {id: page, label: Page details, rules: [ticket, pr]}

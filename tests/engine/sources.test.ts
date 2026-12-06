@@ -5,6 +5,7 @@ import type { ApiRequest, ApiResult, ConnectionDef, ConnectionState } from '../.
 import type { CompiledRule, Program, Rule, SourceSpec, TabFacts } from '../../src/core/lang/types';
 import type { Snapshot, TabSnap } from '../../src/core/types';
 import type { NeedsKind } from '../../src/core/lang/needs';
+import { walk } from '../../src/core/sources/hierarchy';
 
 const MIN = 60_000;
 const GITHUB: ConnectionDef = {
@@ -1701,5 +1702,243 @@ describe('SourceService: #297, a connection in error', () => {
     expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({ via: 'page', stale: false });
     await t.svc.issues(['ABC-1']); // backing off (#190): the failed ask counts as a try
     expect(t.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
+  const T0 = Date.parse('2026-11-02T10:00:00Z');
+  const body = (keys: string[]) => ({
+    issues: keys.map((key) => ({ key, fields: { summary: `S ${key}`, issuetype: { name: 'Story', hierarchyLevel: 0 }, parent: { key: 'EPIC-1' } } })),
+  });
+  const jql = (req: ApiRequest) => /key in \((.*)\)/.exec(req.query!.jql!)![1]!.split(',');
+  const known = (key: string) => ({ key, url: `https://acme.atlassian.net/browse/${key}`, status: 'To Do', level: 0, parent: { key: 'EPIC-1' }, hierarchyKnown: true });
+  /** storage.local holding these jira.issue entries of the connection's site, before the service loads. */
+  const seeded = (entries: Record<string, Record<string, unknown>>) => {
+    const local = memLocal();
+    local.data[SOURCE_CACHE_KEY] = Object.entries(entries).map(([k, e]) =>
+      [`jira|jira.issue|acme.atlassian.net/${k}`, { fetchedAt: T0, via: 'api', final: false, stale: false, usedAt: 0, ...e }]);
+    return local;
+  };
+  const jiraSetup = (o: Setup = {}) => setup({ fetch: async (_id, req) => ({ ok: true, status: 200, data: body(jql(req)) }), ...o });
+
+  it('answers from the cache only: a fresh entry with hierarchyKnown, and a stale one, are answered', async () => {
+    const t = jiraSetup({ local: seeded({
+      'ABC-1': { data: known('ABC-1') },
+      'ABC-2': { data: known('ABC-2'), fetchedAt: T0 - 60 * MIN },
+      'ABC-3': { data: known('ABC-3'), stale: true, error: 'server' },
+    }) });
+    const h = await t.svc.jiraHierarchy();
+    expect(h.jiraIssue('ABC-1')).toMatchObject({ state: 'answered', data: { key: 'ABC-1', parent: { key: 'EPIC-1' } } });
+    expect(h.jiraIssue('ABC-2')).toMatchObject({ state: 'answered', data: { key: 'ABC-2' } });
+    expect(h.jiraIssue('ABC-3')).toMatchObject({ state: 'answered', data: { key: 'ABC-3' } });
+    // R3-REPARENT: the stale ones are flagged for a refetch, the fresh one is not.
+    expect(h.jiraIssue('ABC-1')).not.toHaveProperty('refresh');
+    expect(h.jiraIssue('ABC-2')).toHaveProperty('refresh', true);
+    expect(h.jiraIssue('ABC-3')).toHaveProperty('refresh', true);
+    expect(h.jiraIssue('ABC-9')).toEqual({ state: 'pending' }); // never asked
+    expect(t.fetch).not.toHaveBeenCalled();
+  });
+
+  it('Review Focus 3: an api entry without hierarchyKnown and a fresh page reading are pending, and both are fetched in one request', async () => {
+    const old: Record<string, unknown> = known('ABC-4');
+    delete old.hierarchyKnown;
+    const t = jiraSetup({ local: seeded({
+      'ABC-4': { data: old }, // an older build's answer, fresh
+      'ABC-5': { data: { key: 'ABC-5', url: 'https://acme.atlassian.net/browse/ABC-5', status: 'To Do' }, via: 'page' },
+      'ABC-1': { data: known('ABC-1') }, // fresh with hierarchy: not fetched
+    }) });
+    const h = await t.svc.jiraHierarchy();
+    expect(h.jiraIssue('ABC-4')).toEqual({ state: 'pending' });
+    expect(h.jiraIssue('ABC-5')).toEqual({ state: 'pending' });
+    await t.svc.queueHierarchy(['ABC-4', 'ABC-5', 'ABC-1']);
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    const req = t.fetch.mock.calls[0]![1];
+    expect(req.query!.fields!.split(',')).toContain('parent');
+    expect(jql(req).sort()).toEqual(['ABC-4', 'ABC-5']);
+    const after = await t.svc.jiraHierarchy();
+    expect(after.jiraIssue('ABC-4')).toMatchObject({ state: 'answered', data: { hierarchyKnown: true, parent: { key: 'EPIC-1' } } });
+    expect(after.jiraIssue('ABC-5')).toMatchObject({ state: 'answered', data: { hierarchyKnown: true, level: 0 } });
+  });
+
+  it('queueHierarchy is background traffic: its requests are marked background and skipped while the background budget is spent (R5-FOREGROUND)', async () => {
+    const t = jiraSetup();
+    await t.svc.queueHierarchy(['ABC-1']);
+    expect(t.fetch.mock.calls[0]![1]).toMatchObject({ background: true });
+
+    const spent = jiraSetup({ canSend: false });
+    expect(await spent.svc.queueHierarchy(['ABC-1'])).toBe(false); // refused: nothing answered
+    expect(spent.canSend).toHaveBeenCalledWith('jira', true, 'core');
+    expect(spent.fetch).not.toHaveBeenCalled();
+    // Left as it was, so a later pass asks again once the budget is back.
+    expect((await spent.svc.jiraHierarchy()).jiraIssue('ABC-1')).toEqual({ state: 'pending' });
+  });
+
+  it('queueHierarchy refetches an answered entry once it is due, and leaves a fresh one', async () => {
+    const t = jiraSetup({ local: seeded({ 'ABC-1': { data: known('ABC-1') }, 'ABC-2': { data: known('ABC-2'), fetchedAt: T0 - 60 * MIN } }) });
+    await t.svc.queueHierarchy(['ABC-1', 'ABC-2']);
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    expect(jql(t.fetch.mock.calls[0]![1])).toEqual(['ABC-2']);
+  });
+
+  it('R10-KEYRE: a key the service cannot look up (fails the default key pattern) is failed, not pending, and nothing is sent', async () => {
+    const t = jiraSetup();
+    const h = await t.svc.jiraHierarchy();
+    for (const k of ['MY_PROJ-12', 'abc-1']) expect(h.jiraIssue(k)).toEqual({ state: 'failed' }); // no retry: it never can be asked
+    // The walk ends unknown with nothing to fetch, so the resolver keeps the own key with no hold.
+    expect(walk({ kind: 'jira-key', id: 'MY_PROJ-12' }, { rootKind: 'jira-key', data: h })).toEqual({ unknown: true });
+    await t.svc.queueHierarchy(['MY_PROJ-12']);
+    expect(t.fetch).not.toHaveBeenCalled();
+  });
+
+  it('R10-KEYRE: an ancestor key the service cannot look up ends the walk unknown, not pending', async () => {
+    const t = jiraSetup({ local: seeded({ 'ABC-1': { data: { ...known('ABC-1'), parent: { key: 'MY_PROJ-3' } } } }) });
+    const h = await t.svc.jiraHierarchy();
+    expect(walk({ kind: 'jira-key', id: 'ABC-1' }, { rootKind: 'jira-key', data: h })).toEqual({ unknown: true });
+  });
+
+  it('no Jira connection: every key is failed and queueHierarchy sends nothing', async () => {
+    const t = jiraSetup({ local: seeded({ 'ABC-1': { data: known('ABC-1') } }) });
+    vi.mocked(t.deps.conn.defs).mockResolvedValue([GITHUB]);
+    const h = await t.svc.jiraHierarchy();
+    expect(h.jiraIssue('ABC-1')).toEqual({ state: 'failed' }); // no site: not even a cached answer counts
+    expect(h.jiraIssue('ABC-2')).toEqual({ state: 'failed' });
+    await t.svc.queueHierarchy(['ABC-1', 'ABC-2']);
+    expect(t.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a connection not set up or needing re-auth: keys without an answer are failed, cached answers stay answered, nothing is sent', async () => {
+    for (const state of ['not-configured', 'needs-reauth'] as const) {
+      const t = jiraSetup({ conn: { jira: state }, local: seeded({ 'ABC-1': { data: known('ABC-1'), fetchedAt: T0 - 60 * MIN } }) });
+      const h = await t.svc.jiraHierarchy();
+      expect(h.jiraIssue('ABC-1')).toMatchObject({ state: 'answered' });
+      expect(h.jiraIssue('ABC-2')).toEqual({ state: 'failed' });
+      await t.svc.queueHierarchy(['ABC-1', 'ABC-2']);
+      expect(t.fetch).not.toHaveBeenCalled();
+    }
+  });
+
+  it('120 keys → 3 requests (50/50/20), then every key is answered', async () => {
+    const t = jiraSetup();
+    const keys = Array.from({ length: 120 }, (_, i) => `ABC-${i + 1}`);
+    await t.svc.queueHierarchy(keys);
+    expect(t.fetch.mock.calls.map(([, req]) => jql(req).length)).toEqual([50, 50, 20]);
+    const h = await t.svc.jiraHierarchy();
+    expect(keys.every((k) => h.jiraIssue(k).state === 'answered')).toBe(true);
+  });
+
+  it('a key with retryAt ahead is failed and not asked before it; an error past its retryAt or back-off is failed with retry (EG-R24)', async () => {
+    const t = jiraSetup({ local: seeded({
+      'ABC-1': { via: 'none', error: 'rate-limited', retryAt: T0 + 10 * MIN },
+      'ABC-2': { via: 'none', error: 'not-found', fetchedAt: T0 - 60 * MIN },
+    }) });
+    const h = await t.svc.jiraHierarchy();
+    expect(h.jiraIssue('ABC-1')).toEqual({ state: 'failed' });
+    expect(h.jiraIssue('ABC-2')).toEqual({ state: 'failed', retry: true });
+    await t.svc.queueHierarchy(['ABC-1']);
+    expect(t.fetch).not.toHaveBeenCalled();
+    t.advance(11 * MIN);
+    expect((await t.svc.jiraHierarchy()).jiraIssue('ABC-1')).toEqual({ state: 'failed', retry: true });
+    await t.svc.queueHierarchy(['ABC-1']);
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    expect((await t.svc.jiraHierarchy()).jiraIssue('ABC-1')).toMatchObject({ state: 'answered' });
+  });
+
+  describe('T6-I1 (EG-R24): a failed ancestor lookup is retried once its back-off ends', () => {
+    const subtask = { key: 'ABC-8', url: 'https://acme.atlassian.net/browse/ABC-8', level: -1, parent: { key: 'ABC-6', level: 0 }, hierarchyKnown: true };
+    const story = { key: 'ABC-6', fields: { summary: 'Story', issuetype: { hierarchyLevel: 0 }, parent: { key: 'EPIC-1', fields: { summary: 'Epic', issuetype: { hierarchyLevel: 1 } } } } };
+    /** The API answers without ABC-6 (a permission blip) until `found`, then with it. */
+    const blip = () => {
+      const s = { found: false };
+      const t = setup({ local: seeded({ 'ABC-8': { data: subtask } }), fetch: async (_id, req) => (req.path.includes('myself')
+        ? { ok: true, status: 200, data: { accountId: 'me' } }
+        : { ok: true, status: 200, data: { issues: s.found ? [story] : [] } }) });
+      return { t, s };
+    };
+    const asked = (t: ReturnType<typeof setup>, k: string) =>
+      t.fetch.mock.calls.filter(([, r]) => /key in \((.*)\)/.exec(r.query?.jql ?? '')?.[1]?.split(',').includes(k)).length;
+    /** What Task 7 does per pass (EG-R5, EG-R24): walk ABC-8 over the cache, queue the keys the walk names. */
+    const pass = async (t: ReturnType<typeof setup>) => {
+      const w = walk({ kind: 'jira-key', id: 'ABC-8' }, { rootKind: 'jira-key', data: await t.svc.jiraHierarchy() });
+      await t.svc.queueHierarchy(('need' in w && w.need) || []);
+      return w;
+    };
+
+    it('within the back-off the key is plain failed and nothing is sent; after it, the walk names it, one request, root EPIC-1', async () => {
+      const { t, s } = blip();
+      expect(await pass(t)).toEqual({ pending: true, need: ['ABC-6'] });
+      expect(asked(t, 'ABC-6')).toBe(1);
+      expect((await t.svc.jiraHierarchy()).jiraIssue('ABC-6')).toEqual({ state: 'failed' });
+      expect(await pass(t)).toEqual({ unknown: true });
+      expect(asked(t, 'ABC-6')).toBe(1);
+      s.found = true; // Jira would answer now
+      t.advance(60 * MIN); // past the back-off
+      expect(await pass(t)).toEqual({ unknown: true, need: ['ABC-6'] });
+      expect(asked(t, 'ABC-6')).toBe(2);
+      expect(await pass(t)).toMatchObject({ root: { id: 'EPIC-1' } });
+      expect(asked(t, 'ABC-6')).toBe(2);
+    });
+  });
+
+  it('a lookup the API answered without the key backs off: failed, and not asked again within the window', async () => {
+    const t = setup({ fetch: async (_id, req) => (req.path.includes('myself') ? { ok: true, status: 200, data: { accountId: 'me' } } : { ok: true, status: 200, data: { issues: [] } }) });
+    await t.svc.queueHierarchy(['ABC-404']);
+    const asked = t.fetch.mock.calls.length;
+    expect((await t.svc.jiraHierarchy()).jiraIssue('ABC-404')).toEqual({ state: 'failed' });
+    await t.svc.queueHierarchy(['ABC-404']);
+    expect(t.fetch).toHaveBeenCalledTimes(asked);
+  });
+
+  describe('R3-REPARENT: a story moved to another epic in Jira', () => {
+    const site = 'acme.atlassian.net';
+    /** Jira now: ABC-8 (subtask) → ABC-6 (story) → EPIC-2 (ABC-6 was moved from EPIC-1). */
+    const now: Record<string, unknown> = {
+      'ABC-8': { key: 'ABC-8', fields: { summary: 'Sub', issuetype: { hierarchyLevel: -1 }, parent: { key: 'ABC-6', fields: { summary: 'Story', issuetype: { hierarchyLevel: 0 } } } } },
+      'ABC-6': { key: 'ABC-6', fields: { summary: 'Story', issuetype: { hierarchyLevel: 0 }, parent: { key: 'EPIC-2', fields: { summary: 'Epic two', issuetype: { hierarchyLevel: 1 } } } } },
+    };
+    const jqlKeys = (req: ApiRequest) => /key in \((.*)\)/.exec(req.query?.jql ?? '')?.[1]?.split(',') ?? [];
+    const asked = (t: ReturnType<typeof setup>, k: string) => t.fetch.mock.calls.filter(([, r]) => jqlKeys(r).includes(k)).length;
+
+    it('the sources alarm refreshes the open subtask, and a pass walks and queues; the story is asked again and the root becomes EPIC-2', async () => {
+      const local = memLocal();
+      local.data[SOURCE_CACHE_KEY] = [
+        [`jira|jira.issue|${site}/ABC-8`, { fetchedAt: T0, via: 'api', final: false, stale: false, usedAt: 0,
+          data: { key: 'ABC-8', url: `https://${site}/browse/ABC-8`, level: -1, parent: { key: 'ABC-6', level: 0 }, hierarchyKnown: true } }],
+        // Cached when ABC-6 was still under EPIC-1.
+        [`jira|jira.issue|${site}/ABC-6`, { fetchedAt: T0, via: 'api', final: false, stale: false, usedAt: 0,
+          data: { key: 'ABC-6', url: `https://${site}/browse/ABC-6`, level: 0, parent: { key: 'EPIC-1', summary: 'Epic one', level: 1 }, hierarchyKnown: true } }],
+      ];
+      const t = setup({ local, tabs: [tab(1, `https://${site}/browse/ABC-8`)], rules: [issueRule],
+        fetch: async (_id, req) => ({ ok: true, status: 200, data: { issues: jqlKeys(req).flatMap((k) => (now[k] ? [now[k]] : [])) } }) });
+      const pass = async () => {
+        const w = walk({ kind: 'jira-key', id: 'ABC-8' }, { rootKind: 'jira-key', data: await t.svc.jiraHierarchy() });
+        await t.svc.queueHierarchy(('need' in w && w.need) || []);
+        return w;
+      };
+      t.advance(60 * MIN); // an hour later: every entry is past its 5 min TTL
+      await t.svc.refresh('alarm'); // the regular status refresh of open tabs
+      expect(asked(t, 'ABC-8')).toBe(1); // the open subtask's own entry is refreshed
+      for (let i = 0; i < 3; i++) { await pass(); t.advance(MIN); }
+      expect(asked(t, 'ABC-6')).toBeGreaterThan(0);
+      expect(await pass()).toMatchObject({ root: { id: 'EPIC-2' } });
+      // No loop: once refetched, the walk names nothing until the next TTL.
+      const n = t.fetch.mock.calls.length;
+      expect('need' in (await pass())).toBe(false);
+      expect(t.fetch).toHaveBeenCalledTimes(n);
+    });
+
+    it('a failed refetch of a stale step keeps its answer and is not named again within the back-off (no loop)', async () => {
+      const local = memLocal();
+      local.data[SOURCE_CACHE_KEY] = [[`jira|jira.issue|${site}/ABC-6`, { fetchedAt: T0 - 60 * MIN, via: 'api', final: false, stale: false, usedAt: 0,
+        data: { key: 'ABC-6', url: `https://${site}/browse/ABC-6`, level: 0, parent: { key: 'EPIC-1', level: 1 }, hierarchyKnown: true } }]];
+      const t = setup({ local, fetch: async () => ({ ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult) });
+      const w1 = walk({ kind: 'jira-key', id: 'ABC-6' }, { rootKind: 'jira-key', data: await t.svc.jiraHierarchy() });
+      expect(w1).toMatchObject({ root: { id: 'EPIC-1' }, need: ['ABC-6'] });
+      await t.svc.queueHierarchy(['ABC-6']);
+      const n = t.fetch.mock.calls.length;
+      expect(n).toBeGreaterThan(0);
+      const w2 = walk({ kind: 'jira-key', id: 'ABC-6' }, { rootKind: 'jira-key', data: await t.svc.jiraHierarchy() });
+      expect(w2).toMatchObject({ root: { id: 'EPIC-1' } });
+      expect('need' in w2).toBe(false);
+    });
   });
 });

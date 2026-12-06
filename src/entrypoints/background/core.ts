@@ -11,6 +11,7 @@ import { PageFacts } from '../../engine/page-facts';
 import { PermissionsManager } from '../../engine/permissions';
 import { ProgramCache } from '../../engine/program-cache';
 import { Reconciler } from '../../engine/reconciler';
+import { RollUpHold } from '../../engine/roll-up-hold';
 import { createWatchScripting, WATCH_FILE, WATCH_SCRIPT_ID } from '../../engine/watch-registration';
 import { ChromePort } from '../../platform/chrome-port';
 import { ConfigStore } from '../../storage/config-store';
@@ -86,6 +87,9 @@ export function setupCore(late: LateServices) {
   });
   // Tabs still loading are held by the planner until they load (their final title may assign a project), at most LOAD_HOLD_MS.
   const loadHold = new LoadHold({ onExpired: () => late.reconciler.schedule('load-hold') });
+  // Jira epic grouping: a new tab whose epic is still being looked up waits where it is, ROLL_UP_HOLD_MS at most, then
+  // joins its own key's group (ProjectService.rollUpHeld; started by the projects pass).
+  const rollUpHold = new RollUpHold(() => late.reconciler.schedule('rollup-hold'));
   // `safety` is read through `late` by the closures below (it needs the reconciler and dedupe handler, which need it).
   const reconciler: Reconciler = new Reconciler(port, getProgram, {
     log: whyLog,
@@ -93,7 +97,8 @@ export function setupCore(late: LateServices) {
     beforeRun: async () => { await Promise.all([late.safety.ready, pageFacts.ready, permissions.ready, late.sources.ready]); },
     extraLeaveAlone: () => late.safety.lockedTabIds(),
     pageFacts,
-    loading: (t) => loadHold.held(t),
+    // `projects` is built by setupProjects (it needs the SourceService); only called once a run starts.
+    loading: (t) => loadHold.held(t) || late.projects.rollUpHeld(t.id),
     // `sources` is built by setupConnections (it needs the connection manager); only called once a run starts.
     sources: { factsFor: (id, url) => late.sources.factsFor(id, url) },
     anchors: { onGroupCreated: (...a) => late.anchors.onGroupCreated(...a) },
@@ -123,5 +128,5 @@ export function setupCore(late: LateServices) {
   // Persist a pending (debounced) config write before the worker is torn down.
   browser.runtime.onSuspend.addListener(() => { store.flush().catch(warn('config flush')); });
 
-  return { store, getProgram, updateConfig, port, whyLog, recentlyClosed, session, warn, permissions, connectionInfo, pageFacts, loadHold, reconciler, anchors };
+  return { store, getProgram, updateConfig, port, whyLog, recentlyClosed, session, warn, permissions, connectionInfo, pageFacts, loadHold, rollUpHold, reconciler, anchors };
 }

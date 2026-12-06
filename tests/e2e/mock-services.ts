@@ -24,6 +24,8 @@ export interface MockServices {
     failNext(status: number, headers?: Record<string, string>): void;
     /** While set, every API request (any endpoint) answers `status`, after failNext's one-shot failures; undefined stops it. */
     failAll(status: number | undefined): void;
+    /** While on, the linked PR search answers from the PRs set (off: its aliases are absent, a failed search). Off at start. */
+    answerSearch(on: boolean): void;
     /** API requests received so far (/graphql and /user; page loads are not counted). */
     readonly requests: number;
   };
@@ -43,7 +45,7 @@ const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
  * blocks of `p<j>: pullRequest(number: $k<j>)`. Answers each alias from the PRs set with setPr (null when unknown).
  * Also the issue query of src/core/sources/github-issue.ts (buildIssueQuery): `i<j>: issue(number: $k<j>)` aliases,
  * from the issues set with github.setIssue. A PR's `closes` answers both its closingIssuesReferences and, from the
- * issue's side, closedByPullRequestsReferences.
+ * issue's side, closedByPullRequestsReferences. And the linked PR search (buildKeySearchQuery), from the PRs set.
  */
 /** 'owner/repo#n' as GraphQL's { number, repository { owner { login } name } }. */
 function ref(key: string): { number: number; repository: { owner: { login: string }; name: string } } {
@@ -61,7 +63,7 @@ function prNode(key: string, pr: MockPr): Record<string, unknown> {
   };
 }
 
-function answerPrQuery(query: string, variables: Record<string, unknown>, prs: Map<string, MockPr>, ghIssues: Map<string, MockGhIssue>): unknown {
+function answerPrQuery(query: string, variables: Record<string, unknown>, prs: Map<string, MockPr>, ghIssues: Map<string, MockGhIssue>, search: boolean): unknown {
   const data: Record<string, unknown> = {};
   let repo: { alias: string; key: string } | undefined;
   for (const m of query.matchAll(/(r\d+): repository\(owner: \$(o\d+), name: \$(n\d+)\)|(p\d+): pullRequest\(number: \$(k\d+)\)|(i\d+): issue\(number: \$(k\d+)\)/g)) {
@@ -85,6 +87,15 @@ function answerPrQuery(query: string, variables: Record<string, unknown>, prs: M
     const pr = prs.get(`${repo.key}#${n}`);
     (data[repo.alias] as Record<string, unknown>)[m[4]!] = pr ? prNode(`${repo.key}#${n}`, pr) : null;
   }
+  // The linked PR search of buildKeySearchQuery: `s<i>: search(type: ISSUE, …, query: $q<i>)`, one alias for a key in
+  // the title ("KEY" in:title) and one for it in the branch (head:KEY); the scope (org:/involves:) is not checked.
+  if (search) for (const m of query.matchAll(/(s\d+): search\(type: ISSUE, first: \d+, query: \$(q\d+)\)/g)) {
+    const q = String(variables[m[2]!] ?? '');
+    const title = /^"([^"]+)" in:title /.exec(q)?.[1];
+    const head = /^head:(\S+) /.exec(q)?.[1];
+    const hits = [...prs].filter(([, pr]) => (title !== undefined && pr.title.includes(title)) || (head !== undefined && (pr.headRefName ?? '').includes(head)));
+    data[m[1]!] = { nodes: hits.map(([k, pr]) => prNode(k, pr)) };
+  }
   data.rateLimit = { cost: 1, remaining: 4999, limit: 5000, resetAt: new Date(Date.now() + 3_600_000).toISOString() };
   return { data };
 }
@@ -94,6 +105,7 @@ export async function startMockServices(): Promise<MockServices> {
   const ghIssues = new Map<string, MockGhIssue>();
   const failures: { status: number; headers: Record<string, string> }[] = [];
   let failing: number | undefined;
+  let search = false;
   let requests = 0;
   const issues = new Map<string, MockIssue>();
   let jiraRequests = 0;
@@ -129,7 +141,7 @@ export async function startMockServices(): Promise<MockServices> {
       req.on('end', () => {
         try {
           const body = JSON.parse(raw) as { query?: unknown; variables?: unknown };
-          json(200, answerPrQuery(String(body.query ?? ''), (body.variables ?? {}) as Record<string, unknown>, prs, ghIssues));
+          json(200, answerPrQuery(String(body.query ?? ''), (body.variables ?? {}) as Record<string, unknown>, prs, ghIssues, search));
         } catch {
           json(400, { message: 'Problems parsing JSON' });
         }
@@ -231,6 +243,7 @@ setTimeout(() => { const u = new URL(location.href); u.searchParams.delete('atlO
       setIssue: (key, info) => { ghIssues.set(key.toLowerCase(), info); },
       failNext: (status, headers = {}) => { failures.push({ status, headers }); },
       failAll: (status) => { failing = status; },
+      answerSearch: (on) => { search = on; },
       get requests() { return requests; },
     },
     close: () => new Promise<void>((r) => {

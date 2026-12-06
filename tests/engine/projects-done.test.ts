@@ -52,6 +52,8 @@ function harness(o: { session?: Map<string, unknown> } = {}) {
     linkedFor: vi.fn<(ks: string[], orgs: string[]) => Promise<Map<string, PrInfo[]>>>(async () => new Map()),
     jiraSite: vi.fn<() => Promise<string | undefined>>(async () => 'acme.atlassian.net'),
     githubIssues: vi.fn(async () => new Map()),
+    jiraHierarchy: vi.fn(async () => ({ jiraIssue: () => ({ state: 'failed' as const }) })),
+    queueHierarchy: vi.fn<(keys: readonly string[]) => Promise<boolean>>(async () => true),
   };
   const store = new ProjectStore(local);
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily

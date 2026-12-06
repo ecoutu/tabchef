@@ -92,6 +92,12 @@ export interface Project {
   linked: { url: string; title: string; state: PrState }[];
   linkedFetchedAt?: number;
   /**
+   * Jira epic grouping: the keys its linked PRs were last searched by (its key and its member tickets' own keys), when
+   * more than its key. They stay searched while grouping is on, though a member's tab closes. A key set that grows
+   * searches again within LINKED_REFRESH_MS. Local only.
+   */
+  linkedKeys?: string[];
+  /**
    * The host of the first ticket tab (a tab joined by a `jira.issue` rule) seen in this project, e.g.
    * 'other.atlassian.net' (M3-R110): the Jira connection is asked for its status only when this is its site (or a
    * tab is on that site). Unset (a project started by a PR, or stored before R110): the connected site's.

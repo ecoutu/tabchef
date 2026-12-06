@@ -67,6 +67,11 @@ export interface ResolveInput {
    */
   storedExcluded?: ReadonlyMap<string, readonly string[]>;
   /**
+   * The ids of the stored projects with `noRollUp` (a restored merge), tombstoned and archived ones included (EG-R23):
+   * their own key never rolls up, also once a rule revives them. Default: those of `projects`.
+   */
+  noRollUp?: ReadonlySet<string>;
+  /**
    * Jira epic grouping, built by the engine: `walk` answers a candidate's root over one cache snapshot (pure; EG-R7:
    * it gets the candidate's tab), `hold` starts (or reads) the 3 s hold of a tab whose root is pending and is false
    * once it expired. Default: no roll-up.
@@ -222,7 +227,7 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
   // Roll-up: each candidate's key through projectKeyFor; the keys pending walks need, and the tabs held for them.
   const rollUpPending = new Set<string>();
   const rollUpHeld = new Set<number>();
-  const noRollUp = new Set(input.projects.filter((p) => p.noRollUp).map((p) => p.id));
+  const noRollUp = input.noRollUp ?? new Set(input.projects.filter((p) => p.noRollUp).map((p) => p.id));
   const roll = (t: TabSnap, c: ProjectCandidate, recipeId: string): Cand => {
     const w = input.rollUp?.walk;
     const k = projectKeyFor(c, recipeId, { ...(w && { walk: (ref, via) => w(ref, via, t.id) }), ...(input.archived && { archived: input.archived }), noRollUp });

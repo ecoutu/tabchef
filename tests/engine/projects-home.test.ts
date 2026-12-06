@@ -7,6 +7,7 @@ import { defaultConfig } from '../../src/core/config/defaults';
 import { ProjectService, ProjectStore } from '../../src/engine/projects';
 import { Reconciler } from '../../src/engine/reconciler';
 import { FakeBrowserPort } from '../../src/platform/fake-port';
+import type { HierarchyData } from '../../src/core/sources/hierarchy';
 import type { Program, Recipe } from '../../src/core/lang/types';
 import type { Project } from '../../src/core/projects/types';
 import type { JiraIssue, PrInfo, SourceEntry } from '../../src/core/sources/types';
@@ -34,9 +35,9 @@ const recipe: Recipe = {
     },
   ],
 };
-function program(): Program {
-  const c: Config = { ...defaultConfig(), recipes: [{ id: RID, enabled: true, params: {}, source: 'builtin' }] };
-  const { program: p, errors } = compileProgram(c, { [RID]: recipe });
+function program(r: Recipe = recipe, params: Record<string, unknown> = {}): Program {
+  const c: Config = { ...defaultConfig(), recipes: [{ id: RID, enabled: true, params, source: 'builtin' }] };
+  const { program: p, errors } = compileProgram(c, { [RID]: r });
   expect(errors).toEqual([]);
   return p;
 }
@@ -52,11 +53,11 @@ const memoryArea = () => {
 };
 const stored = (o: Partial<Project> = {}): Project => ({ id: PID, recipeId: RID, key: 'ABC-1', createdAt: NOW, updatedAt: NOW, manual: [], excluded: [], linked: [], ...o });
 
-function harness(o: { recipeName?: (id: string) => Promise<string | undefined> } = {}) {
+function harness(o: { recipeName?: (id: string) => Promise<string | undefined>; program?: Program; hierarchy?: HierarchyData } = {}) {
   const f = new FakeBrowserPort();
   f.addWindow(1, { focused: true });
   f.addWindow(2);
-  const p = program();
+  const p = o.program ?? program();
   type Facts = Record<string, SourceEntry<Record<string, unknown>>> | undefined;
   const sources = {
     factsFor: vi.fn<(id: number, url?: string) => Facts>(() => undefined),
@@ -64,6 +65,8 @@ function harness(o: { recipeName?: (id: string) => Promise<string | undefined> }
     linkedFor: vi.fn<(keys: string[], orgs: string[]) => Promise<Map<string, PrInfo[]>>>(async () => new Map()),
     jiraSite: vi.fn<() => Promise<string | undefined>>(async () => 'acme.atlassian.net'),
     githubIssues: vi.fn(async () => new Map()),
+    jiraHierarchy: vi.fn(async (): Promise<HierarchyData> => o.hierarchy ?? { jiraIssue: () => ({ state: 'failed' }) }),
+    queueHierarchy: vi.fn<(keys: readonly string[]) => Promise<boolean>>(async () => true),
   };
   const store = new ProjectStore(memoryArea());
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
@@ -156,5 +159,76 @@ describe('ProjectService.home (M4 T4)', () => {
     await h.svc.home(PID);
     expect(h.sources.issues.mock.calls).toEqual([[['ABC-1']]]);
     expect(h.sources.linkedFor.mock.calls.map(([keys]) => keys)).toEqual([['ABC-1']]);
+  });
+});
+
+/** The recipe with a `groupByEpic` param that rolls the ticket key up to its epic (Jira epic grouping). */
+const epicRecipe = {
+  ...recipe,
+  params: { groupByEpic: { type: 'boolean', default: false, label: 'Group by epic' } },
+  rules: [{ ...recipe.rules[0]!, actions: [{ assignProject: { key: '{key}', create: true, rollUp: { when: '{params.groupByEpic}' } } }] }],
+} as unknown as Recipe;
+const browse = (k: string) => `https://acme.atlassian.net/browse/${k}`;
+/** SCRUM-6, SCRUM-7 (stories) and SCRUM-8 (a subtask of SCRUM-6) under the epic SCRUM-5, as the search answers them. */
+const HIERARCHY: Record<string, JiraIssue> = {
+  'SCRUM-5': { key: 'SCRUM-5', summary: 'Epic five', url: browse('SCRUM-5'), hierarchyKnown: true, level: 1 },
+  'SCRUM-6': { key: 'SCRUM-6', summary: 'Story six', url: browse('SCRUM-6'), hierarchyKnown: true, level: 0, parent: { key: 'SCRUM-5', level: 1, summary: 'Epic five' } },
+  'SCRUM-7': { key: 'SCRUM-7', summary: 'Story seven', url: browse('SCRUM-7'), hierarchyKnown: true, level: 0, parent: { key: 'SCRUM-5', level: 1, summary: 'Epic five' } },
+  'SCRUM-8': { key: 'SCRUM-8', summary: 'Subtask eight', url: browse('SCRUM-8'), hierarchyKnown: true, level: -1, parent: { key: 'SCRUM-6', level: 0, summary: 'Story six' } },
+};
+const pr = (n: number, title: string): PrInfo => ({ owner: 'acme', repo: 'api', number: n, state: 'open', title, url: `https://github.com/acme/api/pull/${n}` });
+
+describe('ProjectService: linked PRs of an epic project (Jira epic grouping)', () => {
+  beforeEach(() => { fakeBrowser.reset(); });
+  const P5 = `${RID}:SCRUM-5`;
+  const epicHarness = (groupByEpic: boolean) => {
+    const h = harness({
+      program: program(epicRecipe, { groupByEpic }),
+      hierarchy: { jiraIssue: (k) => (HIERARCHY[k] ? { state: 'answered', data: HIERARCHY[k] } : { state: 'failed' }) },
+    });
+    // The search finds a PR naming the subtask only.
+    h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.filter((k) => k === 'SCRUM-8').map((k) => [k, [pr(9, 'SCRUM-8 fix')]])));
+    h.f.addTab(tab(1, browse('SCRUM-5'), '[SCRUM-5] Epic five - Jira'));
+    h.f.addTab(tab(2, browse('SCRUM-6'), '[SCRUM-6] Story six - Jira'));
+    h.f.addTab(tab(3, browse('SCRUM-8'), '[SCRUM-8] Subtask eight - Jira'));
+    return h;
+  };
+
+  it('searches the epic\'s key and its member tickets\' keys in one query, and lists a PR found for a member only', async () => {
+    const h = epicHarness(true);
+    const home = await h.svc.home(P5);
+    expect(home?.tabs.map((t) => t.tabId).sort()).toEqual([1, 2, 3]);
+    expect(h.sources.linkedFor.mock.calls.map(([keys]) => keys)).toEqual([['SCRUM-5', 'SCRUM-6', 'SCRUM-8']]);
+    expect(home?.linked).toEqual([{ url: 'https://github.com/acme/api/pull/9', title: 'SCRUM-8 fix', state: 'open' }]);
+    expect((await h.store.list()).find((p) => p.id === P5)?.linkedKeys).toEqual(['SCRUM-5', 'SCRUM-6', 'SCRUM-8']);
+  });
+
+  it('a PR found for two keys is listed once', async () => {
+    const h = epicHarness(true);
+    h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.filter((k) => k !== 'SCRUM-5').map((k) => [k, [pr(9, 'SCRUM-6 SCRUM-8 fix')]])));
+    expect((await h.svc.home(P5))?.linked.map((l) => l.url)).toEqual(['https://github.com/acme/api/pull/9']);
+  });
+
+  it('within 15 minutes the same keys are not searched again; a new member ticket starts a new search', async () => {
+    const h = epicHarness(true);
+    await h.svc.home(P5);
+    await h.svc.home(P5);
+    expect(h.sources.linkedFor).toHaveBeenCalledTimes(1);
+    h.f.addTab(tab(4, browse('SCRUM-7'), '[SCRUM-7] Story seven - Jira'));
+    const home = await h.svc.home(P5);
+    expect(home?.tabs.map((t) => t.tabId).sort()).toEqual([1, 2, 3, 4]);
+    expect(h.sources.linkedFor.mock.calls.map(([keys]) => [...keys].sort())).toEqual([
+      ['SCRUM-5', 'SCRUM-6', 'SCRUM-8'],
+      ['SCRUM-5', 'SCRUM-6', 'SCRUM-7', 'SCRUM-8'],
+    ]);
+  });
+
+  it('with groupByEpic off, the epic\'s project searches its own key only', async () => {
+    const h = epicHarness(false);
+    const home = await h.svc.home(P5);
+    expect(home?.tabs.map((t) => t.tabId)).toEqual([1]);
+    expect(h.sources.linkedFor.mock.calls.map(([keys]) => keys)).toEqual([['SCRUM-5']]);
+    expect(home?.linked).toEqual([]);
+    expect((await h.store.list()).find((p) => p.id === P5)?.linkedKeys).toBeUndefined();
   });
 });
