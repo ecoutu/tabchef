@@ -1,5 +1,6 @@
 import tseslint from 'typescript-eslint';
 import svelte from 'eslint-plugin-svelte';
+import sonarjs from 'eslint-plugin-sonarjs';
 
 // Layering: core is pure; engine/storage/platform/recipes may use core but never the UI or entrypoints.
 const UPWARD = { group: ['**/ui', '**/ui/**', '**/entrypoints', '**/entrypoints/**'], message: 'Lower layers must not import ui/ or entrypoints/.' };
@@ -55,6 +56,19 @@ export default tseslint.config(
   {
     files: ['**/*.svelte'],
     languageOptions: { parserOptions: { parser: tseslint.parser } },
+  },
+  {
+    // #332: no new function over cognitive complexity 15. Existing ones are listed in eslint-suppressions.json.
+    // Inline comments can't turn it off: a disable or an `/* eslint */` comment in src/ is ignored.
+    files: ['src/**/*.{ts,svelte}'],
+    linterOptions: { noInlineConfig: true },
+    plugins: { sonarjs },
+    rules: { 'sonarjs/cognitive-complexity': ['error', 15] },
+  },
+  {
+    // svelte/comment-directive ignores noInlineConfig, so turn it off: `<!-- eslint-disable -->` in src/ is ignored too.
+    files: ['src/**/*.svelte'],
+    rules: { 'svelte/comment-directive': 'off' },
   },
   {
     files: ['src/engine/**', 'src/storage/**', 'src/platform/**', 'src/recipes/**'],

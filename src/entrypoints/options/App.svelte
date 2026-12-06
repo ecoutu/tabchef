@@ -29,7 +29,6 @@
    * segments (R28); `nav: false` keeps a route out of the nav. A route may also name a component as its page.
    */
   const ROUTES: {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     path: string; label: string; page: OptionsPage | Component<any>; nav?: false;
   }[] = [...OPTIONS_ROUTES];
 
