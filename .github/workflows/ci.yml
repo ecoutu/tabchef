@@ -32,6 +32,30 @@ jobs:
       - run: npm run check:csp
       - run: npm run check:secrets
 
+  # Report only (#332): the PR's complexity, boundary and recipe-size delta against its base, in the job summary.
+  complexity-delta:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check out the base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+          # dependency-cruiser resolves through tsconfig.json, which extends the generated .wxt/tsconfig.json, and
+          # resolves packages through node_modules: without them every package import reads as no-unresolvable.
+          cp -r .wxt "$RUNNER_TEMP/base/.wxt"
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
+      - run: npm run --silent report:complexity:delta -- "$RUNNER_TEMP/base" >> "$GITHUB_STEP_SUMMARY"
+
   e2e:
     runs-on: ubuntu-latest
     steps:
