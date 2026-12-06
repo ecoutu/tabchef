@@ -1,3 +1,10 @@
+## [1.13.3](https://github.com/ecoutu/tabchef/compare/v1.13.2...v1.13.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **groups:** move a tab on from its project's group after a restart once the project is gone ([451318c](https://github.com/ecoutu/tabchef/commit/451318c90fe4941ebbe56ec75139568caf19595f)), closes [#126](https://github.com/ecoutu/tabchef/issues/126) [#299](https://github.com/ecoutu/tabchef/issues/299)
+
 ## [1.13.2](https://github.com/ecoutu/tabchef/compare/v1.13.1...v1.13.2) (2026-12-05)
 
 
