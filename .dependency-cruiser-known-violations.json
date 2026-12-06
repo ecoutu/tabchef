@@ -1,0 +1,72 @@
+[
+  {
+    "type": "dependency",
+    "from": "src/core/projects/resolve.ts",
+    "to": "src/core/keys/github-issue.ts",
+    "unresolvedTo": "../keys/github-issue",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "generic-projects-no-connector-imports"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/engine/projects/cards.ts",
+    "to": "src/core/keys/github-issue.ts",
+    "unresolvedTo": "../../core/keys/github-issue",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "generic-projects-no-connector-imports"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/engine/projects/cards.ts",
+    "to": "src/core/url/jira-ticket.ts",
+    "unresolvedTo": "../../core/url/jira-ticket",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "generic-projects-no-connector-imports"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/engine/projects/helpers.ts",
+    "to": "src/core/url/jira-ticket.ts",
+    "unresolvedTo": "../../core/url/jira-ticket",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "generic-projects-no-connector-imports"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/engine/projects/resolve.ts",
+    "to": "src/core/keys/github-issue.ts",
+    "unresolvedTo": "../../core/keys/github-issue",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "generic-projects-no-connector-imports"
+    }
+  }
+]

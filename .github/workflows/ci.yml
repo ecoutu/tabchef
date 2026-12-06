@@ -17,6 +17,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run check:cycles
+      # Import boundaries (.dependency-cruiser.cjs). Resolves through tsconfig.json, which extends the .wxt/tsconfig.json
+      # that npm ci's postinstall (wxt prepare) writes.
+      - run: npm run check:deps
       - run: npm run check:size
       - run: npm run check:terms
       - run: npm run check:contrast
