@@ -20,7 +20,17 @@ const cfgWith = (ids: string[]): Config => ({
 
 type NewTab = Omit<TabSnap, 'index'> & Partial<Pick<TabSnap, 'index'>>;
 const tab = (id: number, url: string, title: string, o: Partial<NewTab> = {}): NewTab => ({
-  id, windowId: 1, url, title, pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title,
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 
 /** The existing tab is open in its project's group; a second copy then opens into the group as a new tab. */
@@ -31,8 +41,12 @@ async function openSecondCopy(cfg: Config, existingUrl: string, newUrl: string, 
   port.addGroup({ id: GROUP, windowId: 1, title: 'g', color: 'purple', collapsed: false });
   port.addTab(tab(1, existingUrl, title, { groupId: GROUP }));
   const deps: DedupeDeps = {
-    recentlyClosed: { add: () => 'rc1' }, log: { add: () => {} }, ask: vi.fn(async () => {}),
-    isPaused: () => false, isLocked: () => false, now: () => 1_000_000,
+    recentlyClosed: { add: () => 'rc1' },
+    log: { add: () => {} },
+    ask: vi.fn(async () => {}),
+    isPaused: () => false,
+    isLocked: () => false,
+    now: () => 1_000_000,
   };
   const h = new DedupeHandler(port, async () => program, deps);
   port.addTab(tab(2, newUrl, title, { groupId: GROUP, openerTabId: 1 }));
@@ -66,7 +80,12 @@ describe('a GitHub issue opened again from a link with extra parameters (github-
   });
 
   it('another issue of the same repository stays open', async () => {
-    const r = await openSecondCopy(cfg, ISSUE, 'https://github.com/ECOUTU/tabchef-fixtures/issues/3?notification_referrer_id=NT_x', ISSUE_TITLE);
+    const r = await openSecondCopy(
+      cfg,
+      ISSUE,
+      'https://github.com/ECOUTU/tabchef-fixtures/issues/3?notification_referrer_id=NT_x',
+      ISSUE_TITLE,
+    );
     expect(r.map((x) => x.id)).toEqual([1, 2]);
   });
 
@@ -91,18 +110,26 @@ describe('a pull request opened again from a link with extra parameters (github-
     });
   }
 
-  it('inside its issue\'s project group (github-issue on): a notification link closes', async () => {
+  it("inside its issue's project group (github-issue on): a notification link closes", async () => {
     const r = await openSecondCopy(cfgWith(['github-issue']), PR, `${PR}?notification_referrer_id=NT_x`, PR_TITLE);
     expect(r).toEqual([{ id: 1, url: PR, active: true }]);
   });
 
   it('another pull request of the same repository stays open', async () => {
-    const r = await openSecondCopy(cfg, PR, 'https://github.com/ECOUTU/tabchef-fixtures/pull/4?notification_referrer_id=NT_x', PR_TITLE);
+    const r = await openSecondCopy(
+      cfg,
+      PR,
+      'https://github.com/ECOUTU/tabchef-fixtures/pull/4?notification_referrer_id=NT_x',
+      PR_TITLE,
+    );
     expect(r.map((x) => x.id)).toEqual([1, 2]);
   });
 
   it('with github-prs off, a notification link stays open next to the PR', async () => {
-    const off: Config = { ...cfg, recipes: cfg.recipes.map((r) => (r.id === 'github-prs' ? { ...r, enabled: false } : r)) };
+    const off: Config = {
+      ...cfg,
+      recipes: cfg.recipes.map((r) => (r.id === 'github-prs' ? { ...r, enabled: false } : r)),
+    };
     const r = await openSecondCopy(off, PR, `${PR}?notification_referrer_id=NT_x`, PR_TITLE);
     expect(r.map((x) => x.id)).toEqual([1, 2]);
   });

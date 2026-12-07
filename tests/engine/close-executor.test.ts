@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
-  afterConfigChange, CLOSE_ALARM_PREFIX, CLOSE_SUGGESTIONS_KEY, CloseExecutor, PENDING_CLOSES_KEY, type CloseExecutorDeps,
+  afterConfigChange,
+  CLOSE_ALARM_PREFIX,
+  CLOSE_SUGGESTIONS_KEY,
+  CloseExecutor,
+  PENDING_CLOSES_KEY,
+  type CloseExecutorDeps,
 } from '../../src/engine/close-executor';
 import { SafetyService } from '../../src/engine/safety';
 import { PermissionsManager } from '../../src/engine/permissions';
@@ -17,11 +22,27 @@ import { fakeAlarms, sessionKv } from '../helpers/worker-state';
 type NewTab = Omit<TabSnap, 'index' | 'groupId'> & Partial<Pick<TabSnap, 'index' | 'groupId'>>;
 const CB = 'https://example.com/cb?code=1';
 const tab = (id: number, url: string, o: Partial<NewTab> = {}): NewTab => ({
-  id, windowId: 1, url, title: `t${id}`, pinned: false, incognito: false, discarded: false,
-  active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `t${id}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
-const closeRule = (close: { after?: string; mode?: 'auto' | 'suggest' } = { after: '3s' }, o: Partial<Rule> = {}): Rule => ({
-  id: 'cb', name: 'Callback', enabled: true, match: { url: 'example.com/cb*' }, actions: [{ close }], ...o,
+const closeRule = (
+  close: { after?: string; mode?: 'auto' | 'suggest' } = { after: '3s' },
+  o: Partial<Rule> = {},
+): Rule => ({
+  id: 'cb',
+  name: 'Callback',
+  enabled: true,
+  match: { url: 'example.com/cb*' },
+  actions: [{ close }],
+  ...o,
 });
 const cfgOf = (rules: Rule[]): Config => ({ ...defaultConfig(), rules, order: rules.map((r) => `user/${r.id}`) });
 
@@ -31,7 +52,11 @@ function worker(env: Env, over: Partial<CloseExecutorDeps> = {}, program?: Progr
   const logs: WhyEntry[] = [];
   const recentlyClosed = new RecentlyClosed();
   const safety = new SafetyService(port, {
-    recentlyClosed, log: { add: () => {} }, schedule: () => {}, exemptOnce: () => {}, armExemption: () => () => {},
+    recentlyClosed,
+    log: { add: () => {} },
+    schedule: () => {},
+    exemptOnce: () => {},
+    armExemption: () => () => {},
     api: { executeScript: async () => {}, sendMessage: async () => ({ ok: true }), createNotification: async () => {} },
     bannerFile: 'banner.js',
   });
@@ -41,7 +66,15 @@ function worker(env: Env, over: Partial<CloseExecutorDeps> = {}, program?: Progr
   const alarmApi = env.alarms.at;
   const facts = new Map<number, { texts: string[]; extracts: Record<string, string>; formEdited: boolean }>();
   const deps: CloseExecutorDeps = {
-    safety, recentlyClosed, log: { add: (e) => { logs.push(e); } }, facts: { get: (id) => facts.get(id) }, banner,
+    safety,
+    recentlyClosed,
+    log: {
+      add: (e) => {
+        logs.push(e);
+      },
+    },
+    facts: { get: (id) => facts.get(id) },
+    banner,
     alarms: alarmApi,
     session: store,
     ...over,
@@ -65,23 +98,33 @@ describe('CloseExecutor', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     vi.setSystemTime(1_000_000);
   });
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-  it('auto close after 3 s: closeTab once at 3,000 ms, recorded, logged, undo toast in the window\'s active tab', async () => {
+  it("auto close after 3 s: closeTab once at 3,000 ms, recorded, logged, undo toast in the window's active tab", async () => {
     const e = env();
     e.port.addTab(tab(1, 'https://other.test/', { active: true }));
     e.port.addTab(tab(2, CB));
     const w = worker(e);
     await w.ex.onCommitted(2);
     await w.ex.evaluate(2);
-    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual([expect.objectContaining({ tabId: 2, url: CB, ruleKey: 'user/cb', fireAt: 1_003_000 })]);
+    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual([
+      expect.objectContaining({ tabId: 2, url: CB, ruleKey: 'user/cb', fireAt: 1_003_000 }),
+    ]);
     await vi.advanceTimersByTimeAsync(2_999);
     expect(w.closes()).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     expect(w.closes()).toEqual([2]);
-    expect(w.recentlyClosed.list()).toEqual([expect.objectContaining({ url: CB, reason: 'Callback', ruleId: 'user/cb', windowId: 1, tabId: 2 })]);
+    expect(w.recentlyClosed.list()).toEqual([
+      expect.objectContaining({ url: CB, reason: 'Callback', ruleId: 'user/cb', windowId: 1, tabId: 2 }),
+    ]);
     expect(w.logs).toContainEqual(expect.objectContaining({ tabId: 2, ruleId: 'user/cb', action: 'auto-close' }));
-    expect(w.toast).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ url: CB }), expect.objectContaining({ id: 1 }));
+    expect(w.toast).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ url: CB }),
+      expect.objectContaining({ id: 1 }),
+    );
     expect(e.store.data[PENDING_CLOSES_KEY]).toEqual([]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(w.closes()).toEqual([2]);
@@ -95,18 +138,37 @@ describe('CloseExecutor', () => {
     const base = programOf(cfgOf([]));
     const program: Program = {
       ...base,
-      rules: [{
-        key: 'rec/merged', recipeId: 'rec', index: 0, dryRun: false,
-        rule: {
-          id: 'merged', name: 'Merged PR', enabled: true,
-          source: { connection: 'github', query: 'github.pull_request', args: { owner: '{o}', repo: '{r}', number: '{n}' }, fields: { state: 'state' } },
-          match: { all: [{ url: 'github.com/:o/:r/pull/:n' }, { field: { field: 'source.state', op: '==', value: 'merged' } }] },
-          actions: [{ close: { after: '1s' } }],
+      rules: [
+        {
+          key: 'rec/merged',
+          recipeId: 'rec',
+          index: 0,
+          dryRun: false,
+          rule: {
+            id: 'merged',
+            name: 'Merged PR',
+            enabled: true,
+            source: {
+              connection: 'github',
+              query: 'github.pull_request',
+              args: { owner: '{o}', repo: '{r}', number: '{n}' },
+              fields: { state: 'state' },
+            },
+            match: {
+              all: [
+                { url: 'github.com/:o/:r/pull/:n' },
+                { field: { field: 'source.state', op: '==', value: 'merged' } },
+              ],
+            },
+            actions: [{ close: { after: '1s' } }],
+          },
         },
-      }],
+      ],
     };
     let state = 'open';
-    const factsFor = vi.fn((id: number, u?: string) => (id === 2 && u === url ? { 'rec/merged': { data: { state } } } : undefined));
+    const factsFor = vi.fn((id: number, u?: string) =>
+      id === 2 && u === url ? { 'rec/merged': { data: { state } } } : undefined,
+    );
     const w = worker(e, { sources: { factsFor } }, program);
     await w.ex.evaluate(2);
     expect(e.store.data[PENDING_CLOSES_KEY] ?? []).toEqual([]);
@@ -120,21 +182,38 @@ describe('CloseExecutor', () => {
     const url = 'https://github.com/acme/api/pull/8';
     const sourceProgram = (match: Rule['match'], mode: 'auto' | 'suggest' = 'auto'): Program => ({
       ...programOf(cfgOf([])),
-      rules: [{
-        key: 'rec/merged', recipeId: 'rec', index: 0, dryRun: false,
-        rule: {
-          id: 'merged', name: 'Merged PR', enabled: true,
-          source: { connection: 'github', query: 'github.pull_request', args: { owner: '{o}', repo: '{r}', number: '{n}' }, fields: { state: 'state' } },
-          match, actions: [{ close: { after: '1s', mode } }],
+      rules: [
+        {
+          key: 'rec/merged',
+          recipeId: 'rec',
+          index: 0,
+          dryRun: false,
+          rule: {
+            id: 'merged',
+            name: 'Merged PR',
+            enabled: true,
+            source: {
+              connection: 'github',
+              query: 'github.pull_request',
+              args: { owner: '{o}', repo: '{r}', number: '{n}' },
+              fields: { state: 'state' },
+            },
+            match,
+            actions: [{ close: { after: '1s', mode } }],
+          },
         },
-      }],
+      ],
     });
-    const mergedMatch: Rule['match'] = { all: [{ url: 'github.com/:o/:r/pull/:n' }, { field: { field: 'source.state', op: '==', value: 'merged' } }] };
+    const mergedMatch: Rule['match'] = {
+      all: [{ url: 'github.com/:o/:r/pull/:n' }, { field: { field: 'source.state', op: '==', value: 'merged' } }],
+    };
     function setupStale(match: Rule['match'] = mergedMatch, mode: 'auto' | 'suggest' = 'auto') {
       const e = env();
       e.port.addTab(tab(1, 'https://other.test/', { active: true }));
       e.port.addTab(tab(2, url));
-      const src: { entry: { data?: Record<string, unknown>; stale?: boolean } | undefined } = { entry: { data: { state: 'merged' }, stale: true } };
+      const src: { entry: { data?: Record<string, unknown>; stale?: boolean } | undefined } = {
+        entry: { data: { state: 'merged' }, stale: true },
+      };
       const factsFor = (id: number) => (id === 2 && src.entry ? { 'rec/merged': src.entry } : undefined);
       const w = worker(e, { sources: { factsFor } }, sourceProgram(match, mode));
       const skips = () => w.logs.filter((l) => l.action === 'close-skipped');
@@ -147,7 +226,9 @@ describe('CloseExecutor', () => {
       await t.w.ex.evaluate(2);
       await t.w.ex.evaluate(2);
       expect(t.pending()).toEqual([]);
-      expect(t.skips()).toEqual([expect.objectContaining({ tabId: 2, ruleId: 'rec/merged', detail: 'Not closed: its source data is stale' })]);
+      expect(t.skips()).toEqual([
+        expect.objectContaining({ tabId: 2, ruleId: 'rec/merged', detail: 'Not closed: its source data is stale' }),
+      ]);
       await vi.advanceTimersByTimeAsync(5_000);
       expect(t.w.closes()).toEqual([]);
       // Fresh again: the next evaluation schedules and closes.
@@ -168,7 +249,9 @@ describe('CloseExecutor', () => {
       await t.w.ex.idle();
       expect(t.w.closes()).toEqual([]);
       expect(t.pending()).toEqual([]);
-      expect(t.skips()).toEqual([expect.objectContaining({ tabId: 2, detail: 'Not closed: its source data is stale' })]);
+      expect(t.skips()).toEqual([
+        expect.objectContaining({ tabId: 2, detail: 'Not closed: its source data is stale' }),
+      ]);
       expect(t.w.recentlyClosed.list()).toEqual([]);
     });
 
@@ -183,7 +266,9 @@ describe('CloseExecutor', () => {
     });
 
     it('M3-R92: a merged PR just under autoCloseAfter is armed by the age tick (evaluateAll) once mergedAt crosses it', async () => {
-      const agoMatch: Rule['match'] = { all: [mergedMatch, { field: { field: 'source.mergedAt', op: '<', value: { ago: '1h' } } }] };
+      const agoMatch: Rule['match'] = {
+        all: [mergedMatch, { field: { field: 'source.mergedAt', op: '<', value: { ago: '1h' } } }],
+      };
       const t = setupStale(agoMatch);
       // vi's fake Date starts at 1_000_000 ms: merged 1 h - 30 s ago.
       t.src.entry = { data: { state: 'merged', mergedAt: new Date(1_000_000 - 3_600_000 + 30_000).toISOString() } };
@@ -218,18 +303,31 @@ describe('CloseExecutor', () => {
         e.port.addTab(tab(2, url));
         const base = sourceProgram(mergedMatch);
         const lower: Program['rules'][number] = {
-          key: 'user/all-prs', index: 1, dryRun: false,
-          rule: { id: 'all-prs', name: 'All PRs', enabled: true, match: { url: 'github.com/*/pull/*' }, actions: [{ close: { after: '2s', mode } }] },
+          key: 'user/all-prs',
+          index: 1,
+          dryRun: false,
+          rule: {
+            id: 'all-prs',
+            name: 'All PRs',
+            enabled: true,
+            match: { url: 'github.com/*/pull/*' },
+            actions: [{ close: { after: '2s', mode } }],
+          },
         };
-        const factsFor = (id: number) => (id === 2 ? { 'rec/merged': { data: { state: 'merged' }, stale: true } } : undefined);
+        const factsFor = (id: number) =>
+          id === 2 ? { 'rec/merged': { data: { state: 'merged' }, stale: true } } : undefined;
         const w = worker(e, { sources: { factsFor } }, { ...base, rules: [...base.rules, lower] });
         await w.ex.onCommitted(2);
         await w.ex.evaluate(2);
-        expect(w.logs.filter((l) => l.action === 'close-skipped')).toEqual([expect.objectContaining({ ruleId: 'rec/merged' })]);
+        expect(w.logs.filter((l) => l.action === 'close-skipped')).toEqual([
+          expect.objectContaining({ ruleId: 'rec/merged' }),
+        ]);
         if (mode === 'suggest') {
           expect(w.ex.suggestions()).toEqual([expect.objectContaining({ tabId: 2, ruleKey: 'user/all-prs' })]);
         } else {
-          expect((e.store.data[PENDING_CLOSES_KEY] as unknown[])).toEqual([expect.objectContaining({ tabId: 2, ruleKey: 'user/all-prs' })]);
+          expect(e.store.data[PENDING_CLOSES_KEY] as unknown[]).toEqual([
+            expect.objectContaining({ tabId: 2, ruleKey: 'user/all-prs' }),
+          ]);
           await vi.advanceTimersByTimeAsync(2_000);
           expect(w.closes()).toEqual([2]);
           expect(w.recentlyClosed.list()).toEqual([expect.objectContaining({ ruleId: 'user/all-prs' })]);
@@ -242,15 +340,23 @@ describe('CloseExecutor', () => {
       e.port.addTab(tab(1, 'https://other.test/', { active: true }));
       e.port.addTab(tab(2, url));
       const base = sourceProgram(mergedMatch);
-      const src: { entry: { data?: Record<string, unknown>; stale?: boolean } } = { entry: { data: { state: 'merged' }, stale: true } };
+      const src: { entry: { data?: Record<string, unknown>; stale?: boolean } } = {
+        entry: { data: { state: 'merged' }, stale: true },
+      };
       const factsFor = (id: number) => (id === 2 ? { 'rec/merged': src.entry } : undefined);
-      const w = worker(e, { sources: { factsFor } }, { ...base, rules: base.rules.map((r) => ({ ...r, dryRun: true })) });
+      const w = worker(
+        e,
+        { sources: { factsFor } },
+        { ...base, rules: base.rules.map((r) => ({ ...r, dryRun: true })) },
+      );
       await w.ex.onCommitted(2);
       await w.ex.evaluate(2);
       expect(w.logs.filter((l) => l.action === 'would-close')).toEqual([]);
       src.entry = { data: { state: 'merged' } }; // fresh: now the dry run previews the close
       await w.ex.evaluate(2);
-      expect(w.logs.filter((l) => l.action === 'would-close')).toEqual([expect.objectContaining({ tabId: 2, ruleId: 'rec/merged', detail: 'Would close (dry run)' })]);
+      expect(w.logs.filter((l) => l.action === 'would-close')).toEqual([
+        expect.objectContaining({ tabId: 2, ruleId: 'rec/merged', detail: 'Would close (dry run)' }),
+      ]);
       expect(w.closes()).toEqual([]);
     });
 
@@ -260,15 +366,28 @@ describe('CloseExecutor', () => {
       e.port.addTab(tab(2, url));
       const base = sourceProgram(mergedMatch);
       const lower: Program['rules'][number] = {
-        key: 'user/all-prs', index: 1, dryRun: true,
-        rule: { id: 'all-prs', name: 'All PRs', enabled: true, match: { url: 'github.com/*/pull/*' }, actions: [{ close: { after: '2s' } }] },
+        key: 'user/all-prs',
+        index: 1,
+        dryRun: true,
+        rule: {
+          id: 'all-prs',
+          name: 'All PRs',
+          enabled: true,
+          match: { url: 'github.com/*/pull/*' },
+          actions: [{ close: { after: '2s' } }],
+        },
       };
-      const factsFor = (id: number) => (id === 2 ? { 'rec/merged': { data: { state: 'merged' }, stale: true } } : undefined);
+      const factsFor = (id: number) =>
+        id === 2 ? { 'rec/merged': { data: { state: 'merged' }, stale: true } } : undefined;
       const w = worker(e, { sources: { factsFor } }, { ...base, rules: [...base.rules, lower] });
       await w.ex.onCommitted(2);
       await w.ex.evaluate(2);
-      expect(w.logs.filter((l) => l.action === 'close-skipped')).toEqual([expect.objectContaining({ ruleId: 'rec/merged' })]);
-      expect(w.logs.filter((l) => l.action === 'would-close')).toEqual([expect.objectContaining({ tabId: 2, ruleId: 'user/all-prs', detail: 'Would close (dry run)' })]);
+      expect(w.logs.filter((l) => l.action === 'close-skipped')).toEqual([
+        expect.objectContaining({ ruleId: 'rec/merged' }),
+      ]);
+      expect(w.logs.filter((l) => l.action === 'would-close')).toEqual([
+        expect.objectContaining({ tabId: 2, ruleId: 'user/all-prs', detail: 'Would close (dry run)' }),
+      ]);
       await vi.advanceTimersByTimeAsync(3_000);
       expect(w.closes()).toEqual([]);
     });
@@ -397,7 +516,9 @@ describe('CloseExecutor', () => {
     await w.ex.evaluate(2);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(w.closes()).toEqual([]);
-    expect(w.logs).toContainEqual(expect.objectContaining({ tabId: 2, ruleId: 'user/cb', action: 'would-close', detail: 'Would close (dry run)' }));
+    expect(w.logs).toContainEqual(
+      expect.objectContaining({ tabId: 2, ruleId: 'user/cb', action: 'would-close', detail: 'Would close (dry run)' }),
+    );
     await w.ex.onFacts(2); // re-evaluation of the same page does not log it again
     await vi.advanceTimersByTimeAsync(3_000);
     expect(w.logs.filter((l) => l.action === 'would-close')).toHaveLength(1);
@@ -551,7 +672,14 @@ describe('CloseExecutor', () => {
   it('I1: an unknown registration (before the first permission sync) is unobservable even with page facts', async () => {
     const e = env();
     e.port.addTab(tab(2, CB));
-    const pm = new PermissionsManager(e.port, async () => { throw new Error('not yet'); }, { register: async () => [], unregister: async () => [] }, { warn: () => {} });
+    const pm = new PermissionsManager(
+      e.port,
+      async () => {
+        throw new Error('not yet');
+      },
+      { register: async () => [], unregister: async () => [] },
+      { warn: () => {} },
+    );
     const w = worker(e, { observesForm: (u) => pm.coversKnown(u) });
     w.facts.set(2, { texts: [], extracts: {}, formEdited: false });
     w.banner.mockResolvedValue(false);
@@ -646,7 +774,9 @@ describe('CloseExecutor', () => {
     const e = env();
     e.port.addTab(tab(2, CB));
     let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
     const w = worker(e, { beforeRun: () => gate });
     const done = w.ex.evaluate(2);
     await vi.advanceTimersByTimeAsync(0);
@@ -667,7 +797,12 @@ describe('CloseExecutor', () => {
     // The new worker's paused set is empty until its first sync, which finds the rule's permission revoked.
     let paused = new Set<string>();
     let synced!: () => void;
-    const ready = new Promise<void>((r) => { synced = () => { paused = new Set(['user/cb']); r(); }; });
+    const ready = new Promise<void>((r) => {
+      synced = () => {
+        paused = new Set(['user/cb']);
+        r();
+      };
+    });
     const w2 = worker(e, { isRulePaused: (k) => paused.has(k), beforeRun: () => ready });
     const rearmed = w2.ex.rearm();
     await vi.advanceTimersByTimeAsync(0);
@@ -717,9 +852,12 @@ describe('CloseExecutor: age conditions (R66, M3-R3)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     vi.setSystemTime(10_000_000);
   });
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const H = 3_600_000;
-  const pendingIds = (e: ReturnType<typeof env>) => (e.store.data[PENDING_CLOSES_KEY] as { tabId: number }[]).map((x) => x.tabId);
+  const pendingIds = (e: ReturnType<typeof env>) =>
+    (e.store.data[PENDING_CLOSES_KEY] as { tabId: number }[]).map((x) => x.tabId);
 
   it('a close rule age > 1h schedules a tab created over an hour ago (exact or lower bound), not a younger one', async () => {
     const e = env([closeRule({ after: '3s' }, { match: { age: { gt: '1h' } } })]);
@@ -752,9 +890,12 @@ describe('CloseExecutor robustness (M2 polish P1)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     vi.setSystemTime(1_000_000);
   });
-  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
-  it('an alarm that arrives before the entry\'s fire time re-arms instead of closing early', async () => {
+  it("an alarm that arrives before the entry's fire time re-arms instead of closing early", async () => {
     const e = env([closeRule({ after: '2m' })]);
     e.port.addTab(tab(2, CB));
     const w = worker(e);
@@ -804,9 +945,9 @@ describe('CloseExecutor robustness (M2 polish P1)', () => {
     const w = worker(e);
     await w.ex.onCommitted(2);
     await w.ex.evaluate(2);
-    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual(expect.arrayContaining([
-      expect.objectContaining({ tabId: 5 }), expect.objectContaining({ tabId: 2 }),
-    ]));
+    expect(e.store.data[PENDING_CLOSES_KEY]).toEqual(
+      expect.arrayContaining([expect.objectContaining({ tabId: 5 }), expect.objectContaining({ tabId: 2 })]),
+    );
     expect(w.ex.suggestions()).toEqual([expect.objectContaining({ tabId: 4 })]);
     // The retried load armed the entries it merged, as rearm() would have: tab 3, already due, closes.
     await vi.advanceTimersByTimeAsync(0);
@@ -818,7 +959,14 @@ describe('CloseExecutor robustness (M2 polish P1)', () => {
     const e = env([closeRule({ after: '2m' })]);
     e.port.addTab(tab(2, CB));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const w = worker(e, { alarms: { create: async () => { throw new Error('quota'); }, clear: async () => {} } });
+    const w = worker(e, {
+      alarms: {
+        create: async () => {
+          throw new Error('quota');
+        },
+        clear: async () => {},
+      },
+    });
     await w.ex.onCommitted(2);
     await w.ex.evaluate(2);
     await vi.advanceTimersByTimeAsync(0);
@@ -832,10 +980,18 @@ describe('locked and pinned tabs are never offered for closing (ruling R71)', ()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     vi.setSystemTime(1_000_000);
   });
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it.each([
-    ['locked', (w: ReturnType<typeof worker>) => { w.safety.lock(2); }, {}],
+    [
+      'locked',
+      (w: ReturnType<typeof worker>) => {
+        w.safety.lock(2);
+      },
+      {},
+    ],
     ['pinned', () => {}, { pinned: true }],
   ] as const)('a %s tab gets no banner: it is listed as a suggestion', async (why, prep, o) => {
     const e = env();
@@ -849,7 +1005,13 @@ describe('locked and pinned tabs are never offered for closing (ruling R71)', ()
     expect(w.closes()).toEqual([]);
     expect(w.banner).not.toHaveBeenCalled();
     expect(w.ex.suggestions()).toEqual([{ tabId: 2, url: CB, ruleKey: 'user/cb', reason: 'Callback' }]);
-    expect(w.logs).toContainEqual(expect.objectContaining({ tabId: 2, action: 'close-suggested', detail: `Not closed (${why}): suggested instead` }));
+    expect(w.logs).toContainEqual(
+      expect.objectContaining({
+        tabId: 2,
+        action: 'close-suggested',
+        detail: `Not closed (${why}): suggested instead`,
+      }),
+    );
   });
 
   it('a tab locked or pinned while its banner was up is kept when the banner answers Close', async () => {
@@ -895,20 +1057,74 @@ describe('fire-time protection order (R13 as amended by R71; the list atop close
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     vi.setSystemTime(1_000_000);
   });
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   type W = ReturnType<typeof worker>;
   type E = ReturnType<typeof env>;
   const t2 = (e: E) => e.port.state.tabs.find((t) => t.id === 2)!;
   /** Each case makes two steps apply at once; the earlier step must decide. */
-  const cases: [string, 'pending' | 'nothing' | 'suggested' | 'banner' | 'closed', (w: W, e: E) => void, Partial<CloseExecutorDeps>?][] = [
-    ['1 paused beats 5 locked', 'pending', (w) => { w.safety.pause('15m'); w.safety.lock(2); }],
-    ['2 navigated beats 5 locked', 'nothing', (w, e) => { t2(e).url = 'https://example.com/elsewhere'; w.safety.lock(2); }],
-    ['4 anchor beats 5 locked', 'nothing', (w) => { w.safety.lock(2); }, { isAnchor: (id) => id === 2 }],
-    ['5 locked beats 5 form edited (no banner, R71)', 'suggested', (w) => { w.safety.lock(2); w.safety.markFormEdited(2, CB); }],
-    ['5 pinned beats 5 active in the focused window (no banner, R71)', 'suggested', (_w, e) => { t2(e).pinned = true; t2(e).active = true; }],
-    ['5 form edited: banner', 'banner', (w) => { w.safety.markFormEdited(2, CB); }],
-    ['6 used since load, form state unknown: banner', 'banner', (w) => { void w.ex.onActivated(2); }],
+  const cases: [
+    string,
+    'pending' | 'nothing' | 'suggested' | 'banner' | 'closed',
+    (w: W, e: E) => void,
+    Partial<CloseExecutorDeps>?,
+  ][] = [
+    [
+      '1 paused beats 5 locked',
+      'pending',
+      (w) => {
+        w.safety.pause('15m');
+        w.safety.lock(2);
+      },
+    ],
+    [
+      '2 navigated beats 5 locked',
+      'nothing',
+      (w, e) => {
+        t2(e).url = 'https://example.com/elsewhere';
+        w.safety.lock(2);
+      },
+    ],
+    [
+      '4 anchor beats 5 locked',
+      'nothing',
+      (w) => {
+        w.safety.lock(2);
+      },
+      { isAnchor: (id) => id === 2 },
+    ],
+    [
+      '5 locked beats 5 form edited (no banner, R71)',
+      'suggested',
+      (w) => {
+        w.safety.lock(2);
+        w.safety.markFormEdited(2, CB);
+      },
+    ],
+    [
+      '5 pinned beats 5 active in the focused window (no banner, R71)',
+      'suggested',
+      (_w, e) => {
+        t2(e).pinned = true;
+        t2(e).active = true;
+      },
+    ],
+    [
+      '5 form edited: banner',
+      'banner',
+      (w) => {
+        w.safety.markFormEdited(2, CB);
+      },
+    ],
+    [
+      '6 used since load, form state unknown: banner',
+      'banner',
+      (w) => {
+        void w.ex.onActivated(2);
+      },
+    ],
     ['nothing applies: closed', 'closed', () => {}],
   ];
 
@@ -922,10 +1138,15 @@ describe('fire-time protection order (R13 as amended by R71; the list atop close
     prep(w, e);
     await vi.advanceTimersByTimeAsync(3_000);
     await w.ex.idle();
-    const got = w.closes().length ? 'closed'
-      : w.banner.mock.calls.length ? 'banner'
-        : w.ex.suggestions().length ? 'suggested'
-          : ((e.store.data[PENDING_CLOSES_KEY] as unknown[] | undefined) ?? []).length ? 'pending' : 'nothing';
+    const got = w.closes().length
+      ? 'closed'
+      : w.banner.mock.calls.length
+        ? 'banner'
+        : w.ex.suggestions().length
+          ? 'suggested'
+          : ((e.store.data[PENDING_CLOSES_KEY] as unknown[] | undefined) ?? []).length
+            ? 'pending'
+            : 'nothing';
     expect(got).toBe(outcome);
   });
 });
@@ -936,13 +1157,17 @@ describe('config change re-evaluates open tabs (ruling R51)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     vi.setSystemTime(1_000_000);
   });
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   const CALLBACK = 'http://localhost:8080/auth/callback?code=x';
   const finished = (on: boolean, params: Record<string, unknown> = {}): Config => ({
-    ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: on, params } : r)),
+    ...defaultConfig(),
+    recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: on, params } : r)),
   });
-  const pending = (e: ReturnType<typeof env>) => e.store.data[PENDING_CLOSES_KEY] as { tabId: number; ruleKey: string; fireAt: number }[] | undefined;
+  const pending = (e: ReturnType<typeof env>) =>
+    e.store.data[PENDING_CLOSES_KEY] as { tabId: number; ruleKey: string; fireAt: number }[] | undefined;
 
   it('enabling `finished` with a localhost callback tab already open schedules its close', async () => {
     const e = env();
@@ -954,7 +1179,9 @@ describe('config change re-evaluates open tabs (ruling R51)', () => {
     expect(pending(e) ?? []).toEqual([]);
     e.cfg.c = finished(true);
     await afterConfigChange(async () => {}, w.ex);
-    expect(pending(e)).toEqual([expect.objectContaining({ tabId: 1, ruleKey: 'finished/oauth-callback', fireAt: 1_003_000 })]);
+    expect(pending(e)).toEqual([
+      expect.objectContaining({ tabId: 1, ruleKey: 'finished/oauth-callback', fireAt: 1_003_000 }),
+    ]);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(w.closes()).toEqual([1]);
   });
@@ -992,16 +1219,44 @@ describe('config change re-evaluates open tabs (ruling R51)', () => {
 
   it('re-evaluates only after the permission sync (the paused set is current)', async () => {
     const order: string[] = [];
-    await afterConfigChange(async () => { await Promise.resolve(); order.push('sync'); }, { evaluateAll: async () => { order.push('evaluate'); } });
+    await afterConfigChange(
+      async () => {
+        await Promise.resolve();
+        order.push('sync');
+      },
+      {
+        evaluateAll: async () => {
+          order.push('evaluate');
+        },
+      },
+    );
     expect(order).toEqual(['sync', 'evaluate']);
   });
 
   it('then refreshes the badge (R60: it depends on config), also when the sync or re-evaluation fails (T17 fix 1)', async () => {
     const order: string[] = [];
-    await afterConfigChange(async () => { order.push('sync'); }, { evaluateAll: async () => { order.push('evaluate'); } }, () => order.push('badge'));
+    await afterConfigChange(
+      async () => {
+        order.push('sync');
+      },
+      {
+        evaluateAll: async () => {
+          order.push('evaluate');
+        },
+      },
+      () => order.push('badge'),
+    );
     expect(order).toEqual(['sync', 'evaluate', 'badge']);
     const badge = vi.fn();
-    await expect(afterConfigChange(async () => { throw new Error('x'); }, { evaluateAll: async () => {} }, badge)).rejects.toThrow('x');
+    await expect(
+      afterConfigChange(
+        async () => {
+          throw new Error('x');
+        },
+        { evaluateAll: async () => {} },
+        badge,
+      ),
+    ).rejects.toThrow('x');
     expect(badge).toHaveBeenCalledTimes(1);
   });
 });

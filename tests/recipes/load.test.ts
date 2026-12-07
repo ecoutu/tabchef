@@ -15,16 +15,19 @@ const yamlFiles = readdirSync(BUILTIN_DIR).filter((f) => f.endsWith('.yaml'));
 describe('built-in recipes', () => {
   it('every built-in YAML file validates', () => {
     expect(yamlFiles.length).toBeGreaterThan(0);
-    for (const f of yamlFiles) expect(validateRecipe(parse(readFileSync(join(BUILTIN_DIR, f), 'utf8'))), f).toMatchObject({ ok: true });
+    for (const f of yamlFiles)
+      expect(validateRecipe(parse(readFileSync(join(BUILTIN_DIR, f), 'utf8'))), f).toMatchObject({ ok: true });
   });
   it('builtinRecipes() holds every file, keyed by recipe id (= file name), pre-parsed at build time', () => {
     const b = builtinRecipes();
     expect(Object.keys(b).sort()).toEqual(yamlFiles.map((f) => f.replace(/\.yaml$/, '')).sort());
-    for (const f of yamlFiles) expect(b[f.replace(/\.yaml$/, '')]).toEqual(parse(readFileSync(join(BUILTIN_DIR, f), 'utf8')));
+    for (const f of yamlFiles)
+      expect(b[f.replace(/\.yaml$/, '')]).toEqual(parse(readFileSync(join(BUILTIN_DIR, f), 'utf8')));
   });
   it('duplicates is views only for now (T6 adds rules)', () => {
     expect(builtinRecipes().duplicates).toMatchObject({
-      recipe: 'duplicates', rules: [],
+      recipe: 'duplicates',
+      rules: [],
       views: [{ id: 'duplicates', tab: 'Duplicates', kind: 'duplicates', actions: ['focus', 'close', 'close-all'] }],
     });
   });
@@ -61,7 +64,9 @@ describe('src/recipes/load.ts module load', () => {
   });
   it('throws at module load when a built-in recipe is invalid', async () => {
     vi.resetModules();
-    vi.doMock('../../src/core/lang/schema', () => ({ validateRecipe: () => ({ ok: false, errors: [{ path: '/rules', message: 'broken on purpose' }] }) }));
+    vi.doMock('../../src/core/lang/schema', () => ({
+      validateRecipe: () => ({ ok: false, errors: [{ path: '/rules', message: 'broken on purpose' }] }),
+    }));
     await expect(import('../../src/recipes/load')).rejects.toThrow(/broken on purpose/);
   });
 });
@@ -69,7 +74,13 @@ describe('src/recipes/load.ts module load', () => {
 describe('validate:recipes script', () => {
   const run = (args: string[]) => {
     try {
-      return { code: 0, out: execFileSync('node', ['scripts/run-ts.mjs', 'scripts/validate-recipes.ts', ...args], { encoding: 'utf8', stdio: 'pipe' }) };
+      return {
+        code: 0,
+        out: execFileSync('node', ['scripts/run-ts.mjs', 'scripts/validate-recipes.ts', ...args], {
+          encoding: 'utf8',
+          stdio: 'pipe',
+        }),
+      };
     } catch (e) {
       const err = e as { status: number; stdout: string; stderr: string };
       return { code: err.status, out: err.stdout + err.stderr };
@@ -82,7 +93,10 @@ describe('validate:recipes script', () => {
     const dir = mkdtempSync(join(tmpdir(), 'tabchef-recipes-'));
     try {
       const f = join(dir, 'bad.yaml');
-      writeFileSync(f, 'recipe: bad\nversion: 1\nname: Bad\ndescription: Bad\nrules:\n  - id: r\n    name: R\n    enabled: true\n    match: { url: "a.com/*" }\n    actions: [{ eval: x }]\n');
+      writeFileSync(
+        f,
+        'recipe: bad\nversion: 1\nname: Bad\ndescription: Bad\nrules:\n  - id: r\n    name: R\n    enabled: true\n    match: { url: "a.com/*" }\n    actions: [{ eval: x }]\n',
+      );
       const r = run([f]);
       expect(r.code).toBe(1);
       expect(r.out).toMatch(/bad\.yaml: \/rules\/0\/actions\/0: .*eval/);
@@ -95,7 +109,10 @@ describe('validate:recipes script', () => {
     try {
       // Schema-valid (table names are only known once merged), but the compiler finds no `nope` table.
       const f = join(dir, 'tbl.yaml');
-      writeFileSync(f, 'recipe: tbl\nversion: 1\nname: T\ndescription: T\nrules:\n  - id: r\n    name: R\n    enabled: true\n    match: { url: "github.com/:repo/*" }\n    actions: [{ group: { title: A, color: "{repo|map:nope|default:grey}" } }]\n');
+      writeFileSync(
+        f,
+        'recipe: tbl\nversion: 1\nname: T\ndescription: T\nrules:\n  - id: r\n    name: R\n    enabled: true\n    match: { url: "github.com/:repo/*" }\n    actions: [{ group: { title: A, color: "{repo|map:nope|default:grey}" } }]\n',
+      );
       const r = run([f]);
       expect(r.code).toBe(1);
       expect(r.out).toMatch(/tbl\.yaml: tbl\/r: .*unknown table: nope/);

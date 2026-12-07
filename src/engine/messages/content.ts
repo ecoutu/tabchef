@@ -15,8 +15,12 @@ export type BannerMessage = BannerShowMessage | BannerChoiceMessage;
 export function isBannerChoiceMessage(m: unknown): m is BannerChoiceMessage {
   if (typeof m !== 'object' || m === null) return false;
   const x = m as Record<string, unknown>;
-  return x.type === 'banner.choice' && typeof x.tabId === 'number' && typeof x.existingTabId === 'number'
-    && (x.choice === 'switch' || x.choice === 'keep' || x.choice === 'always-switch-site');
+  return (
+    x.type === 'banner.choice' &&
+    typeof x.tabId === 'number' &&
+    typeof x.existingTabId === 'number' &&
+    (x.choice === 'switch' || x.choice === 'keep' || x.choice === 'always-switch-site')
+  );
 }
 
 /** Exact banner copy. */
@@ -42,7 +46,12 @@ export type WatchHelloMessage = { type: 'watch.hello'; formEdited: boolean };
 /** The worker's answer to watch.hello: what to look for on this page (PageFacts.watchConfigFor). */
 export type WatchConfigMessage = { type: 'watch.config'; needles: string[]; selectors: WatchSelector[] };
 /** Watch -> worker when the facts change. `texts` holds only the matched needles, never the page text (privacy). */
-export type PageFactsMessage = { type: 'page.facts'; texts: string[]; extracts: Record<string, string>; formEdited: boolean };
+export type PageFactsMessage = {
+  type: 'page.facts';
+  texts: string[];
+  extracts: Record<string, string>;
+  formEdited: boolean;
+};
 
 /** Bounds on what a page.facts message may carry (the watch never sends more; anything larger is not ours). */
 export const MAX_FACT_ITEMS = 200;
@@ -59,11 +68,14 @@ export function isPageFactsMessage(m: unknown): m is PageFactsMessage {
   if (typeof m !== 'object' || m === null) return false;
   const x = m as Record<string, unknown>;
   if (x.type !== 'page.facts' || typeof x.formEdited !== 'boolean' || !Array.isArray(x.texts)) return false;
-  if (x.texts.length > MAX_FACT_ITEMS || !x.texts.every((t) => typeof t === 'string' && t.length <= MAX_FACT_TEXT)) return false;
+  if (x.texts.length > MAX_FACT_ITEMS || !x.texts.every((t) => typeof t === 'string' && t.length <= MAX_FACT_TEXT))
+    return false;
   if (typeof x.extracts !== 'object' || x.extracts === null || Array.isArray(x.extracts)) return false;
   const vals = Object.entries(x.extracts as Record<string, unknown>);
-  return vals.length <= MAX_FACT_ITEMS
-    && vals.every(([k, v]) => k.length <= MAX_FACT_TEXT && typeof v === 'string' && v.length <= MAX_EXTRACT_VALUE);
+  return (
+    vals.length <= MAX_FACT_ITEMS &&
+    vals.every(([k, v]) => k.length <= MAX_FACT_TEXT && typeof v === 'string' && v.length <= MAX_EXTRACT_VALUE)
+  );
 }
 
 /**

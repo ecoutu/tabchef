@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { reorderRules, addRule, updateRule, removeRule, orderedUserRules } from '../../src/ui/rules/crud';
 import { addSampleRule, RULE_SAMPLES } from '../../src/ui/rules/samples';
-import { liveErrors, previewMatches, patternError, configPatternErrors, errorsForPath } from '../../src/ui/rules/patterns';
+import {
+  liveErrors,
+  previewMatches,
+  patternError,
+  configPatternErrors,
+  errorsForPath,
+} from '../../src/ui/rules/patterns';
 import { ruleRows } from '../../src/ui/rules/rows';
 import { customizeRule, setRecipeRuleOn } from '../../src/ui/rules/customize';
 import { formRule, ruleForm } from '../../src/ui/rules/form';
@@ -21,10 +27,28 @@ import recipeSchema from '../../src/core/lang/recipe.schema.json';
 import recipeRuleSchema from '../../src/core/lang/recipe-rule.schema.generated.json';
 import configSchema from '../../src/core/config/config.schema.json';
 
-const rule = (id: string, url: string | string[] = 'a.com/*'): GroupRule => ({ id, name: id, enabled: true, match: { url }, group: { title: id, color: 'blue' } });
+const rule = (id: string, url: string | string[] = 'a.com/*'): GroupRule => ({
+  id,
+  name: id,
+  enabled: true,
+  match: { url },
+  group: { title: id, color: 'blue' },
+});
 const cfg = (...ids: string[]): Config => withGroupRules(ids.map((i) => rule(i)));
 const shownIds = (c: Config) => orderedUserRules(c).map((x) => x.id);
-const tab = (id: number, url: string): TabSnap => ({ id, windowId: 1, index: id, url, title: '', pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false });
+const tab = (id: number, url: string): TabSnap => ({
+  id,
+  windowId: 1,
+  index: id,
+  url,
+  title: '',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+});
 
 describe('rules-model', () => {
   it('reorderRules moves a rule by editing order only, keeps ids, does not mutate', () => {
@@ -60,8 +84,13 @@ describe('rules-model', () => {
   it('updateRule patches by id and removeRule deletes', () => {
     const c = cfg('a', 'b');
     expect(updateRule(c, 'b', { enabled: false }).rules[1]!.enabled).toBe(false);
-    expect(formRule(updateRule(c, 'b', { strict: false, dedupe: 'ask' }).rules[1]!)).toMatchObject({ strict: false, dedupe: 'ask' });
-    expect(formRule(updateRule(updateRule(c, 'b', { dedupe: 'ask' }), 'b', { dedupe: undefined }).rules[1]!)!.dedupe).toBeUndefined();
+    expect(formRule(updateRule(c, 'b', { strict: false, dedupe: 'ask' }).rules[1]!)).toMatchObject({
+      strict: false,
+      dedupe: 'ask',
+    });
+    expect(
+      formRule(updateRule(updateRule(c, 'b', { dedupe: 'ask' }), 'b', { dedupe: undefined }).rules[1]!)!.dedupe,
+    ).toBeUndefined();
     expect(updateRule(c, 'zz', { enabled: false })).toBe(c);
     const removed = removeRule(c, 'a');
     expect(removed.rules.map((x) => x.id)).toEqual(['b']);
@@ -69,20 +98,32 @@ describe('rules-model', () => {
   });
 
   it('rules the form cannot express are not editable through updateRule', () => {
-    const c = { ...defaultConfig(), rules: [{ id: 'x', name: 'X', enabled: true, match: { title: '*a*' }, actions: [{ close: {} }] }], order: ['user/x'] } as Config;
+    const c = {
+      ...defaultConfig(),
+      rules: [{ id: 'x', name: 'X', enabled: true, match: { title: '*a*' }, actions: [{ close: {} }] }],
+      order: ['user/x'],
+    } as Config;
     expect(formRule(c.rules[0]!)).toBeNull();
     expect(updateRule(c, 'x', { enabled: false })).toBe(c);
   });
 
   it('previewMatches returns only matching tabs', () => {
-    const tabs = [tab(1, 'https://github.com/acme/x'), tab(2, 'https://github.com/other/y'), tab(3, 'https://github.com/acme/z')];
+    const tabs = [
+      tab(1, 'https://github.com/acme/x'),
+      tab(2, 'https://github.com/other/y'),
+      tab(3, 'https://github.com/acme/z'),
+    ];
     expect(previewMatches(rule('r', 'github.com/acme/*'), tabs).map((t) => t.id)).toEqual([1, 3]);
     expect(previewMatches(rule('r', ['github.com/other/*', 'nomatch.test/*']), tabs).map((t) => t.id)).toEqual([2]);
   });
 
   it('previewMatches also requires the title pattern, and no URL patterns match any URL', () => {
     const titled = (id: number, url: string, title: string): TabSnap => ({ ...tab(id, url), title });
-    const tabs = [titled(1, 'https://github.com/x', 'PR - App'), titled(2, 'https://a.com/', 'Docs - App'), titled(3, 'https://github.com/y', 'Plain')];
+    const tabs = [
+      titled(1, 'https://github.com/x', 'PR - App'),
+      titled(2, 'https://a.com/', 'Docs - App'),
+      titled(3, 'https://github.com/y', 'Plain'),
+    ];
     expect(previewMatches(rule('r', ''), tabs, '* - App').map((t) => t.id)).toEqual([1, 2]);
     expect(previewMatches(rule('r', 'github.com/*'), tabs, '* - App').map((t) => t.id)).toEqual([1]);
     expect(previewMatches(rule('r', ''), tabs).map((t) => t.id)).toEqual([]);
@@ -119,9 +160,19 @@ describe('rules-model', () => {
 
   it('configPatternErrors checks the T18 override patterns', () => {
     const c = cfg('a');
-    c.dedupe.fragmentOverrides = [{ pattern: 'a.com/*', keepFragment: true }, { pattern: '/(/', keepFragment: false }];
-    c.dedupe.titleOverrides = [{ pattern: '', matchTitle: true }, { pattern: 'x'.repeat(501), matchTitle: true }];
-    expect(configPatternErrors(c).map((e) => e.path)).toEqual(['/dedupe/fragmentOverrides/1/pattern', '/dedupe/titleOverrides/0/pattern', '/dedupe/titleOverrides/1/pattern']);
+    c.dedupe.fragmentOverrides = [
+      { pattern: 'a.com/*', keepFragment: true },
+      { pattern: '/(/', keepFragment: false },
+    ];
+    c.dedupe.titleOverrides = [
+      { pattern: '', matchTitle: true },
+      { pattern: 'x'.repeat(501), matchTitle: true },
+    ];
+    expect(configPatternErrors(c).map((e) => e.path)).toEqual([
+      '/dedupe/fragmentOverrides/1/pattern',
+      '/dedupe/titleOverrides/0/pattern',
+      '/dedupe/titleOverrides/1/pattern',
+    ]);
   });
 
   it('errorsForPath matches server errors by path prefix', () => {
@@ -135,20 +186,42 @@ describe('rules-model', () => {
 describe('unclaimedErrors', () => {
   it('keeps only errors no field shows', async () => {
     const { unclaimedErrors } = await import('../../src/ui/rules/patterns');
-    expect(unclaimedErrors(['/rules/2/actions/0/group/color bad', '/rules/0/actions/1/dedupe/mode bad', '/ must have x', '/rules/1/id duplicate rule id: x', '/dedupe/mode bad']))
-      .toEqual(['/ must have x', '/rules/1/id duplicate rule id: x']);
+    expect(
+      unclaimedErrors([
+        '/rules/2/actions/0/group/color bad',
+        '/rules/0/actions/1/dedupe/mode bad',
+        '/ must have x',
+        '/rules/1/id duplicate rule id: x',
+        '/dedupe/mode bad',
+      ]),
+    ).toEqual(['/ must have x', '/rules/1/id duplicate rule id: x']);
   });
 
   it('claims the T15 form fields too: dryRun, title / all[url, title] match, close', async () => {
     const { unclaimedErrors } = await import('../../src/ui/rules/patterns');
-    expect(unclaimedErrors(['/rules/0/dryRun bad', '/rules/0/match/title bad', '/rules/0/match/all/0/url/1 bad', '/rules/0/match/all/1/title bad',
-      '/rules/0/actions/1/close/after bad', '/rules/0/actions/1/close bad', '/rules/0/match/any/0/url bad'])).toEqual(['/rules/0/match/any/0/url bad']);
+    expect(
+      unclaimedErrors([
+        '/rules/0/dryRun bad',
+        '/rules/0/match/title bad',
+        '/rules/0/match/all/0/url/1 bad',
+        '/rules/0/match/all/1/title bad',
+        '/rules/0/actions/1/close/after bad',
+        '/rules/0/actions/1/close bad',
+        '/rules/0/match/any/0/url bad',
+      ]),
+    ).toEqual(['/rules/0/match/any/0/url bad']);
   });
 
   it('claims the T18 dedupe fields; urlTransforms (not editable on the form) stays unclaimed', async () => {
     const { unclaimedErrors } = await import('../../src/ui/rules/patterns');
-    expect(unclaimedErrors(['/dedupe/matchTitle bad', '/dedupe/fragmentOverrides/0/pattern bad', '/dedupe/titleOverrides/1/matchTitle bad',
-      '/dedupe/urlTransforms/0/pattern regex too long'])).toEqual(['/dedupe/urlTransforms/0/pattern regex too long']);
+    expect(
+      unclaimedErrors([
+        '/dedupe/matchTitle bad',
+        '/dedupe/fragmentOverrides/0/pattern bad',
+        '/dedupe/titleOverrides/1/matchTitle bad',
+        '/dedupe/urlTransforms/0/pattern regex too long',
+      ]),
+    ).toEqual(['/dedupe/urlTransforms/0/pattern regex too long']);
   });
 });
 
@@ -159,16 +232,31 @@ describe('rules-model: YAML (M2 T15)', () => {
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: true })) };
     const rows = ruleRows(c, builtinRecipes()).filter((r) => r.kind === 'recipe');
-    expect(rows.map((r) => r.key)).toEqual(['github-prs/group-by-repo', 'finished/oauth-callback', 'finished/meet-ended', 'finished/redirect', 'merged-prs/pr-state', 'merged-prs/auto-close-merged',
-      ...['title', 'branch', 'either'].flatMap((v) => [`jira-ticket-${v}/ticket`, `jira-ticket-${v}/pr`]), 'github-issue/issue', 'github-issue/pr']);
+    expect(rows.map((r) => r.key)).toEqual([
+      'github-prs/group-by-repo',
+      'finished/oauth-callback',
+      'finished/meet-ended',
+      'finished/redirect',
+      'merged-prs/pr-state',
+      'merged-prs/auto-close-merged',
+      ...['title', 'branch', 'either'].flatMap((v) => [`jira-ticket-${v}/ticket`, `jira-ticket-${v}/pr`]),
+      'github-issue/issue',
+      'github-issue/pr',
+    ]);
     // Recipe rows are read-only, and a user rule refuses rollUp (EG-R20), so the round-trip leaves a recipe rule's rollUp out.
-    const noRollUp = (rule: (typeof rows)[number]['rule']) => ({ ...rule, actions: rule.actions.map((a) => {
-      if (!('assignProject' in a)) return a;
-      const rest = { ...a.assignProject };
-      delete rest.rollUp;
-      return { assignProject: rest };
-    }) });
-    for (const row of rows) { const rule = noRollUp(row.rule); expect(yamlToRule(ruleToYaml(rule))).toEqual({ ok: true, rule }); }
+    const noRollUp = (rule: (typeof rows)[number]['rule']) => ({
+      ...rule,
+      actions: rule.actions.map((a) => {
+        if (!('assignProject' in a)) return a;
+        const rest = { ...a.assignProject };
+        delete rest.rollUp;
+        return { assignProject: rest };
+      }),
+    });
+    for (const row of rows) {
+      const rule = noRollUp(row.rule);
+      expect(yamlToRule(ruleToYaml(rule))).toEqual({ ok: true, rule });
+    }
   });
 
   it('round-trips a user rule', async () => {
@@ -186,11 +274,15 @@ describe('rules-model: YAML (M2 T15)', () => {
     expect(r.errors[0]!.message).toMatch(/eval/);
   });
 
-  it('an unknown top-level key points at that key\'s line; a bad color at the color line', async () => {
+  it("an unknown top-level key points at that key's line; a bad color at the color line", async () => {
     const { yamlToRule } = await import('../../src/ui/rules/yaml');
-    const r = yamlToRule("id: x\nname: X\nenabled: true\nmatch:\n  url: a.com/*\nbogus: 1\nactions:\n  - group:\n      title: A\n      color: blue\n");
+    const r = yamlToRule(
+      'id: x\nname: X\nenabled: true\nmatch:\n  url: a.com/*\nbogus: 1\nactions:\n  - group:\n      title: A\n      color: blue\n',
+    );
     expect(!r.ok && r.errors.map((e) => e.line)).toEqual([6]);
-    const c = yamlToRule("id: x\nname: X\nenabled: true\nmatch:\n  url: a.com/*\nactions:\n  - group:\n      title: A\n      color: nope\n");
+    const c = yamlToRule(
+      'id: x\nname: X\nenabled: true\nmatch:\n  url: a.com/*\nactions:\n  - group:\n      title: A\n      color: nope\n',
+    );
     expect(!c.ok && c.errors.map((e) => e.line)).toEqual([9]);
   });
 
@@ -199,12 +291,17 @@ describe('rules-model: YAML (M2 T15)', () => {
     const r = yamlToRule('id: x\nname: [unclosed\n');
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]!.line).toBeGreaterThanOrEqual(2);
-    expect(yamlToRule('- a\n- b\n')).toEqual({ ok: false, errors: [{ line: 1, message: 'A rule must be a mapping (id, name, enabled, match, actions)' }] });
+    expect(yamlToRule('- a\n- b\n')).toEqual({
+      ok: false,
+      errors: [{ line: 1, message: 'A rule must be a mapping (id, name, enabled, match, actions)' }],
+    });
   });
 
   it('runs the post-checks (pattern compile) too', async () => {
     const { yamlToRule } = await import('../../src/ui/rules/yaml');
-    const r = yamlToRule("id: x\nname: X\nenabled: true\nmatch:\n  url: '/(/'\nactions:\n  - group: { title: A, color: blue }\n");
+    const r = yamlToRule(
+      "id: x\nname: X\nenabled: true\nmatch:\n  url: '/(/'\nactions:\n  - group: { title: A, color: blue }\n",
+    );
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]).toMatchObject({ line: 5 });
   });
@@ -214,11 +311,28 @@ describe('rules-model: order across user and recipe rules (M2 T15)', () => {
   it('reorder moves a recipe key above a user key (operates on order)', async () => {
     const { reorder, ruleRows } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
-    const base = { ...cfg('a', 'b'), recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: r.id === 'finished' || r.enabled })) };
+    const base = {
+      ...cfg('a', 'b'),
+      recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: r.id === 'finished' || r.enabled })),
+    };
     const keys = (c: Config) => ruleRows(c, builtinRecipes()).map((r) => r.key);
-    expect(keys(base)).toEqual(['user/a', 'user/b', 'github-prs/group-by-repo', 'finished/oauth-callback', 'finished/meet-ended', 'finished/redirect']);
+    expect(keys(base)).toEqual([
+      'user/a',
+      'user/b',
+      'github-prs/group-by-repo',
+      'finished/oauth-callback',
+      'finished/meet-ended',
+      'finished/redirect',
+    ]);
     const moved = reorder(base, 'finished/oauth-callback', 0, builtinRecipes());
-    expect(keys(moved)).toEqual(['finished/oauth-callback', 'user/a', 'user/b', 'github-prs/group-by-repo', 'finished/meet-ended', 'finished/redirect']);
+    expect(keys(moved)).toEqual([
+      'finished/oauth-callback',
+      'user/a',
+      'user/b',
+      'github-prs/group-by-repo',
+      'finished/meet-ended',
+      'finished/redirect',
+    ]);
     expect(moved.order[0]).toBe('finished/oauth-callback');
     expect(moved.rules).toBe(base.rules);
     expect(validateConfig(moved).ok).toBe(true);
@@ -230,13 +344,22 @@ describe('rules-model: order across user and recipe rules (M2 T15)', () => {
     const { reorder } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...cfg('a', 'b'), order: ['user/a', 'finished/redirect', 'user/b'] };
-    expect(reorder(c, 'user/b', 0, builtinRecipes()).order.slice(0, 3)).toEqual(['user/b', 'finished/redirect', 'user/a']);
+    expect(reorder(c, 'user/b', 0, builtinRecipes()).order.slice(0, 3)).toEqual([
+      'user/b',
+      'finished/redirect',
+      'user/a',
+    ]);
   });
 
   it('ruleRows lists recipe rules of enabled recipes with params substituted, locked', async () => {
     const { ruleRows } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
-    const c = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true, params: { delay: '9s' } } : r)) };
+    const c = {
+      ...defaultConfig(),
+      recipes: defaultConfig().recipes.map((r) =>
+        r.id === 'finished' ? { ...r, enabled: true, params: { delay: '9s' } } : r,
+      ),
+    };
     const row = ruleRows(c, builtinRecipes()).find((r) => r.key === 'finished/oauth-callback')!;
     expect(row).toMatchObject({ kind: 'recipe', recipeId: 'finished', recipeName: 'Finished' });
     expect(row.rule.actions).toEqual([{ close: { after: '9s', mode: 'auto' } }]);
@@ -276,7 +399,13 @@ describe('rules-model: order across user and recipe rules (M2 T15)', () => {
   it('a user rule that only shares the copy id (another name) is not a copy: Customize still makes one', async () => {
     const { customizeRule, customizedCopy } = await import('../../src/ui/rules/customize');
     const { builtinRecipes } = await import('../../src/recipes/load');
-    const mine: Rule = { id: 'github-prs-group-by-repo', name: 'My thing', enabled: true, match: { url: 'x.com/*' }, actions: [] };
+    const mine: Rule = {
+      id: 'github-prs-group-by-repo',
+      name: 'My thing',
+      enabled: true,
+      match: { url: 'x.com/*' },
+      actions: [],
+    };
     const c = { ...defaultConfig(), rules: [mine], order: ['user/github-prs-group-by-repo'] };
     expect(customizedCopy(c, 'github-prs/group-by-repo', builtinRecipes())).toBeUndefined();
     const next = customizeRule(c, 'github-prs/group-by-repo', builtinRecipes());
@@ -288,7 +417,9 @@ describe('rules-model: order across user and recipe rules (M2 T15)', () => {
 describe('rules-model: Customize never writes assignProject.rollUp (Jira epic grouping, Review Focus 2)', () => {
   /** The synced-config check of a build before rollUp: rule.schema.json without it, compiled with ajv. */
   const olderValidate = () => {
-    const rule = JSON.parse(JSON.stringify(ruleSchema)) as { $defs: { action: { oneOf: { properties: Record<string, { properties: Record<string, unknown> }> }[] } } };
+    const rule = JSON.parse(JSON.stringify(ruleSchema)) as {
+      $defs: { action: { oneOf: { properties: Record<string, { properties: Record<string, unknown> }> }[] } };
+    };
     const assign = rule.$defs.action.oneOf.find((a) => 'assignProject' in a.properties)!.properties.assignProject!;
     expect(assign.properties).toHaveProperty('rollUp');
     delete assign.properties.rollUp;
@@ -310,7 +441,12 @@ describe('rules-model: Customize never writes assignProject.rollUp (Jira epic gr
   it('the copy of jira-ticket-title/ticket with groupByEpic on has no rollUp, and an older build accepts the config', () => {
     const b = builtins();
     const base = defaultConfig();
-    const c: Config = { ...base, recipes: base.recipes.map((r) => (r.id === 'jira-ticket-title' ? { ...r, enabled: true, params: { groupByEpic: true } } : r)) };
+    const c: Config = {
+      ...base,
+      recipes: base.recipes.map((r) =>
+        r.id === 'jira-ticket-title' ? { ...r, enabled: true, params: { groupByEpic: true } } : r,
+      ),
+    };
     expect(compileProgram(c, b).program.rollUp).toEqual({ 'jira-ticket-title': { kind: 'jira-key' } }); // the recipe rule does roll up
     const out = customizeRule(c, 'jira-ticket-title/ticket', b);
     const copy = out.rules.find((r) => r.id === 'jira-ticket-title-ticket')!;
@@ -321,23 +457,53 @@ describe('rules-model: Customize never writes assignProject.rollUp (Jira epic gr
     const older = olderValidate();
     expect(older(out), JSON.stringify(older.errors)).toBe(true);
     // The check has teeth: the same config with the rollUp put back is rejected by the older build.
-    const withRollUp = { ...out, rules: out.rules.map((r) => (r === copy ? { ...r, actions: r.actions.map((a) => ('assignProject' in a ? { assignProject: { ...a.assignProject, rollUp: { when: true } } } : a)) } : r)) };
+    const withRollUp = {
+      ...out,
+      rules: out.rules.map((r) =>
+        r === copy
+          ? {
+              ...r,
+              actions: r.actions.map((a) =>
+                'assignProject' in a ? { assignProject: { ...a.assignProject, rollUp: { when: true } } } : a,
+              ),
+            }
+          : r,
+      ),
+    };
     expect(older(withRollUp)).toBe(false);
   });
   it('T4-I1 repro: a user rule with assignProject.rollUp is refused by the YAML editor, import and restore', async () => {
     const { yamlToRule } = await import('../../src/ui/rules/yaml');
     const yaml = [
-      'id: mine', 'name: Mine', 'enabled: true', 'match:', '  url: example.atlassian.net/browse/*',
-      'extract:', '  key:', '    from: url', '    jiraKey: {}',
-      'actions:', '  - assignProject:', '      key: "{key}"', '      rollUp:', '        when: true',
+      'id: mine',
+      'name: Mine',
+      'enabled: true',
+      'match:',
+      '  url: example.atlassian.net/browse/*',
+      'extract:',
+      '  key:',
+      '    from: url',
+      '    jiraKey: {}',
+      'actions:',
+      '  - assignProject:',
+      '      key: "{key}"',
+      '      rollUp:',
+      '        when: true',
     ].join('\n');
     // YAML editor (RuleYaml.svelte -> yamlToRule): must not accept it.
     const y = yamlToRule(yaml);
     expect(y.ok, JSON.stringify(y)).toBe(false);
-    if (!y.ok) expect(y.errors).toEqual([{ line: 13, message: expect.stringContaining('only recipe rules can roll up') }]);
+    if (!y.ok)
+      expect(y.errors).toEqual([{ line: 13, message: expect.stringContaining('only recipe rules can roll up') }]);
     // Import / Backups restore / config.set (ConfigStore.write -> validateConfig): enabled or disabled, never stored.
-    const r = { id: 'mine', name: 'Mine', enabled: true, match: { url: 'example.atlassian.net/browse/*' },
-      extract: { key: { from: 'url', jiraKey: {} } }, actions: [{ assignProject: { key: '{key}', rollUp: { when: true } } }] } as unknown as Rule;
+    const r = {
+      id: 'mine',
+      name: 'Mine',
+      enabled: true,
+      match: { url: 'example.atlassian.net/browse/*' },
+      extract: { key: { from: 'url', jiraKey: {} } },
+      actions: [{ assignProject: { key: '{key}', rollUp: { when: true } } }],
+    } as unknown as Rule;
     for (const rule of [r, { ...r, enabled: false }]) {
       const c: Config = { ...defaultConfig(), rules: [rule], order: [...defaultConfig().order, 'user/mine'] };
       // An older build rejects this synced config wholesale.
@@ -348,20 +514,41 @@ describe('rules-model: Customize never writes assignProject.rollUp (Jira epic gr
   it('the source recipe body is left untouched', () => {
     const b = builtins();
     const base = defaultConfig();
-    const c: Config = { ...base, recipes: base.recipes.map((r) => (r.id === 'jira-ticket-title' ? { ...r, enabled: true, params: { groupByEpic: true } } : r)) };
+    const c: Config = {
+      ...base,
+      recipes: base.recipes.map((r) =>
+        r.id === 'jira-ticket-title' ? { ...r, enabled: true, params: { groupByEpic: true } } : r,
+      ),
+    };
     customizeRule(c, 'jira-ticket-title/ticket', b);
     const ticket = b['jira-ticket-title']!.rules.find((r) => r.id === 'ticket')!;
-    expect(ticket.actions.find((a) => 'assignProject' in a)).toMatchObject({ assignProject: { rollUp: { when: '{params.groupByEpic}' } } });
+    expect(ticket.actions.find((a) => 'assignProject' in a)).toMatchObject({
+      assignProject: { rollUp: { when: '{params.groupByEpic}' } },
+    });
   });
 });
 
 describe('rules-model: form and helpers (M2 T15)', () => {
   it('ruleForm covers url/title match, group, dedupe mode, close, enabled and dryRun; null for nested any', async () => {
     const { ruleForm } = await import('../../src/ui/rules/form');
-    const r = { id: 'x', name: 'X', enabled: true, dryRun: true, match: { all: [{ url: 'a.com/*' }, { title: '*Inbox*' }] },
-      actions: [{ group: { title: 'A', color: 'blue' } }, { close: { after: '5s', mode: 'suggest' } }] } as Rule;
-    expect(ruleForm(r)).toEqual({ name: 'X', enabled: true, dryRun: true, url: 'a.com/*', title: '*Inbox*',
-      group: { title: 'A', color: 'blue' }, dedupe: null, close: { after: '5s', mode: 'suggest' } });
+    const r = {
+      id: 'x',
+      name: 'X',
+      enabled: true,
+      dryRun: true,
+      match: { all: [{ url: 'a.com/*' }, { title: '*Inbox*' }] },
+      actions: [{ group: { title: 'A', color: 'blue' } }, { close: { after: '5s', mode: 'suggest' } }],
+    } as Rule;
+    expect(ruleForm(r)).toEqual({
+      name: 'X',
+      enabled: true,
+      dryRun: true,
+      url: 'a.com/*',
+      title: '*Inbox*',
+      group: { title: 'A', color: 'blue' },
+      dedupe: null,
+      close: { after: '5s', mode: 'suggest' },
+    });
     expect(ruleForm({ ...r, match: { any: [{ url: 'a' }, { url: 'b' }] } } as Rule)).toBeNull();
     expect(ruleForm({ ...r, actions: [{ group: { title: 'A', color: '{c}' } }] } as Rule)).toBeNull();
     expect(ruleForm({ ...r, trigger: { on: ['pageText'] } } as Rule)).toBeNull();
@@ -376,16 +563,31 @@ describe('rules-model: form and helpers (M2 T15)', () => {
     expect(closing.rules[0]!.actions).toEqual([{ group: { title: 'a', color: 'blue' } }, { close: { after: '3s' } }]);
     expect(closing.rules[0]!.dryRun).toBe(true);
     const noGroup = patchRuleForm(closing, 'a', { group: null, title: '', dryRun: false });
-    expect(noGroup.rules[0]).toEqual({ id: 'a', name: 'a', enabled: true, match: { url: 'a.com/*' }, actions: [{ close: { after: '3s' } }] });
+    expect(noGroup.rules[0]).toEqual({
+      id: 'a',
+      name: 'a',
+      enabled: true,
+      match: { url: 'a.com/*' },
+      actions: [{ close: { after: '3s' } }],
+    });
     expect(ruleForm(noGroup.rules[0]!)!.group).toBeNull();
-    const odd = { ...defaultConfig(), rules: [{ id: 'x', name: 'X', enabled: true, match: { any: [{ url: 'a' }] }, actions: [{ close: {} }] }], order: [] } as Config;
+    const odd = {
+      ...defaultConfig(),
+      rules: [{ id: 'x', name: 'X', enabled: true, match: { any: [{ url: 'a' }] }, actions: [{ close: {} }] }],
+      order: [],
+    } as Config;
     expect(patchRuleForm(odd, 'x', { enabled: false })).toBe(odd);
   });
 
   it('a rule matching no URL (url: []) keeps matching nothing when edited in the form (#240)', async () => {
     const { patchRuleForm } = await import('../../src/ui/rules/form');
-    const r = { id: 'n', name: 'N', enabled: true, match: { all: [{ url: [] }, { title: '*Inbox*' }] },
-      actions: [{ group: { title: 'G', color: 'blue' } }] } as Rule;
+    const r = {
+      id: 'n',
+      name: 'N',
+      enabled: true,
+      match: { all: [{ url: [] }, { title: '*Inbox*' }] },
+      actions: [{ group: { title: 'G', color: 'blue' } }],
+    } as Rule;
     const c = { ...defaultConfig(), rules: [r], order: ['user/n'] } as Config;
     expect(ruleForm(r)).toMatchObject({ url: [], title: '*Inbox*' });
     const renamed = patchRuleForm(c, 'n', { name: 'Renamed' });
@@ -400,11 +602,21 @@ describe('rules-model: form and helpers (M2 T15)', () => {
 
   it("a rule with no URL condition ('') and a title saves as a title-only match", async () => {
     const { patchRuleForm } = await import('../../src/ui/rules/form');
-    const r = { id: 't', name: 'T', enabled: true, match: { title: '*Inbox*' }, actions: [{ group: { title: 'G', color: 'blue' } }] } as Rule;
+    const r = {
+      id: 't',
+      name: 'T',
+      enabled: true,
+      match: { title: '*Inbox*' },
+      actions: [{ group: { title: 'G', color: 'blue' } }],
+    } as Rule;
     const c = { ...defaultConfig(), rules: [r], order: ['user/t'] } as Config;
     expect(ruleForm(r)).toMatchObject({ url: '', title: '*Inbox*' });
     expect(patchRuleForm(c, 't', { name: 'Renamed' }).rules[0]!.match).toEqual({ title: '*Inbox*' });
-    const cleared = patchRuleForm({ ...c, rules: [{ ...r, match: { all: [{ url: 'a.com/*' }, { title: '*x*' }] } }] }, 't', { url: '' });
+    const cleared = patchRuleForm(
+      { ...c, rules: [{ ...r, match: { all: [{ url: 'a.com/*' }, { title: '*x*' }] } }] },
+      't',
+      { url: '' },
+    );
     expect(cleared.rules[0]!.match).toEqual({ title: '*x*' });
   });
 
@@ -414,28 +626,55 @@ describe('rules-model: form and helpers (M2 T15)', () => {
     const r = replaceRule(c, 'a', { ...c.rules[0]!, id: 'z', name: 'Z' });
     expect(r.ok && r.config.rules.map((x) => x.id)).toEqual(['z', 'b']);
     expect(r.ok && r.config.order).toEqual(['user/z', 'user/b']);
-    expect(replaceRule(c, 'a', { ...c.rules[0]!, id: 'b' })).toEqual({ ok: false, error: 'Another rule already has id "b"' });
+    expect(replaceRule(c, 'a', { ...c.rules[0]!, id: 'b' })).toEqual({
+      ok: false,
+      error: 'Another rule already has id "b"',
+    });
   });
 
   it('ruleSummary describes a rule the form cannot show', async () => {
     const { ruleSummary } = await import('../../src/ui/rules/form');
-    const r = { id: 'x', name: 'X', enabled: true, match: { any: [{ url: 'a.com/*' }, { title: '*b*' }] },
-      actions: [{ close: { after: '2s', mode: 'suggest' } }, { showInView: { view: 'finished' } }] } as Rule;
-    expect(ruleSummary(r)).toEqual(['Match: any of (url a.com/*; title *b*)', 'Close after 2s (suggest)', 'Show in view finished']);
+    const r = {
+      id: 'x',
+      name: 'X',
+      enabled: true,
+      match: { any: [{ url: 'a.com/*' }, { title: '*b*' }] },
+      actions: [{ close: { after: '2s', mode: 'suggest' } }, { showInView: { view: 'finished' } }],
+    } as Rule;
+    expect(ruleSummary(r)).toEqual([
+      'Match: any of (url a.com/*; title *b*)',
+      'Close after 2s (suggest)',
+      'Show in view finished',
+    ]);
   });
 
   it('ruleSummary describes M3 sources, field conditions and assignProject (M3-R20)', async () => {
     const { ruleSummary } = await import('../../src/ui/rules/form');
-    const r = { id: 'x', name: 'X', enabled: true,
+    const r = {
+      id: 'x',
+      name: 'X',
+      enabled: true,
       source: { connection: 'github', query: 'github.pull_request', args: {}, fields: { mergedAt: 'mergedAt' } },
-      match: { all: [{ url: 'a.com/*' }, { field: { field: 'source.mergedAt', op: '<', value: { ago: '24h' } } }, { field: { field: 'source.state', op: '==', value: 'merged' } }] },
-      actions: [{ assignProject: { key: 'ABC-1', create: true } }] } as Rule;
+      match: {
+        all: [
+          { url: 'a.com/*' },
+          { field: { field: 'source.mergedAt', op: '<', value: { ago: '24h' } } },
+          { field: { field: 'source.state', op: '==', value: 'merged' } },
+        ],
+      },
+      actions: [{ assignProject: { key: 'ABC-1', create: true } }],
+    } as Rule;
     expect(ruleSummary(r)).toEqual([
       'Match: all of (url a.com/*; source.mergedAt < 24h ago; source.state == "merged")',
       'Source: github.pull_request via the github connection',
       'Assign to project ABC-1 (create it if missing)',
     ]);
-    const fb = { ...r, match: { url: 'a.com/*' }, source: undefined, actions: [{ assignProject: { key: '{keyTitle}', fallbackKey: '{keyBranch}' } }] } as Rule;
+    const fb = {
+      ...r,
+      match: { url: 'a.com/*' },
+      source: undefined,
+      actions: [{ assignProject: { key: '{keyTitle}', fallbackKey: '{keyBranch}' } }],
+    } as Rule;
     expect(ruleSummary(fb).at(-1)).toBe('Assign to project {keyTitle}, else {keyBranch}');
   });
 
@@ -447,13 +686,27 @@ describe('rules-model: form and helpers (M2 T15)', () => {
     expect(patternHints('github.com/acme/*')).toEqual([]);
     expect(patternHints('github.com/:owner/:repo*')).toEqual([]);
     expect(patternHints('/^https:\\/\\/a/')).toEqual([]);
-    expect(patternHints('https://github.com*')).toEqual(['also matches look-alike hosts such as github.com.evil.com; use github.com/* to match only github.com']);
+    expect(patternHints('https://github.com*')).toEqual([
+      'also matches look-alike hosts such as github.com.evil.com; use github.com/* to match only github.com',
+    ]);
     expect(patternHints('*.github.com/*')).toEqual([]);
     expect(patternHints('*://*/*')).toEqual([]);
   });
 
   it('configPatternErrors also checks url and title patterns nested in all/any/not', async () => {
-    const c = { ...defaultConfig(), rules: [{ id: 'x', name: 'X', enabled: true, match: { all: [{ url: 'a.com/*' }, { not: { title: '/(/' } }] }, actions: [{ close: {} }] }], order: [] } as Config;
+    const c = {
+      ...defaultConfig(),
+      rules: [
+        {
+          id: 'x',
+          name: 'X',
+          enabled: true,
+          match: { all: [{ url: 'a.com/*' }, { not: { title: '/(/' } }] },
+          actions: [{ close: {} }],
+        },
+      ],
+      order: [],
+    } as Config;
     expect(configPatternErrors(c).map((e) => e.path)).toEqual(['/rules/0/match/all/1/not/title']);
   });
 });
@@ -461,16 +714,32 @@ describe('rules-model: form and helpers (M2 T15)', () => {
 describe('rules-model: pre-filled rules (M2 T16)', () => {
   it('addNewRule: a valid rule first in priority, with a readable unique id; the input is not mutated', () => {
     const c = cfg('a');
-    const n = addNewRule(c, { kind: 'group', pattern: 'github.com/acme/*', name: 'Group github.com/acme/*', group: { title: 'Acme', color: 'blue' } });
+    const n = addNewRule(c, {
+      kind: 'group',
+      pattern: 'github.com/acme/*',
+      name: 'Group github.com/acme/*',
+      group: { title: 'Acme', color: 'blue' },
+    });
     const r = n.rules.at(-1)!;
-    expect(r).toEqual({ id: 'group-github-com-acme', name: 'Group github.com/acme/*', enabled: true, match: { url: 'github.com/acme/*' }, actions: [{ group: { title: 'Acme', color: 'blue' } }] });
+    expect(r).toEqual({
+      id: 'group-github-com-acme',
+      name: 'Group github.com/acme/*',
+      enabled: true,
+      match: { url: 'github.com/acme/*' },
+      actions: [{ group: { title: 'Acme', color: 'blue' } }],
+    });
     expect(n.order[0]).toBe('user/group-github-com-acme');
     expect(validateConfig(n).ok).toBe(true);
     expect(c.rules).toHaveLength(1);
     const again = addNewRule(n, { kind: 'allowDup', pattern: 'github.com/acme/*', name: 'x' });
     expect(again.rules.at(-1)!.id).toBe('allowdup-github-com-acme');
     expect(again.rules.at(-1)!.actions).toEqual([{ dedupe: { mode: 'off' } }]);
-    const close = addNewRule(n, { kind: 'close', pattern: '*.example.com/*', name: 'x', close: { after: '1h', mode: 'auto' } });
+    const close = addNewRule(n, {
+      kind: 'close',
+      pattern: '*.example.com/*',
+      name: 'x',
+      close: { after: '1h', mode: 'auto' },
+    });
     expect(close.rules.at(-1)!.actions).toEqual([{ close: { after: '1h', mode: 'auto' } }]);
     expect(validateConfig(close).ok).toBe(true);
   });
@@ -485,8 +754,20 @@ describe('rules-model: pre-filled rules (M2 T16)', () => {
   });
 
   it('groupRuleChoices lists form-editable user rules with a group action only', () => {
-    const odd = { id: 'odd', name: 'Odd', enabled: true, match: { title: '*x*' }, actions: [{ showInView: { view: 'v' } }] } as Rule;
-    const closer = { id: 'cl', name: 'Closer', enabled: true, match: { url: 'c.com/*' }, actions: [{ close: { mode: 'auto' } }] } as Rule;
+    const odd = {
+      id: 'odd',
+      name: 'Odd',
+      enabled: true,
+      match: { title: '*x*' },
+      actions: [{ showInView: { view: 'v' } }],
+    } as Rule;
+    const closer = {
+      id: 'cl',
+      name: 'Closer',
+      enabled: true,
+      match: { url: 'c.com/*' },
+      actions: [{ close: { mode: 'auto' } }],
+    } as Rule;
     const c = { ...cfg('a'), rules: [...cfg('a').rules, odd, closer] };
     expect(groupRuleChoices(c)).toEqual([{ id: 'a', name: 'a', title: 'a' }]);
   });
@@ -532,25 +813,46 @@ describe('rules-model: pre-filled rules (M2 T16)', () => {
     const sectionOf = (id: string) => (id === 'a' || id === 'b' ? 'work' : undefined);
     const runs = ruleRuns([u('a'), u('b'), f('x'), u('c')] as never, sectionOf);
     const work = { kind: 'section', id: 'work', start: 0, keys: ['user/a', 'user/b'] };
-    expect([...runs.entries()]).toEqual([[0, work], [1, work], [2, { kind: 'recipe', id: 'finished', start: 2, keys: ['finished/x'] }]]);
+    expect([...runs.entries()]).toEqual([
+      [0, work],
+      [1, work],
+      [2, { kind: 'recipe', id: 'finished', start: 2, keys: ['finished/x'] }],
+    ]);
     expect(runs.has(3)).toBe(false);
   });
 });
 
-
 describe('rules-model: moving a run as one block (M4 rule sections T2)', () => {
   /** User rules u1, u2 plus Finished's three rules; every other recipe off. */
-  const withOnlyFinished = (c: Config): Config => ({ ...c, recipes: c.recipes.map((r) => ({ ...r, enabled: r.id === 'finished' })) });
-  const base = () => ({ ...withOnlyFinished(cfg('u1', 'u2')), order: ['user/u1', 'finished/oauth-callback', 'finished/meet-ended', 'user/u2'] });
+  const withOnlyFinished = (c: Config): Config => ({
+    ...c,
+    recipes: c.recipes.map((r) => ({ ...r, enabled: r.id === 'finished' })),
+  });
+  const base = () => ({
+    ...withOnlyFinished(cfg('u1', 'u2')),
+    order: ['user/u1', 'finished/oauth-callback', 'finished/meet-ended', 'user/u2'],
+  });
 
   it('moveBlock moves the shown rows as one block before a key, keeping their order', async () => {
     const { moveBlock, ruleRows } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const keys = (c: Config) => ruleRows(c, builtinRecipes()).map((r) => r.key);
     const c = base();
-    expect(keys(c)).toEqual(['user/u1', 'finished/oauth-callback', 'finished/meet-ended', 'user/u2', 'finished/redirect']);
+    expect(keys(c)).toEqual([
+      'user/u1',
+      'finished/oauth-callback',
+      'finished/meet-ended',
+      'user/u2',
+      'finished/redirect',
+    ]);
     const moved = moveBlock(c, ['finished/oauth-callback', 'finished/meet-ended'], 'user/u1', builtinRecipes());
-    expect(keys(moved)).toEqual(['finished/oauth-callback', 'finished/meet-ended', 'user/u1', 'user/u2', 'finished/redirect']);
+    expect(keys(moved)).toEqual([
+      'finished/oauth-callback',
+      'finished/meet-ended',
+      'user/u1',
+      'user/u2',
+      'finished/redirect',
+    ]);
     expect(moved.order).toEqual(['finished/oauth-callback', 'finished/meet-ended', 'user/u1', 'user/u2']); // default tail trimmed
     expect(moved.rules).toBe(c.rules);
     expect(validateConfig(moved).ok).toBe(true);
@@ -560,9 +862,18 @@ describe('rules-model: moving a run as one block (M4 rule sections T2)', () => {
   it('moveBlock keeps the slots of order entries it does not show (a disabled recipe) in place', async () => {
     const { moveBlock } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
-    const c = { ...base(), order: ['user/u1', 'github-prs/group-by-repo', 'finished/oauth-callback', 'finished/meet-ended', 'user/u2'] };
+    const c = {
+      ...base(),
+      order: ['user/u1', 'github-prs/group-by-repo', 'finished/oauth-callback', 'finished/meet-ended', 'user/u2'],
+    };
     const moved = moveBlock(c, ['finished/oauth-callback', 'finished/meet-ended'], 'user/u1', builtinRecipes());
-    expect(moved.order).toEqual(['finished/oauth-callback', 'github-prs/group-by-repo', 'finished/meet-ended', 'user/u1', 'user/u2']);
+    expect(moved.order).toEqual([
+      'finished/oauth-callback',
+      'github-prs/group-by-repo',
+      'finished/meet-ended',
+      'user/u1',
+      'user/u2',
+    ]);
     expect(moved.order.indexOf('github-prs/group-by-repo')).toBe(1);
   });
 
@@ -570,11 +881,17 @@ describe('rules-model: moving a run as one block (M4 rule sections T2)', () => {
     const { moveBlock, ruleRows } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const keys = (c: Config) => ruleRows(c, builtinRecipes()).map((r) => r.key);
-    const c = { ...withOnlyFinished(cfg('u1')), order: ['finished/oauth-callback', 'user/u1', 'finished/meet-ended', 'finished/redirect'] };
+    const c = {
+      ...withOnlyFinished(cfg('u1')),
+      order: ['finished/oauth-callback', 'user/u1', 'finished/meet-ended', 'finished/redirect'],
+    };
     const block = ['finished/oauth-callback', 'finished/meet-ended', 'finished/redirect'];
     expect(keys(moveBlock(c, block, null, builtinRecipes()))).toEqual(['user/u1', ...block]);
     expect(keys(moveBlock(c, ['finished/redirect', 'finished/oauth-callback'], 'user/u1', builtinRecipes()))).toEqual([
-      'finished/oauth-callback', 'finished/redirect', 'user/u1', 'finished/meet-ended',
+      'finished/oauth-callback',
+      'finished/redirect',
+      'user/u1',
+      'finished/meet-ended',
     ]); // display order, not argument order
     expect(moveBlock(c, block, 'finished/meet-ended', builtinRecipes())).toBe(c);
     expect(moveBlock(c, ['user/u1'], 'finished/meet-ended', builtinRecipes())).toBe(c);
@@ -585,7 +902,10 @@ describe('rules-model: moving a run as one block (M4 rule sections T2)', () => {
   it('neighborUnit: the beforeKey that moves a unit past one adjacent unit (a whole run or one row)', async () => {
     const { neighborUnit, ruleRows, ruleRuns } = await import('../../src/ui/rules/rows');
     const { builtinRecipes } = await import('../../src/recipes/load');
-    const c = { ...base(), order: ['user/u1', 'finished/oauth-callback', 'finished/meet-ended', 'finished/redirect', 'user/u2'] };
+    const c = {
+      ...base(),
+      order: ['user/u1', 'finished/oauth-callback', 'finished/meet-ended', 'finished/redirect', 'user/u2'],
+    };
     const rows = ruleRows(c, builtinRecipes());
     const runs = ruleRuns(rows);
     expect(neighborUnit(rows, runs, 1, 'down')).toBeNull(); // the run past u2: to the end
@@ -620,8 +940,15 @@ describe('rules-model: sections (M4 rule sections T3)', () => {
     const { ruleRows } = await import('../../src/ui/rules/rows');
     const { assignSection } = await import('../../src/ui/rules/sections');
     const { builtinRecipes } = await import('../../src/recipes/load');
-    const c = { ...cfg('a', 'x', 'b', 'c'), order: ['user/a', 'user/x', 'user/b', 'user/c'], sections: [{ id: 'work', name: 'Work', rules: ['a', 'b'] }] };
-    const keys = (k: Config) => ruleRows(k, builtinRecipes()).map((r) => r.key).filter((r) => r.startsWith('user/'));
+    const c = {
+      ...cfg('a', 'x', 'b', 'c'),
+      order: ['user/a', 'user/x', 'user/b', 'user/c'],
+      sections: [{ id: 'work', name: 'Work', rules: ['a', 'b'] }],
+    };
+    const keys = (k: Config) =>
+      ruleRows(k, builtinRecipes())
+        .map((r) => r.key)
+        .filter((r) => r.startsWith('user/'));
     const joined = assignSection(c, 'c', 'work', builtinRecipes());
     expect(keys(joined)).toEqual(['user/a', 'user/b', 'user/c', 'user/x']);
     expect(joined.sections).toEqual([{ id: 'work', name: 'Work', rules: ['a', 'b', 'c'] }]);
@@ -648,7 +975,12 @@ describe('rules-model: sections (M4 rule sections T3)', () => {
     const { gatherBlock } = await import('../../src/ui/rules/sections');
     const { builtinRecipes } = await import('../../src/recipes/load');
     const c = { ...cfg('p', 'a', 'x', 'b'), order: ['user/p', 'user/a', 'user/x', 'user/b'] };
-    expect(gatherBlock(c, ['user/a', 'user/b'], builtinRecipes()).order).toEqual(['user/p', 'user/a', 'user/b', 'user/x']);
+    expect(gatherBlock(c, ['user/a', 'user/b'], builtinRecipes()).order).toEqual([
+      'user/p',
+      'user/a',
+      'user/b',
+      'user/x',
+    ]);
     expect(gatherBlock(c, ['user/p', 'user/a'], builtinRecipes())).toBe(c);
     expect(gatherBlock(c, ['nope/x'], builtinRecipes())).toBe(c);
   });
@@ -657,7 +989,11 @@ describe('rules-model: sections (M4 rule sections T3)', () => {
     const { sectionOf } = await import('../../src/ui/rules/sections');
     const { customizeRule } = await import('../../src/ui/rules/customize');
     const { builtinRecipes } = await import('../../src/recipes/load');
-    const base = { ...cfg('a'), recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: r.id === 'finished' })), sections: [{ id: 'work', name: 'Work', rules: ['a'] }] };
+    const base = {
+      ...cfg('a'),
+      recipes: defaultConfig().recipes.map((r) => ({ ...r, enabled: r.id === 'finished' })),
+      sections: [{ id: 'work', name: 'Work', rules: ['a'] }],
+    };
     const out = customizeRule(base, 'finished/oauth-callback', builtinRecipes());
     expect(out.rules).toHaveLength(2);
     expect(sectionOf(out)(out.rules[1]!.id)).toBeUndefined();
@@ -689,10 +1025,17 @@ describe('rules-model: sample rules', () => {
 
   it('a sample lands below the recipe rules shown, so an enabled recipe still wins', () => {
     const b = builtinRecipes();
-    const on = setRecipeRuleOn(withRecipe(defaultConfig(), 'github-issue', { enabled: true }, b), 'github-prs/group-by-repo', true, b);
+    const on = setRecipeRuleOn(
+      withRecipe(defaultConfig(), 'github-issue', { enabled: true }, b),
+      'github-prs/group-by-repo',
+      true,
+      b,
+    );
     const c = addSampleRule(on, 'site', b);
     expect(ruleRows(c, b).at(-1)!.key).toBe(`user/${c.rules.at(-1)!.id}`);
-    expect(groupOf(c, titled('https://github.com/acme/web/pull/7', 'Fix login by x · Pull Request #7 · acme/web · GitHub'))).toBe('web');
+    expect(
+      groupOf(c, titled('https://github.com/acme/web/pull/7', 'Fix login by x · Pull Request #7 · acme/web · GitHub')),
+    ).toBe('web');
     const { program } = compileProgram(c, b);
     const keys = program.rules.map((r) => r.key);
     expect(keys.indexOf('github-issue/issue')).toBeGreaterThanOrEqual(0);
@@ -730,7 +1073,9 @@ describe('rules-model: sample rules', () => {
   it('Group by app name reads the last part of the title', () => {
     const c = withSample('title-app');
     expect(groupOf(c, titled('https://mail.example.com/', 'Inbox (3) - me@example.com - Gmail'))).toBe('Gmail');
-    expect(groupOf(c, titled('https://example.com/a/b', 'Fix login by x · Pull Request #7 · a/b · GitHub'))).toBe('GitHub');
+    expect(groupOf(c, titled('https://example.com/a/b', 'Fix login by x · Pull Request #7 · a/b · GitHub'))).toBe(
+      'GitHub',
+    );
     expect(groupOf(c, titled('https://example.com/', 'Plain title'))).toBeUndefined();
   });
 
@@ -742,31 +1087,38 @@ describe('rules-model: sample rules', () => {
   });
 });
 
-describe('liveErrors (#244: a failed Save\'s errors after later edits)', () => {
-  const r = (id: string, url: string): Rule => ({ id, enabled: true, match: { url }, actions: [{ group: { title: id } }] }) as Rule;
+describe("liveErrors (#244: a failed Save's errors after later edits)", () => {
+  const r = (id: string, url: string): Rule =>
+    ({ id, enabled: true, match: { url }, actions: [{ group: { title: id } }] }) as Rule;
   const checked: Config = { ...defaultConfig(), rules: [r('a', 'a.com/*'), r('b', '/(/'), r('c', 'c.com/*')] };
   const errs = ['/rules/1/match/url invalid regex', '/dedupe/mode must be one of', 'invalid config'];
 
   it('keeps every error while nothing changed', () => {
     expect(liveErrors(errs, checked, structuredClone(checked))).toEqual(errs);
   });
-  it('a rule\'s errors follow it to its new index after a reorder or a delete above it', () => {
+  it("a rule's errors follow it to its new index after a reorder or a delete above it", () => {
     const moved = { ...checked, rules: [checked.rules[1]!, checked.rules[0]!, checked.rules[2]!] };
     expect(liveErrors(errs, checked, moved)[0]).toBe('/rules/0/match/url invalid regex');
     const deleted = { ...checked, rules: [checked.rules[1]!, checked.rules[2]!] };
     expect(liveErrors(errs, checked, deleted)[0]).toBe('/rules/0/match/url invalid regex');
   });
-  it('a rule\'s errors go once that rule is edited or deleted; other rules\' edits leave them', () => {
+  it("a rule's errors go once that rule is edited or deleted; other rules' edits leave them", () => {
     const fixed = { ...checked, rules: [checked.rules[0]!, r('b', 'b.com/*'), checked.rules[2]!] };
     expect(liveErrors(errs, checked, fixed)).toEqual(errs.slice(1));
-    expect(liveErrors(errs, checked, { ...checked, rules: [checked.rules[0]!, checked.rules[2]!] })).toEqual(errs.slice(1));
+    expect(liveErrors(errs, checked, { ...checked, rules: [checked.rules[0]!, checked.rules[2]!] })).toEqual(
+      errs.slice(1),
+    );
     const other = { ...checked, rules: [r('a', 'x.com/*'), checked.rules[1]!, checked.rules[2]!] };
     expect(liveErrors(errs, checked, other)).toEqual(errs);
   });
   it('an error on a rule whose id is not unique, or at the root, stays as it is', () => {
     const dup: Config = { ...checked, rules: [r('a', 'a.com/*'), r('a', 'b.com/*')] };
-    expect(liveErrors(['/rules/1/id duplicate rule id: a'], dup, structuredClone(dup))).toEqual(['/rules/1/id duplicate rule id: a']);
-    expect(liveErrors(['/ must have required property'], checked, { ...checked, rules: [] })).toEqual(['/ must have required property']);
+    expect(liveErrors(['/rules/1/id duplicate rule id: a'], dup, structuredClone(dup))).toEqual([
+      '/rules/1/id duplicate rule id: a',
+    ]);
+    expect(liveErrors(['/ must have required property'], checked, { ...checked, rules: [] })).toEqual([
+      '/ must have required property',
+    ]);
   });
   it('an error elsewhere goes once that part changes; an error without a path stays', () => {
     const dedupe = { ...checked, dedupe: { ...checked.dedupe, stripFragment: !checked.dedupe.stripFragment } };

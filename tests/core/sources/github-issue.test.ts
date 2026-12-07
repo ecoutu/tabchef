@@ -38,24 +38,54 @@ describe('buildIssueQuery', () => {
 
 describe('parseIssueResponse', () => {
   const aliases = new Map([
-    ['r0', 'acme/web'], ['i0', 'acme/web#179'], ['i1', 'acme/web#180'], ['i2', 'acme/web#999'],
-    ['r1', 'acme/sso'], ['i3', 'acme/sso#1'],
-    ['r2', 'acme/nope'], ['i4', 'acme/nope#2'],
+    ['r0', 'acme/web'],
+    ['i0', 'acme/web#179'],
+    ['i1', 'acme/web#180'],
+    ['i2', 'acme/web#999'],
+    ['r1', 'acme/sso'],
+    ['i3', 'acme/sso#1'],
+    ['r2', 'acme/nope'],
+    ['i4', 'acme/nope#2'],
   ]);
   const out = parseIssueResponse(JSON.parse(fixture), aliases);
   it('maps an open issue and its linked PRs', () => {
     const i = out.issues.get('acme/web#179')!;
-    expect(i).toMatchObject({ owner: 'acme', repo: 'web', number: 179, state: 'open', status: 'Open', statusCategory: 'new', summary: 'Dark mode', url: 'https://github.com/acme/web/issues/179' });
-    expect(i.linkedPrs!.map((p) => [p.number, p.state, p.headRefName])).toEqual([[10, 'open', 'feat/179-dark-mode'], [11, 'merged', 'feat/179-tokens'], [12, 'draft', 'wip'], [13, 'closed', 'old']]);
+    expect(i).toMatchObject({
+      owner: 'acme',
+      repo: 'web',
+      number: 179,
+      state: 'open',
+      status: 'Open',
+      statusCategory: 'new',
+      summary: 'Dark mode',
+      url: 'https://github.com/acme/web/issues/179',
+    });
+    expect(i.linkedPrs!.map((p) => [p.number, p.state, p.headRefName])).toEqual([
+      [10, 'open', 'feat/179-dark-mode'],
+      [11, 'merged', 'feat/179-tokens'],
+      [12, 'draft', 'wip'],
+      [13, 'closed', 'old'],
+    ]);
     expect(i.linkedPrs![0]).toMatchObject({ owner: 'Acme', repo: 'Web' });
     expect(i.linkedPrs![1]!.mergedAt).toBe('2026-11-03T10:00:00Z');
   });
   it('treats a closed issue as done, whatever the reason', () => {
-    expect(out.issues.get('acme/web#180')).toMatchObject({ state: 'closed', stateReason: 'NOT_PLANNED', status: 'Closed', statusCategory: 'done' });
+    expect(out.issues.get('acme/web#180')).toMatchObject({
+      state: 'closed',
+      stateReason: 'NOT_PLANNED',
+      status: 'Closed',
+      statusCategory: 'done',
+    });
   });
   it('reports not-found and SAML per issue', () => {
-    expect(out.issues.get('acme/web#999')).toMatchObject({ state: 'unknown', url: 'https://github.com/acme/web/issues/999' });
-    expect(out.issues.get('acme/sso#1')).toMatchObject({ state: 'unknown', ssoRequired: { org: 'acme', url: 'https://github.com/orgs/acme/sso' } });
+    expect(out.issues.get('acme/web#999')).toMatchObject({
+      state: 'unknown',
+      url: 'https://github.com/acme/web/issues/999',
+    });
+    expect(out.issues.get('acme/sso#1')).toMatchObject({
+      state: 'unknown',
+      ssoRequired: { org: 'acme', url: 'https://github.com/orgs/acme/sso' },
+    });
     expect(out.errors).toEqual([
       { key: 'acme/web#999', kind: 'not-found' },
       { key: 'acme/sso#1', kind: 'sso-required', sso: { org: 'acme', url: 'https://github.com/orgs/acme/sso' } },
@@ -63,18 +93,48 @@ describe('parseIssueResponse', () => {
     ]);
   });
   it('flags the missing Issues permission: a non-SAML "not accessible by integration" FORBIDDEN on an issue', () => {
-    const a = new Map([['r0', 'acme/web'], ['i0', 'acme/web#5']]);
+    const a = new Map([
+      ['r0', 'acme/web'],
+      ['i0', 'acme/web#5'],
+    ]);
     const body = (e: Record<string, unknown>) => ({ data: { r0: { i0: null } }, errors: [e] });
-    const r = parseIssueResponse(body({ type: 'FORBIDDEN', path: ['r0', 'i0'], message: 'Resource not accessible by integration' }), a);
+    const r = parseIssueResponse(
+      body({ type: 'FORBIDDEN', path: ['r0', 'i0'], message: 'Resource not accessible by integration' }),
+      a,
+    );
     expect(r.issuesForbidden).toBe(true);
     expect(r.errors).toEqual([{ key: 'acme/web#5', kind: 'not-found' }]);
-    expect(parseIssueResponse(body({ type: 'FORBIDDEN', path: ['r0', 'i0'], message: 'Resource protected by organization SAML enforcement.' }), a).issuesForbidden).toBeFalsy();
-    expect(parseIssueResponse(body({ type: 'NOT_FOUND', path: ['r0', 'i0'], message: 'Could not resolve to an Issue' }), a).issuesForbidden).toBeFalsy();
+    expect(
+      parseIssueResponse(
+        body({
+          type: 'FORBIDDEN',
+          path: ['r0', 'i0'],
+          message: 'Resource protected by organization SAML enforcement.',
+        }),
+        a,
+      ).issuesForbidden,
+    ).toBeFalsy();
+    expect(
+      parseIssueResponse(body({ type: 'NOT_FOUND', path: ['r0', 'i0'], message: 'Could not resolve to an Issue' }), a)
+        .issuesForbidden,
+    ).toBeFalsy();
     expect(out.issuesForbidden).toBeFalsy();
   });
   it('a FORBIDDEN on a field of an issue that was read (closedByPullRequestsReferences) is no missing Issues permission', () => {
-    const a = new Map([['r0', 'acme/web'], ['i0', 'acme/web#5']]);
-    const body = { data: { r0: { i0: { title: 'T', state: 'OPEN', url: 'u', closedByPullRequestsReferences: null } } }, errors: [{ type: 'FORBIDDEN', path: ['r0', 'i0', 'closedByPullRequestsReferences'], message: 'Resource not accessible by integration' }] };
+    const a = new Map([
+      ['r0', 'acme/web'],
+      ['i0', 'acme/web#5'],
+    ]);
+    const body = {
+      data: { r0: { i0: { title: 'T', state: 'OPEN', url: 'u', closedByPullRequestsReferences: null } } },
+      errors: [
+        {
+          type: 'FORBIDDEN',
+          path: ['r0', 'i0', 'closedByPullRequestsReferences'],
+          message: 'Resource not accessible by integration',
+        },
+      ],
+    };
     const r = parseIssueResponse(body, a);
     expect(r.issuesForbidden).toBeFalsy();
     expect(r.issues.get('acme/web#5')).toMatchObject({ state: 'open', summary: 'T' });

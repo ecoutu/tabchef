@@ -25,14 +25,16 @@ export interface CondResult {
  * page facts: while `f.page` is undefined, an `extract.<name>` field on one of them needs the page.
  */
 export interface CondScope {
-  ruleKey: string; vars?: Record<string, string>; pageVars?: ReadonlySet<string>;
+  ruleKey: string;
+  vars?: Record<string, string>;
+  pageVars?: ReadonlySet<string>;
   /** The resolved param values of the rule's recipe, read by `params.<name>` fields (foldParams). */
   params?: Readonly<Record<string, unknown>>;
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const no = (needsPage = false, unknown = false): CondResult =>
-  (unknown ? { ok: false, captures: {}, needsPage, unknown: true } : { ok: false, captures: {}, needsPage });
+  unknown ? { ok: false, captures: {}, needsPage, unknown: true } : { ok: false, captures: {}, needsPage };
 const yes = (captures: Record<string, string> = {}): CondResult => ({ ok: true, captures, needsPage: false });
 const bool = (b: boolean): CondResult => (b ? yes() : no());
 
@@ -61,8 +63,10 @@ export function evalCond(c: Cond, f: TabFacts, now: number, scope?: CondScope): 
       for (const sub of v as Cond[]) {
         const r = evalCond(sub, f, now, scope);
         if (r.ok) captures = { ...r.captures, ...captures };
-        else if (r.needsPage || r.unknown) { needsPage ||= r.needsPage; unknown ||= r.unknown === true; }
-        else return no(); // definitely false: the page can't change that
+        else if (r.needsPage || r.unknown) {
+          needsPage ||= r.needsPage;
+          unknown ||= r.unknown === true;
+        } else return no(); // definitely false: the page can't change that
       }
       return needsPage || unknown ? no(needsPage, unknown) : yes(captures);
     }
@@ -159,7 +163,10 @@ function fieldValue(name: string, f: TabFacts, scope: CondScope): unknown {
   const n = name.slice(dot + 1);
   const own = (o: object | undefined) => o !== undefined && Object.prototype.hasOwnProperty.call(o, n);
   if (kind === 'source') {
-    const data = f.source && Object.prototype.hasOwnProperty.call(f.source, scope.ruleKey) ? f.source[scope.ruleKey]?.data : undefined;
+    const data =
+      f.source && Object.prototype.hasOwnProperty.call(f.source, scope.ruleKey)
+        ? f.source[scope.ruleKey]?.data
+        : undefined;
     return isObj(data) && own(data) ? data[n] : undefined;
   }
   if (kind === 'extract') return scope.vars && own(scope.vars) ? scope.vars[n] : undefined;
@@ -196,7 +203,13 @@ function evalField(v: unknown, f: TabFacts, now: number, scope: CondScope | unde
     if (Number.isNaN(t)) return no(false, true);
     return bool(c.op === '<' ? t < threshold : t > threshold);
   }
-  if ((c.op === '<' || c.op === '>') && !((typeof value === 'number' && typeof want === 'number') || (typeof value === 'string' && typeof want === 'string'))) {
+  if (
+    (c.op === '<' || c.op === '>') &&
+    !(
+      (typeof value === 'number' && typeof want === 'number') ||
+      (typeof value === 'string' && typeof want === 'string')
+    )
+  ) {
     return no(false, true);
   }
   return bool(compare(c, value));
@@ -205,7 +218,8 @@ function evalField(v: unknown, f: TabFacts, now: number, scope: CondScope | unde
 const ALWAYS: Cond = { all: [] };
 const NEVER: Cond = { any: [] };
 const NO_FACTS = {} as TabFacts;
-const isParamField = (c: Cond): boolean => 'field' in c && isObj(c.field) && typeof c.field.field === 'string' && c.field.field.startsWith('params.');
+const isParamField = (c: Cond): boolean =>
+  'field' in c && isObj(c.field) && typeof c.field.field === 'string' && c.field.field.startsWith('params.');
 
 function hasParamField(c: Cond): boolean {
   if (!isObj(c)) return false;
@@ -229,7 +243,8 @@ export function foldParams(c: Cond, params: Readonly<Record<string, unknown>>): 
   if (!hasParamField(c)) return c;
   const fold = (x: Cond): Cond => {
     // A params field reads only the scope's params, never the tab facts or the time.
-    if (isParamField(x)) return evalField((x as { field: unknown }).field, NO_FACTS, 0, { ruleKey: '', params }).ok ? ALWAYS : NEVER;
+    if (isParamField(x))
+      return evalField((x as { field: unknown }).field, NO_FACTS, 0, { ruleKey: '', params }).ok ? ALWAYS : NEVER;
     if ('all' in x) return { all: x.all.map(fold) };
     if ('any' in x) return { any: x.any.map(fold) };
     if ('not' in x) return { not: fold(x.not) };
@@ -261,18 +276,31 @@ export function usesAge(r: Rule): boolean {
 function compare(c: Comparison, v: unknown): boolean {
   const want = c.value;
   switch (c.op) {
-    case '==': return v !== undefined && v === want;
-    case '!=': return v !== want;
-    case '<': case '>': {
-      const ok = (typeof v === 'number' && typeof want === 'number') || (typeof v === 'string' && typeof want === 'string');
+    case '==':
+      return v !== undefined && v === want;
+    case '!=':
+      return v !== want;
+    case '<':
+    case '>': {
+      const ok =
+        (typeof v === 'number' && typeof want === 'number') || (typeof v === 'string' && typeof want === 'string');
       if (!ok) return false;
-      return c.op === '<' ? (v as number | string) < (want as number | string) : (v as number | string) > (want as number | string);
+      return c.op === '<'
+        ? (v as number | string) < (want as number | string)
+        : (v as number | string) > (want as number | string);
     }
-    case 'in': return v !== undefined && Array.isArray(want) && want.some((x) => x === v);
+    case 'in':
+      return v !== undefined && Array.isArray(want) && want.some((x) => x === v);
     // An unanchored regex search, through the same cached, input-capped compiler as `title: /re/` patterns (no
     // comparison evaluator existed before T17). Wrapped as `/value/`, a 499–500-char value exceeds MAX_REGEX_LEN: no match.
-    case 'matches': return typeof want === 'string' && (typeof v === 'string' || typeof v === 'number') && run(compileTextPattern, `/${want}/`, String(v)) !== null;
-    default: return false;
+    case 'matches':
+      return (
+        typeof want === 'string' &&
+        (typeof v === 'string' || typeof v === 'number') &&
+        run(compileTextPattern, `/${want}/`, String(v)) !== null
+      );
+    default:
+      return false;
   }
 }
 

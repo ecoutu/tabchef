@@ -14,12 +14,24 @@ vi.mock('../../src/ui/permissions', async (orig) => ({
   readPermissions: async () => ({ ...perms.state, origins: [...perms.state.origins] }),
   requestPermissions: (p: { permissions?: string[]; origins?: string[] }) => perms.request(p),
   removePermissions: (p: { permissions?: string[]; origins?: string[] }) => perms.remove(p),
-  onPermissionsChanged: (cb: () => void) => { perms.listeners.push(cb); return () => { perms.listeners = perms.listeners.filter((x) => x !== cb); }; },
+  onPermissionsChanged: (cb: () => void) => {
+    perms.listeners.push(cb);
+    return () => {
+      perms.listeners = perms.listeners.filter((x) => x !== cb);
+    };
+  },
 }));
 import Dedupe from '../../src/entrypoints/options/Dedupe.svelte';
 import { parseSites } from '../../src/ui/permissions';
 
-const props = () => ({ config: defaultConfig(), dirty: false, saving: false, serverErrors: [], onChange: vi.fn(), onSave: vi.fn() });
+const props = () => ({
+  config: defaultConfig(),
+  dirty: false,
+  saving: false,
+  serverErrors: [],
+  onChange: vi.fn(),
+  onSave: vi.fn(),
+});
 
 beforeEach(() => {
   perms.state = { scripting: false, notifications: false, origins: [] };
@@ -31,7 +43,10 @@ afterEach(cleanup);
 
 describe('parseSites', () => {
   it('accepts https host patterns and http://localhost, rejects others', () => {
-    expect(parseSites('https://github.com/*\n https://*.atlassian.net/* \n\n')).toEqual({ origins: ['https://github.com/*', 'https://*.atlassian.net/*'], errors: [] });
+    expect(parseSites('https://github.com/*\n https://*.atlassian.net/* \n\n')).toEqual({
+      origins: ['https://github.com/*', 'https://*.atlassian.net/*'],
+      errors: [],
+    });
     expect(parseSites('http://localhost/*').errors).toEqual([]);
     expect(parseSites('http://example.com/*').errors).toHaveLength(1);
     expect(parseSites('github.com').errors).toHaveLength(1);
@@ -42,14 +57,18 @@ describe('parseSites', () => {
 describe('Dedupe permission controls (I6)', () => {
   it('Enable in-page prompts requests scripting + the listed sites from the click', async () => {
     render(Dedupe, props());
-    await fireEvent.input(screen.getByLabelText('Sites for in-page prompts (one per line)'), { target: { value: 'https://github.com/*' } });
+    await fireEvent.input(screen.getByLabelText('Sites for in-page prompts (one per line)'), {
+      target: { value: 'https://github.com/*' },
+    });
     await fireEvent.click(screen.getByRole('button', { name: 'Enable in-page prompts' }));
     expect(perms.request).toHaveBeenCalledWith({ permissions: ['scripting'], origins: ['https://github.com/*'] });
   });
 
   it('invalid sites show an error and request nothing', async () => {
     render(Dedupe, props());
-    await fireEvent.input(screen.getByLabelText('Sites for in-page prompts (one per line)'), { target: { value: 'ftp://x/*' } });
+    await fireEvent.input(screen.getByLabelText('Sites for in-page prompts (one per line)'), {
+      target: { value: 'ftp://x/*' },
+    });
     await fireEvent.click(screen.getByRole('button', { name: 'Enable in-page prompts' }));
     expect(perms.request).not.toHaveBeenCalled();
     expect(await screen.findByText(/ftp:\/\/x\/\*/)).toBeTruthy();

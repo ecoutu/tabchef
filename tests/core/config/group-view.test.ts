@@ -6,14 +6,25 @@ import type { Config, GroupRule } from '../../../src/core/types';
 import type { Rule } from '../../../src/core/lang/types';
 
 const g = (id: string, o: Partial<GroupRule> = {}): GroupRule => ({
-  id, name: id, enabled: true, match: { url: `${id}.com/*` }, group: { title: id, color: 'blue' }, ...o,
+  id,
+  name: id,
+  enabled: true,
+  match: { url: `${id}.com/*` },
+  group: { title: id, color: 'blue' },
+  ...o,
 });
 const v2 = (id: string, o: Partial<Rule> = {}): Rule => ({ ...groupRuleToRule(g(id)), ...o });
 const cfg = (rules: Rule[], order: string[]): Config => ({ ...defaultConfig(), rules, order });
 
 describe('asGroupRule', () => {
   it('inverts groupRuleToRule for every M1 field', () => {
-    const full = g('a', { group: { title: 'A', color: 'red', collapsed: true }, sortGroups: 'alphabetical', dedupe: 'ask', strict: false, merge: true });
+    const full = g('a', {
+      group: { title: 'A', color: 'red', collapsed: true },
+      sortGroups: 'alphabetical',
+      dedupe: 'ask',
+      strict: false,
+      merge: true,
+    });
     expect(asGroupRule(groupRuleToRule(full))).toEqual(full);
     expect(asGroupRule(groupRuleToRule(g('b')))).toEqual(g('b'));
   });
@@ -23,10 +34,16 @@ describe('asGroupRule', () => {
     expect(asGroupRule(v2('a', { dryRun: true }))).toBeNull();
     expect(asGroupRule(v2('a', { extract: { x: { from: 'url', regex: 'x' } } }))).toBeNull();
     expect(asGroupRule(v2('a', { actions: [{ close: {} }] }))).toBeNull();
-    expect(asGroupRule(v2('a', { actions: [{ group: { title: 'A', color: 'blue' } }, { group: { title: 'B', color: 'blue' } }] }))).toBeNull();
+    expect(
+      asGroupRule(
+        v2('a', { actions: [{ group: { title: 'A', color: 'blue' } }, { group: { title: 'B', color: 'blue' } }] }),
+      ),
+    ).toBeNull();
     expect(asGroupRule(v2('a', { actions: [{ group: { title: 'A', color: '{c}' } }] }))).toBeNull();
     expect(asGroupRule(v2('a', { actions: [{ group: { title: 'A', color: 'blue', anchors: ['x'] } }] }))).toBeNull();
-    expect(asGroupRule(v2('a', { actions: [{ group: { title: 'A', color: 'blue' } }, { dedupe: { matchTitle: true } }] }))).toBeNull();
+    expect(
+      asGroupRule(v2('a', { actions: [{ group: { title: 'A', color: 'blue' } }, { dedupe: { matchTitle: true } }] })),
+    ).toBeNull();
   });
 });
 

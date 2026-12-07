@@ -15,7 +15,19 @@ export type SafetyAndCloses = ReturnType<typeof setupSafetyAndCloses>;
  * the dedupe seed. Services built by a later setup function are read through `late` (late.ts).
  */
 export function setupSafetyAndCloses(late: LateServices, core: Core) {
-  const { port, getProgram, updateConfig, whyLog, recentlyClosed, session, warn, permissions, pageFacts, reconciler, anchors } = core;
+  const {
+    port,
+    getProgram,
+    updateConfig,
+    whyLog,
+    recentlyClosed,
+    session,
+    warn,
+    permissions,
+    pageFacts,
+    reconciler,
+    anchors,
+  } = core;
   const askController = createAskController(port, {
     // scripting / notifications are optional permissions: the namespaces are undefined until granted (the port checks first).
     api: {
@@ -23,24 +35,35 @@ export function setupSafetyAndCloses(late: LateServices, core: Core) {
         await browser.scripting.executeScript({ target: { tabId }, files: [file as never] });
       },
       sendMessage: (tabId, message) => browser.tabs.sendMessage(tabId, message),
-      waitForComplete: (tabId, timeoutMs) => new Promise<boolean>((resolve) => {
-        const onUpdated = (id: number, info: { status?: string }) => {
-          if (id === tabId && info.status === 'complete') done(true);
-        };
-        function done(ok: boolean) {
-          clearTimeout(timer);
-          browser.tabs.onUpdated.removeListener(onUpdated);
-          resolve(ok);
-        }
-        const timer = setTimeout(() => done(false), timeoutMs);
-        browser.tabs.onUpdated.addListener(onUpdated);
-        browser.tabs.get(tabId).then((t) => { if (t.status === 'complete') done(true); }, () => done(false));
-      }),
-      clearNotification: async (id) => { await browser.notifications.clear(id); },
+      waitForComplete: (tabId, timeoutMs) =>
+        new Promise<boolean>((resolve) => {
+          const onUpdated = (id: number, info: { status?: string }) => {
+            if (id === tabId && info.status === 'complete') done(true);
+          };
+          function done(ok: boolean) {
+            clearTimeout(timer);
+            browser.tabs.onUpdated.removeListener(onUpdated);
+            resolve(ok);
+          }
+          const timer = setTimeout(() => done(false), timeoutMs);
+          browser.tabs.onUpdated.addListener(onUpdated);
+          browser.tabs.get(tabId).then(
+            (t) => {
+              if (t.status === 'complete') done(true);
+            },
+            () => done(false),
+          );
+        }),
+      clearNotification: async (id) => {
+        await browser.notifications.clear(id);
+      },
       listNotificationIds: async () => (browser.notifications ? Object.keys(await browser.notifications.getAll()) : []),
       createNotification: async (id, o) => {
         await browser.notifications.create(id, {
-          type: 'basic', iconUrl: browser.runtime.getURL('/icon/128.png'), requireInteraction: true, ...o,
+          type: 'basic',
+          iconUrl: browser.runtime.getURL('/icon/128.png'),
+          requireInteraction: true,
+          ...o,
         });
       },
       session,
@@ -53,7 +76,9 @@ export function setupSafetyAndCloses(late: LateServices, core: Core) {
     // scheduleBadge is built by setupMessages; this only runs after startup.
     scheduleBadge: () => late.scheduleBadge(),
     isLocked: (id) => late.safety.isLocked(id),
-    onClosed: (id, entry, focused) => { late.safety.toast(id, entry, focused).catch(warn('undo toast')); },
+    onClosed: (id, entry, focused) => {
+      late.safety.toast(id, entry, focused).catch(warn('undo toast'));
+    },
   });
   const dedupe: DedupeHandler = new DedupeHandler(port, getProgram, {
     recentlyClosed,
@@ -63,8 +88,12 @@ export function setupSafetyAndCloses(late: LateServices, core: Core) {
     isLocked: (id) => late.safety.isLocked(id),
     isAnchor: (id) => anchors.isAnchor(id),
     // M3: the paused set (rule keys waiting for a permission) is loaded too before any dedupe decision.
-    beforeDecide: async () => { await Promise.all([late.safety.ready, anchors.ready, permissions.ready]); },
-    onClosed: (id, entry, focused) => { late.safety.toast(id, entry, focused).catch(warn('undo toast')); },
+    beforeDecide: async () => {
+      await Promise.all([late.safety.ready, anchors.ready, permissions.ready]);
+    },
+    onClosed: (id, entry, focused) => {
+      late.safety.toast(id, entry, focused).catch(warn('undo toast'));
+    },
     // Cleared on browser restart: a missing marker at worker start opens the startup grace (order-independent).
     session,
   });
@@ -77,7 +106,8 @@ export function setupSafetyAndCloses(late: LateServices, core: Core) {
   const syncAgeTick = () => {
     (async () => {
       if (!(await getProgram()).rules.some((r) => usesAge(r.rule))) await browser.alarms.clear(AGE_TICK_ALARM);
-      else if (!(await browser.alarms.get(AGE_TICK_ALARM))) await browser.alarms.create(AGE_TICK_ALARM, { periodInMinutes: 1 });
+      else if (!(await browser.alarms.get(AGE_TICK_ALARM)))
+        await browser.alarms.create(AGE_TICK_ALARM, { periodInMinutes: 1 });
     })().catch(warn('age alarm sync'));
   };
   late.syncAgeTick = syncAgeTick;
@@ -94,17 +124,24 @@ export function setupSafetyAndCloses(late: LateServices, core: Core) {
       sendMessage: (tabId, message) => browser.tabs.sendMessage(tabId, message),
       createNotification: async (id, o) => {
         await browser.notifications.create(id, {
-          type: 'basic', iconUrl: browser.runtime.getURL('/icon/128.png'), ...o,
+          type: 'basic',
+          iconUrl: browser.runtime.getURL('/icon/128.png'),
+          ...o,
         });
       },
     },
     bannerFile: 'content-scripts/banner.js',
     pageFormEdited: (id) => pageFacts.get(id)?.formEdited === true,
-    onResume: () => { void late.closeExecutor.rearm(); },
+    onResume: () => {
+      void late.closeExecutor.rearm();
+    },
     // The undo's tab takes the place of the closed tab in its Manual project, by the closed tab's id (#150).
     onUndone: (id, url, closedTabId) => {
       void late.closeExecutor.exempt(id, url);
-      if (closedTabId !== undefined) late.projects.bindUndone(closedTabId, id, url).catch((e: unknown) => console.warn('[tabchef] undo bind failed', e));
+      if (closedTabId !== undefined)
+        late.projects
+          .bindUndone(closedTabId, id, url)
+          .catch((e: unknown) => console.warn('[tabchef] undo bind failed', e));
     },
     // Undo of a Close group entry revives the project first (M3-R84).
     beforeUndo: (entryId) => late.projects.onUndo(entryId),
@@ -129,7 +166,9 @@ export function setupSafetyAndCloses(late: LateServices, core: Core) {
     isRulePaused: (key) => permissions.paused().has(key),
     // I1: evidence-based (the executor also requires page facts for the tab); covers() is only for the page-facts hold.
     observesForm: (url) => permissions.coversKnown(url),
-    beforeRun: async () => { await Promise.all([safety.ready, pageFacts.ready, permissions.ready, anchors.ready]); },
+    beforeRun: async () => {
+      await Promise.all([safety.ready, pageFacts.ready, permissions.ready, anchors.ready]);
+    },
     isAnchor: (id) => anchors.isAnchor(id),
   });
   late.closeExecutor = closeExecutor;
@@ -139,7 +178,10 @@ export function setupSafetyAndCloses(late: LateServices, core: Core) {
     dedupe.onCandidate(...a).catch((e: unknown) => console.warn('[tabchef] dedupe failed', e));
   };
   // Tabs already on a new-tab page when this worker starts are still "fresh" (rule: never committed a real URL).
-  port.snapshot().then((s) => dedupe.seed(s.tabs), (e: unknown) => console.warn('[tabchef] dedupe seed failed', e));
+  port.snapshot().then(
+    (s) => dedupe.seed(s.tabs),
+    (e: unknown) => console.warn('[tabchef] dedupe seed failed', e),
+  );
 
   return { askController, dedupe, tabAges, syncAgeTick, safety, closeExecutor, candidate };
 }

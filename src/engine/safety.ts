@@ -17,7 +17,11 @@ export const PAUSE_RESTART_KEY = 'pauseRestart';
 const MINUTES = { '15m': 15, '1h': 60 } as const;
 
 /** `tabId` is only meaningful within the browser session (restoring live locks after a worker restart). */
-export interface LockRecord { url: string; windowId: number; tabId?: number }
+export interface LockRecord {
+  url: string;
+  windowId: number;
+  tabId?: number;
+}
 export type PauseDuration = '15m' | '1h' | 'restart';
 
 export interface SafetyDeps {
@@ -88,7 +92,10 @@ export class SafetyService {
   private readonly undoing = new Set<string>();
   readonly ready: Promise<void>;
 
-  constructor(private readonly port: BrowserPort, private readonly deps: SafetyDeps) {
+  constructor(
+    private readonly port: BrowserPort,
+    private readonly deps: SafetyDeps,
+  ) {
     this.now = deps.now ?? Date.now;
     this.ready = this.init();
   }
@@ -139,7 +146,10 @@ export class SafetyService {
   }
 
   private queue(fn: () => Promise<unknown>): void {
-    this.chain = this.chain.then(fn).then(() => {}, () => {});
+    this.chain = this.chain.then(fn).then(
+      () => {},
+      () => {},
+    );
   }
 
   // ---- pause ----
@@ -339,7 +349,10 @@ export class SafetyService {
     this.deps.onUndone?.(tabId, e.url, e.tabId);
     this.deps.recentlyClosed.take(id);
     this.deps.log.add({
-      tabId, action: 'undo', detail: `Reopened "${e.title}"${e.groupTitle ? ` (was in ${e.groupTitle})` : ''}`, at: this.now(),
+      tabId,
+      action: 'undo',
+      detail: `Reopened "${e.title}"${e.groupTitle ? ` (was in ${e.groupTitle})` : ''}`,
+      at: this.now(),
       ...(e.ruleId !== undefined ? { ruleId: e.ruleId } : {}),
     });
     this.deps.schedule('undo');
@@ -362,9 +375,12 @@ export class SafetyService {
 
   private async offerUndo(entryId: string, text: string, focused: TabSnap | undefined): Promise<void> {
     try {
-      if (focused && await this.bannerEligible(focused)) {
+      if (focused && (await this.bannerEligible(focused))) {
         await this.deps.api.executeScript(focused.id, this.deps.bannerFile);
-        const reply = await this.deps.api.sendMessage(focused.id, { type: 'banner.show', payload: { kind: 'undo', entryId, text } });
+        const reply = await this.deps.api.sendMessage(focused.id, {
+          type: 'banner.show',
+          payload: { kind: 'undo', entryId, text },
+        });
         if ((reply as { ok?: unknown } | undefined)?.ok === true) return;
       }
     } catch {
@@ -373,7 +389,9 @@ export class SafetyService {
     try {
       if (await this.port.hasPermission({ permissions: ['notifications'] })) {
         await this.deps.api.createNotification(`${UNDO_NOTIFICATION_PREFIX}${entryId}`, {
-          title: 'Tab closed', message: text, buttons: [{ title: 'Undo' }],
+          title: 'Tab closed',
+          message: text,
+          buttons: [{ title: 'Undo' }],
         });
       }
     } catch {
@@ -389,7 +407,10 @@ export class SafetyService {
     try {
       if (!(await this.bannerEligible(tab))) return false;
       await this.deps.api.executeScript(tab.id, this.deps.bannerFile);
-      const reply = await this.deps.api.sendMessage(tab.id, { type: 'banner.show', payload: { kind: 'protected-close', text: PROTECTED_CLOSE_TEXT } });
+      const reply = await this.deps.api.sendMessage(tab.id, {
+        type: 'banner.show',
+        payload: { kind: 'protected-close', text: PROTECTED_CLOSE_TEXT },
+      });
       return (reply as { ok?: unknown } | undefined)?.ok === true;
     } catch {
       return false;
@@ -401,6 +422,9 @@ export class SafetyService {
     if (t.discarded || t.frozen) return false;
     const origin = hostPattern(t.url);
     if (origin === undefined) return false;
-    return (await this.port.hasPermission({ origins: [origin] })) && (await this.port.hasPermission({ permissions: ['scripting'] }));
+    return (
+      (await this.port.hasPermission({ origins: [origin] })) &&
+      (await this.port.hasPermission({ permissions: ['scripting'] }))
+    );
   }
 }

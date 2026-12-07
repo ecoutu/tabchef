@@ -17,7 +17,8 @@ module.exports = {
     {
       name: 'generic-projects-no-connector-imports',
       severity: 'error',
-      comment: 'Generic project code must not import connector modules: reach them through src/core/sources or src/engine/sources.',
+      comment:
+        'Generic project code must not import connector modules: reach them through src/core/sources or src/engine/sources.',
       from: { path: '^src/(core|engine)/projects(/|\\.ts$)' },
       to: { path: CONNECTOR, dependencyTypesNot: ['type-only'] },
     },

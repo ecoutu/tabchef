@@ -40,16 +40,23 @@
     const n = ++seq;
     const [r, s] = await Promise.all([send({ type: 'projects.home', id }), send({ type: 'projects.sync.status' })]);
     if (n !== seq) return; // a newer read is on its way
-    if (r.ok) { view = r.data ? buildProjectHome(r.data) : null; error = ''; } else error = r.error;
+    if (r.ok) {
+      view = r.data ? buildProjectHome(r.data) : null;
+      error = '';
+    } else error = r.error;
     // A failed read keeps the last known value (sync off until the first answer), so the wording does not flip.
     syncOn = syncOnFrom(s, syncOn);
   }
 
   const actions = createProjectActions({
     reload: load,
-    setError: (e) => { error = e; },
+    setError: (e) => {
+      error = e;
+    },
     getToast: () => toast,
-    setToast: (t) => { toast = t; },
+    setToast: (t) => {
+      toast = t;
+    },
   });
   const { focus, undo } = actions;
   const openLinked = (url: string) => actions.openLinked(id, url);
@@ -75,7 +82,9 @@
     if (await actions.remove(id)) window.location.hash = '#/projects';
   }
 
-  $effect(() => { onTitle?.(view ? { title: view.title, subtitle: view.subtitle } : undefined); });
+  $effect(() => {
+    onTitle?.(view ? { title: view.title, subtitle: view.subtitle } : undefined);
+  });
 
   let stopLive: (() => void) | undefined;
 
@@ -115,9 +124,16 @@
           {/if}
           <button type="button" class="act" onclick={closeGroup}>Close group</button>
           <button type="button" class="act" onclick={() => actions.closeAndSave(id)}>Close and save</button>
-          {#if v.done}<button type="button" class="act" onclick={() => actions.closeAndArchive(id)}>Close and archive</button>{/if}
+          {#if v.done}<button type="button" class="act" onclick={() => actions.closeAndArchive(id)}>
+              Close and archive
+            </button>{/if}
         {:else}
-          {#if !v.recipeOff && (v.archived || v.savedTabs.length > 0)}<button type="button" class="act" onclick={() => actions.reopen(id)}>Reopen</button>{/if}
+          {#if !v.recipeOff && (v.archived || v.savedTabs.length > 0)}<button
+              type="button"
+              class="act"
+              onclick={() => actions.reopen(id)}>
+              Reopen
+            </button>{/if}
           {#if v.archived}
             <button type="button" class="act" onclick={() => actions.unarchive(id)}>Unarchive</button>
           {:else}
@@ -125,7 +141,9 @@
           {/if}
         {/if}
         {#if !v.archived}
-          <button type="button" class="act" title={keepTitle(syncOn)} onclick={() => actions.setKeep(id, !v.keep)}>{keepLabel(syncOn, v.keep)}</button>
+          <button type="button" class="act" title={keepTitle(syncOn)} onclick={() => actions.setKeep(id, !v.keep)}>
+            {keepLabel(syncOn, v.keep)}
+          </button>
         {/if}
         {#if !v.open}
           {#if confirmDelete}
@@ -142,42 +160,49 @@
     </header>
     {#if v.archived}<p class="note">{v.held > 0 && !v.recipeOff ? 'Archived: reopen?' : 'Archived.'}</p>{/if}
     {#if v.recipeOff}
-      <p class="muted">The recipe {v.recipeName} is turned off. Turn it on under <a href={v.recipeId ? recipeHash(v.recipeId) : '#/recipes'}>Recipes</a> to reopen this project.</p>
+      <p class="muted">
+        The recipe {v.recipeName} is turned off. Turn it on under
+        <a href={v.recipeId ? recipeHash(v.recipeId) : '#/recipes'}>Recipes</a> to reopen this project.
+      </p>
     {/if}
 
     {#if !v.open}
-    <section aria-labelledby={`${uid}-saved`}>
-      <h3 id={`${uid}-saved`}>Saved tabs</h3>
-      {#if v.savedTabs.length === 0}
-        <p class="muted">No saved tabs yet.</p>
-      {:else}
-        <ul>
-          {#each v.savedTabs as t, i (`${i}:${t.url}`)}
-            <li class="row"><span class="title" title={t.group ? `${t.url} · ${t.group}` : t.url}>{t.title || t.url}</span></li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
+      <section aria-labelledby={`${uid}-saved`}>
+        <h3 id={`${uid}-saved`}>Saved tabs</h3>
+        {#if v.savedTabs.length === 0}
+          <p class="muted">No saved tabs yet.</p>
+        {:else}
+          <ul>
+            {#each v.savedTabs as t, i (`${i}:${t.url}`)}
+              <li class="row">
+                <span class="title" title={t.group ? `${t.url} · ${t.group}` : t.url}>{t.title || t.url}</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
     {:else}
-    <section aria-labelledby={`${uid}-tabs`}>
-      <h3 id={`${uid}-tabs`}>Open tabs</h3>
-      {#each v.groups as g (`${g.windowId}:${g.title}:${g.tabs[0]?.tabId}`)}
-        <h4><span class={`swatch g-${g.color}`} aria-hidden="true"></span>{g.title}</h4>
-        <ul>
-          {#each g.tabs as t (t.tabId)}
-            <li class="row">
-              {#if t.favIconUrl}
-                <img class="fav" src={t.favIconUrl} alt="" width="16" height="16" />
-              {:else}
-                <span class="fav fav-ph" aria-hidden="true"></span>
-              {/if}
-              <button type="button" class="title" title={t.url} onclick={() => focus(t.tabId)}>{t.title || t.url}</button>
-              <PrPill state={t.pill} stale={t.stale === true} staleLabel={t.staleTip ?? ''} />
-            </li>
-          {/each}
-        </ul>
-      {/each}
-    </section>
+      <section aria-labelledby={`${uid}-tabs`}>
+        <h3 id={`${uid}-tabs`}>Open tabs</h3>
+        {#each v.groups as g (`${g.windowId}:${g.title}:${g.tabs[0]?.tabId}`)}
+          <h4><span class={`swatch g-${g.color}`} aria-hidden="true"></span>{g.title}</h4>
+          <ul>
+            {#each g.tabs as t (t.tabId)}
+              <li class="row">
+                {#if t.favIconUrl}
+                  <img class="fav" src={t.favIconUrl} alt="" width="16" height="16" />
+                {:else}
+                  <span class="fav fav-ph" aria-hidden="true"></span>
+                {/if}
+                <button type="button" class="title" title={t.url} onclick={() => focus(t.tabId)}>
+                  {t.title || t.url}
+                </button>
+                <PrPill state={t.pill} stale={t.stale === true} staleLabel={t.staleTip ?? ''} />
+              </li>
+            {/each}
+          </ul>
+        {/each}
+      </section>
     {/if}
 
     <section aria-labelledby={`${uid}-linked`}>
@@ -190,7 +215,13 @@
             <li class="row linked">
               <span class="title" title={l.url}>{l.title}</span>
               <PrPill state={l.state} staleLabel="" />
-              <button type="button" class="act" aria-label={`Open ${l.title} into project`} onclick={() => openLinked(l.url)}>Open into project</button>
+              <button
+                type="button"
+                class="act"
+                aria-label={`Open ${l.title} into project`}
+                onclick={() => openLinked(l.url)}>
+                Open into project
+              </button>
             </li>
           {/each}
         </ul>
@@ -198,58 +229,221 @@
     </section>
 
     {#if !v.recipeOff}
-    <details class="settings">
-      <summary>Settings</summary>
-      <p class="muted">From the recipe {v.recipeName}. Read only for now.</p>
-      <dl>
-        {#each v.settings as s (s.label)}
-          <dt>{s.label} <Help label={s.label} text={s.help} /></dt>
-          <dd>{s.value}</dd>
-        {/each}
-      </dl>
-    </details>
+      <details class="settings">
+        <summary>Settings</summary>
+        <p class="muted">From the recipe {v.recipeName}. Read only for now.</p>
+        <dl>
+          {#each v.settings as s (s.label)}
+            <dt>{s.label} <Help label={s.label} text={s.help} /></dt>
+            <dd>{s.value}</dd>
+          {/each}
+        </dl>
+      </details>
     {/if}
   {/if}
 </section>
 
 <style>
-  .home { padding: 0 12px 12px; }
-  a { color: var(--accent); }
-  header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
-  h2 { font-size: 16px; margin: 0; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  h3 { font-size: 13px; margin: 16px 0 6px; }
-  h4 { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); margin: 8px 0 2px; }
-  .actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
-  .prs { color: var(--muted); font-size: 12px; }
-  .status { flex: none; font-size: 11px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--border); color: var(--muted); }
-  .tone-progress { color: var(--accent); border-color: var(--accent); }
-  .tone-done { color: var(--ok); border-color: var(--ok); }
+  .home {
+    padding: 0 12px 12px;
+  }
+  a {
+    color: var(--accent);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 4px 0 12px;
+  }
+  h2 {
+    font-size: 16px;
+    margin: 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  h3 {
+    font-size: 13px;
+    margin: 16px 0 6px;
+  }
+  h4 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin: 8px 0 2px;
+  }
+  .actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .prs {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .status {
+    flex: none;
+    font-size: 11px;
+    border-radius: 999px;
+    padding: 1px 8px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .tone-progress {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .tone-done {
+    color: var(--ok);
+    border-color: var(--ok);
+  }
   /* Like the in-progress status pill: --accent on --bg, 5.2:1 light and 6.4:1 dark (WCAG AA at 11px). */
-  .saved { flex: none; font-size: 11px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--accent); color: var(--accent); }
-  ul { list-style: none; margin: 0; padding: 0; }
-  .row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-  .fav { width: 16px; height: 16px; flex: none; border-radius: 3px; }
-  .fav-ph { background: var(--border); display: inline-block; }
-  .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
-    background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 2px 0; }
-  span.title { cursor: default; }
-  .linked .title { opacity: 0.55; }
-  .act { flex: none; } /* the button itself: .act in src/ui/tokens.css */
-  .muted { color: var(--muted); }
-  .note { margin: 0 0 8px; color: var(--accent); }
-  .confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .danger { color: var(--danger); }
-  .error { color: var(--danger); font-size: 12px; }
-  .toast { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--surface); }
-  .toast .act { background: var(--bg); }
-  .settings { margin-top: 16px; }
-  .settings summary { cursor: pointer; font-weight: 600; font-size: 13px; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 12px; }
-  dt { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
-  dd { margin: 0; }
+  .saved {
+    flex: none;
+    font-size: 11px;
+    border-radius: 999px;
+    padding: 1px 8px;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+  }
+  .fav {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border-radius: 3px;
+  }
+  .fav-ph {
+    background: var(--border);
+    display: inline-block;
+  }
+  .title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    padding: 2px 0;
+  }
+  span.title {
+    cursor: default;
+  }
+  .linked .title {
+    opacity: 0.55;
+  }
+  .act {
+    flex: none;
+  } /* the button itself: .act in src/ui/tokens.css */
+  .muted {
+    color: var(--muted);
+  }
+  .note {
+    margin: 0 0 8px;
+    color: var(--accent);
+  }
+  .confirm {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .danger {
+    color: var(--danger);
+  }
+  .error {
+    color: var(--danger);
+    font-size: 12px;
+  }
+  .toast {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--surface);
+  }
+  .toast .act {
+    background: var(--bg);
+  }
+  .settings {
+    margin-top: 16px;
+  }
+  .settings summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 12px;
+    margin: 8px 0 0;
+    font-size: 12px;
+  }
+  dt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+  }
   /* Chrome's tab group colors. */
-  .swatch { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #5f6368; }
-  .g-blue { background: #1a73e8; } .g-red { background: #d93025; } .g-yellow { background: #f9ab00; }
-  .g-green { background: #188038; } .g-pink { background: #d01884; } .g-purple { background: #a142f4; }
-  .g-cyan { background: #007b83; } .g-orange { background: #fa903e; }
+  .swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: #5f6368;
+  }
+  .g-blue {
+    background: #1a73e8;
+  }
+  .g-red {
+    background: #d93025;
+  }
+  .g-yellow {
+    background: #f9ab00;
+  }
+  .g-green {
+    background: #188038;
+  }
+  .g-pink {
+    background: #d01884;
+  }
+  .g-purple {
+    background: #a142f4;
+  }
+  .g-cyan {
+    background: #007b83;
+  }
+  .g-orange {
+    background: #fa903e;
+  }
 </style>

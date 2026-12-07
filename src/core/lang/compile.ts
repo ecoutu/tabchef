@@ -54,10 +54,25 @@ import { validateRule } from '../config/validate-config.generated.js';
 import { foldParams } from './cond';
 import { DURATION, parseDuration } from './duration';
 import type { Config, DedupeSettings } from '../types';
-import type { CompiledRule, Cond, NeedsAlt, NeedsEntry, ParamDef, Program, Recipe, RecipeLevel, RecipeNeeds, RecipeRef, Rule } from './types';
+import type {
+  CompiledRule,
+  Cond,
+  NeedsAlt,
+  NeedsEntry,
+  ParamDef,
+  Program,
+  Recipe,
+  RecipeLevel,
+  RecipeNeeds,
+  RecipeRef,
+  Rule,
+} from './types';
 import { PROJECT_DEFAULTS, type ProjectDef } from '../projects/types';
 
-export interface CompileError { key: string; error: string }
+export interface CompileError {
+  key: string;
+  error: string;
+}
 export interface CompileOptions {
   /** Rule keys and/or recipe ids to leave out of the program (e.g. waiting for a permission, T8). */
   paused?: Set<string>;
@@ -90,7 +105,8 @@ export function boundProblem(def: ParamDef, k: 'min' | 'max'): string | undefine
   const b = def[k];
   if (b === undefined) return undefined;
   if (def.type !== 'duration' && def.type !== 'number') return `${k} applies only to duration and number params`;
-  if (magnitude(def.type, b) === undefined) return def.type === 'duration' ? 'must be a duration like 500ms, 30s, 15m, 2h or 1d' : 'must be a number';
+  if (magnitude(def.type, b) === undefined)
+    return def.type === 'duration' ? 'must be a duration like 500ms, 30s, 15m, 2h or 1d' : 'must be a number';
   if (k === 'min' && def.max !== undefined) {
     const hi = magnitude(def.type, def.max);
     if (hi !== undefined && magnitude(def.type, b)! > hi) return 'must not be more than max';
@@ -106,7 +122,10 @@ export function paramProblem(def: ParamDef, v: unknown): string | undefined {
       break;
     case 'regex':
       if (typeof v !== 'string') return `must be a regex string`;
-      { const m = regexProblem(v, undefined, true); if (m) return m; }
+      {
+        const m = regexProblem(v, undefined, true);
+        if (m) return m;
+      }
       break;
     case 'number':
       if (typeof v !== 'number' || !Number.isFinite(v)) return 'must be a number';
@@ -130,18 +149,25 @@ export function paramProblem(def: ParamDef, v: unknown): string | undefined {
   if (m !== undefined && hi !== undefined && m > hi) return `must be at most ${String(def.max)}`;
   if (def.enum !== undefined) {
     const key = JSON.stringify(v);
-    if (!Array.isArray(def.enum) || !def.enum.some((e) => JSON.stringify(e) === key)) return `must be one of ${JSON.stringify(def.enum)}`;
+    if (!Array.isArray(def.enum) || !def.enum.some((e) => JSON.stringify(e) === key))
+      return `must be one of ${JSON.stringify(def.enum)}`;
   }
   return undefined;
 }
 
 /** Resolved param values of one recipe (user value, else default), each checked against its ParamDef. */
-function resolveParams(body: Recipe, given: Record<string, unknown>): { values: Record<string, unknown>; errors: string[] } {
+function resolveParams(
+  body: Recipe,
+  given: Record<string, unknown>,
+): { values: Record<string, unknown>; errors: string[] } {
   const values: Record<string, unknown> = {};
   const errors: string[] = [];
   const defs = isObj(body.params) ? (body.params as Record<string, ParamDef>) : {};
   for (const [name, def] of Object.entries(defs)) {
-    if (!isObj(def)) { errors.push(`param ${name}: invalid definition`); continue; }
+    if (!isObj(def)) {
+      errors.push(`param ${name}: invalid definition`);
+      continue;
+    }
     const v = isObj(given) && own(given, name) ? given[name] : def.default;
     const m = paramProblem(def, v);
     if (m) errors.push(`param ${name}: ${m}`);
@@ -151,20 +177,29 @@ function resolveParams(body: Recipe, given: Record<string, unknown>): { values: 
 }
 
 /** Fields that renderTemplate renders (evaluate.ts): a group action's title and color. `path` ends at the field. */
-const isTemplateField = (path: string[]) => path.length >= 2 && path[path.length - 2] === 'group'
-  && (path[path.length - 1] === 'title' || path[path.length - 1] === 'color');
+const isTemplateField = (path: string[]) =>
+  path.length >= 2 &&
+  path[path.length - 2] === 'group' &&
+  (path[path.length - 1] === 'title' || path[path.length - 1] === 'color');
 
 /**
  * Deep copy of `x` with `{params.<name>}` placeholders substituted (see the header). Throws ParamError.
  * R37: a string value landing in a template field must not contain `{` or `}` (it would become template structure,
  * and the template language has no escape), so it is a param error.
  */
-export function substitute(x: unknown, values: Record<string, unknown>, path: string[] = [], hostParams: ReadonlySet<string> = new Set()): unknown {
-  if (Array.isArray(x) && path.length === 2 && path[0] === 'dedupe' && path[1] === 'urlTransforms') return renderUrlTransforms(x, values, hostParams);
+export function substitute(
+  x: unknown,
+  values: Record<string, unknown>,
+  path: string[] = [],
+  hostParams: ReadonlySet<string> = new Set(),
+): unknown {
+  if (Array.isArray(x) && path.length === 2 && path[0] === 'dedupe' && path[1] === 'urlTransforms')
+    return renderUrlTransforms(x, values, hostParams);
   const lookup = (name: string): unknown => {
     if (!own(values, name)) throw new ParamError(`unknown param: {params.${name}}`);
     const v = values[name];
-    if (typeof v === 'string' && /[{}]/.test(v) && isTemplateField(path)) throw new ParamError(`param ${name}: braces are not allowed in values used in templates`);
+    if (typeof v === 'string' && /[{}]/.test(v) && isTemplateField(path))
+      throw new ParamError(`param ${name}: braces are not allowed in values used in templates`);
     return v;
   };
   if (typeof x === 'string') {
@@ -175,7 +210,8 @@ export function substitute(x: unknown, values: Record<string, unknown>, path: st
     }
     return x.replace(INNER, (_s, name: string) => {
       const v = lookup(name);
-      if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') throw new ParamError(`{params.${name}} is a list and cannot be part of a larger string`);
+      if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean')
+        throw new ParamError(`{params.${name}} is a list and cannot be part of a larger string`);
       return String(v);
     });
   }
@@ -220,14 +256,19 @@ export function hostGlobRegex(v: string): string | undefined {
  * is dropped rather than left to match every host. Any other placeholder in the pattern (another param type, or
  * anywhere else), and every other field, substitutes as anywhere else (plain interpolation).
  */
-function renderUrlTransforms(list: unknown[], values: Record<string, unknown>, hostParams: ReadonlySet<string>): unknown[] {
+function renderUrlTransforms(
+  list: unknown[],
+  values: Record<string, unknown>,
+  hostParams: ReadonlySet<string>,
+): unknown[] {
   return list.flatMap((t) => {
     if (!isObj(t) || typeof t.pattern !== 'string') return [substitute(t, values)];
     let usable = true;
     const pattern = t.pattern.replace(INNER, (_s, name: string, at: number, all: string) => {
       if (!own(values, name)) throw new ParamError(`unknown param: {params.${name}}`);
       const v = values[name];
-      if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') throw new ParamError(`{params.${name}} is a list and cannot be part of a larger string`);
+      if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean')
+        throw new ParamError(`{params.${name}} is a list and cannot be part of a larger string`);
       if (all.slice(at - 3, at) !== '://' || !hostParams.has(name)) return String(v);
       const re = hostGlobRegex(String(v));
       if (re === undefined) usable = false;
@@ -239,7 +280,13 @@ function renderUrlTransforms(list: unknown[], values: Record<string, unknown>, h
 
 /** Names of a recipe's `type: string` params: the ones a urlTransform host placeholder renders as a host glob. */
 export function stringParams(params: unknown): Set<string> {
-  return new Set(isObj(params) ? Object.entries(params).filter(([, d]) => isObj(d) && d.type === 'string').map(([n]) => n) : []);
+  return new Set(
+    isObj(params)
+      ? Object.entries(params)
+          .filter(([, d]) => isObj(d) && d.type === 'string')
+          .map(([n]) => n)
+      : [],
+  );
 }
 
 // ---- rules ----
@@ -247,7 +294,9 @@ export function stringParams(params: unknown): Set<string> {
 /** A needs.anyOf alternative with its own anyOf (alternatives are one level deep; the schema's `$ref` allows nesting). */
 function nestedNeeds(n: unknown): string | undefined {
   if (!isObj(n) || !Array.isArray(n.anyOf)) return undefined;
-  return n.anyOf.some((a) => isObj(a) && own(a, 'anyOf')) ? 'needs.anyOf: an alternative cannot have its own anyOf' : undefined;
+  return n.anyOf.some((a) => isObj(a) && own(a, 'anyOf'))
+    ? 'needs.anyOf: an alternative cannot have its own anyOf'
+    : undefined;
 }
 
 function usesField(c: Cond, kind: 'project' | 'params'): boolean {
@@ -289,7 +338,8 @@ function ruleErrors(rule: unknown, tables: Tables, params?: ReadonlySet<string>)
  * compiles to exactly the action it had before rollUp existed (ruleSig and sticky membership unchanged).
  */
 function withRollUpsOn(r: Rule): Rule {
-  if (!r.actions.some((a) => 'assignProject' in a && a.assignProject.rollUp && a.assignProject.rollUp.when !== true)) return r;
+  if (!r.actions.some((a) => 'assignProject' in a && a.assignProject.rollUp && a.assignProject.rollUp.when !== true))
+    return r;
   const actions = r.actions.map((a) => {
     if (!('assignProject' in a) || !a.assignProject.rollUp || a.assignProject.rollUp.when === true) return a;
     const rest = { ...a.assignProject };
@@ -299,7 +349,14 @@ function withRollUpsOn(r: Rule): Rule {
   return { ...r, actions };
 }
 
-interface Candidate { id: string; source: RecipeRef['source']; body: Recipe; ref: RecipeRef; values: Record<string, unknown>; defs: Record<string, ParamDef> }
+interface Candidate {
+  id: string;
+  source: RecipeRef['source'];
+  body: Recipe;
+  ref: RecipeRef;
+  values: Record<string, unknown>;
+  defs: Record<string, ParamDef>;
+}
 
 /**
  * Whether a recipe rule runs (R56/R57): the user's boolean override `ref.ruleEnabled[rule.id]`, else the body's
@@ -312,22 +369,44 @@ export function ruleOn(ref: Pick<RecipeRef, 'ruleEnabled'>, rule: Pick<Rule, 'id
 }
 
 /** Enabled recipes with their params substituted; failures go to `errors`, tolerated-but-ignored input to `warnings`. */
-function resolveRecipes(config: Config, builtins: Record<string, Recipe>, errors: CompileError[], warnings: CompileError[]): Candidate[] {
+function resolveRecipes(
+  config: Config,
+  builtins: Record<string, Recipe>,
+  errors: CompileError[],
+  warnings: CompileError[],
+): Candidate[] {
   const out: Candidate[] = [];
   const seen = new Set<string>();
   for (const ref of Array.isArray(config.recipes) ? config.recipes : []) {
     if (!isObj(ref) || !ref.enabled) continue;
     const id = String(ref.id);
-    if (id === 'user') { errors.push({ key: id, error: 'recipe id "user" is reserved' }); continue; } // user rule keys are user/<id> (R19)
-    if (seen.has(id)) { errors.push({ key: id, error: 'duplicate recipe id' }); continue; }
+    if (id === 'user') {
+      errors.push({ key: id, error: 'recipe id "user" is reserved' });
+      continue;
+    } // user rule keys are user/<id> (R19)
+    if (seen.has(id)) {
+      errors.push({ key: id, error: 'duplicate recipe id' });
+      continue;
+    }
     seen.add(id);
     const raw = ref.source === 'builtin' ? (own(builtins, id) ? builtins[id] : undefined) : ref.body;
     if (!isObj(raw) || !Array.isArray(raw.rules)) {
-      errors.push({ key: id, error: raw === undefined ? (ref.source === 'builtin' ? 'unknown built-in recipe' : 'recipe has no body') : 'malformed recipe' });
+      errors.push({
+        key: id,
+        error:
+          raw === undefined
+            ? ref.source === 'builtin'
+              ? 'unknown built-in recipe'
+              : 'recipe has no body'
+            : 'malformed recipe',
+      });
       continue;
     }
     const { values, errors: perr } = resolveParams(raw, ref.params);
-    if (perr.length) { for (const e of perr) errors.push({ key: id, error: e }); continue; }
+    if (perr.length) {
+      for (const e of perr) errors.push({ key: id, error: e });
+      continue;
+    }
     const rest: Record<string, unknown> = { ...raw };
     delete rest.params; // param defaults are values, never substituted
     let body: Recipe;
@@ -338,32 +417,68 @@ function resolveRecipes(config: Config, builtins: Record<string, Recipe>, errors
       errors.push({ key: id, error: e.message });
       continue;
     }
-    if (body.tables !== undefined && !isObj(body.tables)) { errors.push({ key: id, error: 'malformed tables' }); continue; }
+    if (body.tables !== undefined && !isObj(body.tables)) {
+      errors.push({ key: id, error: 'malformed tables' });
+      continue;
+    }
     const transforms: unknown = isObj(body.dedupe) ? body.dedupe.urlTransforms : undefined;
-    if (transforms !== undefined && !Array.isArray(transforms)) { errors.push({ key: id, error: 'malformed dedupe.urlTransforms' }); continue; }
+    if (transforms !== undefined && !Array.isArray(transforms)) {
+      errors.push({ key: id, error: 'malformed dedupe.urlTransforms' });
+      continue;
+    }
     const strs = (x: unknown) => x === undefined || (Array.isArray(x) && x.every((s) => typeof s === 'string'));
     const needsOk = (n: unknown): boolean => isObj(n) && strs(n.hosts) && strs(n.permissions) && strs(n.connections);
-    if (body.needs !== undefined && !(needsOk(body.needs) && (body.needs.anyOf === undefined || (Array.isArray(body.needs.anyOf) && body.needs.anyOf.every(needsOk))))) {
+    if (
+      body.needs !== undefined &&
+      !(
+        needsOk(body.needs) &&
+        (body.needs.anyOf === undefined || (Array.isArray(body.needs.anyOf) && body.needs.anyOf.every(needsOk)))
+      )
+    ) {
       errors.push({ key: id, error: 'malformed needs' });
       continue;
     }
     const nested = nestedNeeds(body.needs);
-    if (nested) { errors.push({ key: id, error: nested }); continue; }
+    if (nested) {
+      errors.push({ key: id, error: nested });
+      continue;
+    }
     const list = (transforms ?? []) as unknown[];
-    const badAt = list.findIndex((t) => !isObj(t) || typeof t.pattern !== 'string' || typeof t.replacement !== 'string' || (t.flags !== undefined && typeof t.flags !== 'string') || regexProblem(t.pattern, t.flags as string | undefined) !== undefined);
+    const badAt = list.findIndex(
+      (t) =>
+        !isObj(t) ||
+        typeof t.pattern !== 'string' ||
+        typeof t.replacement !== 'string' ||
+        (t.flags !== undefined && typeof t.flags !== 'string') ||
+        regexProblem(t.pattern, t.flags as string | undefined) !== undefined,
+    );
     if (badAt >= 0) {
       const bad = list[badAt];
       errors.push({ key: id, error: `invalid urlTransform pattern: ${String(isObj(bad) ? bad.pattern : bad)}` });
       continue;
     }
-    if (body.views !== undefined && !(Array.isArray(body.views) && body.views.every(isObj))) { errors.push({ key: id, error: 'malformed views' }); continue; }
+    if (body.views !== undefined && !(Array.isArray(body.views) && body.views.every(isObj))) {
+      errors.push({ key: id, error: 'malformed views' });
+      continue;
+    }
     if (isObj(body.project)) {
-      if (body.project.container === 'window') { errors.push({ key: id, error: 'window projects are not supported yet' }); continue; } // until M4 T15
+      if (body.project.container === 'window') {
+        errors.push({ key: id, error: 'window projects are not supported yet' });
+        continue;
+      } // until M4 T15
       for (const name of Object.keys(body.project)) {
-        if (!PROJECT_FIELDS.has(name)) warnings.push({ key: id, error: `project field ${name} is not supported by this version` });
+        if (!PROJECT_FIELDS.has(name))
+          warnings.push({ key: id, error: `project field ${name} is not supported by this version` });
       }
     }
-    out.push({ id, source: ref.source, body, ref, values, defs: isObj(raw.params) ? (raw.params as Record<string, ParamDef>) : {} });
+    out.push({
+      id,
+      source: ref.source,
+      body,
+      ref,
+      values,
+      defs: isObj(raw.params) ? (raw.params as Record<string, ParamDef>) : {},
+    });
   }
   return withoutConflicts(out, errors);
 }
@@ -372,15 +487,22 @@ function resolveRecipes(config: Config, builtins: Record<string, Recipe>, errors
  * The enabled recipes of `config` that conflict with recipe `id` (either side lists the other, M3-R17): what enabling
  * `id` turns off (recipes.enable and its preview, so the two never disagree).
  */
-export function conflictingRecipes(config: Pick<Config, 'recipes'>, id: string, builtins: Record<string, Recipe>): string[] {
-  const bodyOf = (r: RecipeRef): unknown => (r.source === 'builtin' ? (own(builtins, r.id) ? builtins[r.id] : undefined) : r.body);
+export function conflictingRecipes(
+  config: Pick<Config, 'recipes'>,
+  id: string,
+  builtins: Record<string, Recipe>,
+): string[] {
+  const bodyOf = (r: RecipeRef): unknown =>
+    r.source === 'builtin' ? (own(builtins, r.id) ? builtins[r.id] : undefined) : r.body;
   const lists = (r: RecipeRef | undefined): unknown[] => {
     const b = r && bodyOf(r);
     return isObj(b) && Array.isArray(b.conflicts) ? b.conflicts : [];
   };
   const recipes = Array.isArray(config.recipes) ? config.recipes.filter(isObj) : [];
   const self = recipes.find((r) => r.id === id);
-  return recipes.filter((r) => r.id !== id && r.enabled && (lists(self).includes(r.id) || lists(r).includes(id))).map((r) => r.id);
+  return recipes
+    .filter((r) => r.id !== id && r.enabled && (lists(self).includes(r.id) || lists(r).includes(id)))
+    .map((r) => r.id);
 }
 
 /** `recipes` minus each one that conflicts with an earlier kept one (either side lists the other, M3-R17). */
@@ -399,7 +521,8 @@ function withoutConflicts(recipes: Candidate[], errors: CompileError[]): Candida
 function mergeTables(recipes: Candidate[], config: Config): Tables {
   const out: Tables = {};
   const add = (t: Tables | undefined) => {
-    for (const [name, entries] of Object.entries(t ?? {})) if (isObj(entries)) out[name] = { ...(out[name] ?? {}), ...entries };
+    for (const [name, entries] of Object.entries(t ?? {}))
+      if (isObj(entries)) out[name] = { ...(out[name] ?? {}), ...entries };
   };
   for (const src of ['builtin', 'user'] as const) for (const r of recipes) if (r.source === src) add(r.body.tables);
   add(isObj(config.tables) ? config.tables : undefined);
@@ -421,7 +544,9 @@ export function indexByKey<E extends { key: string }>(entries: E[], errors: Comp
 
 /** Compile `config` (+ built-in recipe bodies) into a prioritized Program. Pure; never throws on bad data. */
 export function compileProgram(
-  config: Config, builtins: Record<string, Recipe>, opts: CompileOptions = {},
+  config: Config,
+  builtins: Record<string, Recipe>,
+  opts: CompileOptions = {},
 ): { program: Program; errors: CompileError[]; warnings: CompileError[] } {
   const errors: CompileError[] = [];
   const warnings: CompileError[] = []; // input this version ignores (e.g. unknown project fields); the recipe still compiles
@@ -457,10 +582,15 @@ export function compileProgram(
     });
     // Program.rollUp is one policy per recipe, so when any assignProject rolls up, every one must roll up with the
     // same via; otherwise a non-rolling rule would keep a ticket's tabs on its own key while a rolling one moves them.
-    const assigns = rules.flatMap((r) => r.actions.flatMap((a) => ('assignProject' in a ? [a.assignProject.rollUp] : [])));
+    const assigns = rules.flatMap((r) =>
+      r.actions.flatMap((a) => ('assignProject' in a ? [a.assignProject.rollUp] : [])),
+    );
     const viaOf = (u: (typeof assigns)[number]) => (u?.when === true ? JSON.stringify(u.via ?? null) : undefined);
     if (assigns.some((u) => u?.when === true) && new Set(assigns.map(viaOf)).size > 1) {
-      errs.push({ key: c.id, error: 'rollUp: every assignProject rule of a recipe must roll up the same way (same via)' });
+      errs.push({
+        key: c.id,
+        error: 'rollUp: every assignProject rule of a recipe must roll up the same way (same via)',
+      });
     }
     if (errs.length) errors.push(...errs);
     else recipes.push({ c, rules });
@@ -486,8 +616,12 @@ export function compileProgram(
   const entries: Entry[] = [];
   const dry = (r: Rule) => r.dryRun === true || config.dryRun === true;
   for (const r of userRules) entries.push({ key: `user/${r.id}`, rule: r, dryRun: dry(r) });
-  for (const { c, rules } of recipes) for (const r of rules) entries.push({ key: `${c.id}/${r.id}`, rule: r, recipeId: c.id, dryRun: dry(r) });
-  const byKey = indexByKey(entries.filter((e) => !paused.has(e.key) && !(e.recipeId && paused.has(e.recipeId))), errors);
+  for (const { c, rules } of recipes)
+    for (const r of rules) entries.push({ key: `${c.id}/${r.id}`, rule: r, recipeId: c.id, dryRun: dry(r) });
+  const byKey = indexByKey(
+    entries.filter((e) => !paused.has(e.key) && !(e.recipeId && paused.has(e.recipeId))),
+    errors,
+  );
   const ordered: Entry[] = [];
   const placed = new Set<string>();
   const place = (k: string) => {
@@ -502,13 +636,21 @@ export function compileProgram(
   const survivors = recipes.map((x) => x.c);
   const dedupe: DedupeSettings = {
     ...config.dedupe,
-    urlTransforms: [...(config.dedupe?.urlTransforms ?? []), ...survivors.flatMap((c) => c.body.dedupe?.urlTransforms ?? [])],
+    urlTransforms: [
+      ...(config.dedupe?.urlTransforms ?? []),
+      ...survivors.flatMap((c) => c.body.dedupe?.urlTransforms ?? []),
+    ],
   };
   const needs: Program['needs'] = {};
   const altOf = (n: RecipeNeeds | undefined): NeedsAlt => ({
-    origins: [...(n?.hosts ?? [])], permissions: [...(n?.permissions ?? [])], ...(n?.connections && { connections: [...n.connections] }),
+    origins: [...(n?.hosts ?? [])],
+    permissions: [...(n?.permissions ?? [])],
+    ...(n?.connections && { connections: [...n.connections] }),
   });
-  const needsOf = (n: RecipeNeeds | undefined): NeedsEntry => ({ ...altOf(n), ...(n?.anyOf && { anyOf: n.anyOf.map(altOf) }) });
+  const needsOf = (n: RecipeNeeds | undefined): NeedsEntry => ({
+    ...altOf(n),
+    ...(n?.anyOf && { anyOf: n.anyOf.map(altOf) }),
+  });
   const levels: Record<string, RecipeLevel[]> = {};
   for (const { c, rules } of recipes) {
     needs[c.id] = needsOf(c.body.needs);
@@ -517,12 +659,30 @@ export function compileProgram(
   }
   // M3 T15: what the ProjectService needs of a project recipe (its def). Params (T13): the resolved values of every
   // recipe that declares any, read by the ProjectService, view `params.*` fields and the sources.refresh period.
-  const projects = survivors.filter((c) => isObj(c.body.project)).map((c): ProjectDef => {
-    const p = c.body.project!; // an object: a non-object `project` is ignored like any malformed optional field
-    const given = Object.fromEntries(Object.keys(PROJECT_DEFAULTS).filter((k) => own(p, k)).map((k) => [k, p[k as keyof typeof PROJECT_DEFAULTS]]));
-    return { ...PROJECT_DEFAULTS, placement: [...PROJECT_DEFAULTS.placement], ...given, key: p.key, title: p.title, color: p.color, container: p.container, join: p.join, recipeId: c.id }; // unknown fields dropped
-  });
-  const params = Object.fromEntries(survivors.filter((c) => Object.keys(c.values).length > 0).map((c) => [c.id, c.values]));
+  const projects = survivors
+    .filter((c) => isObj(c.body.project))
+    .map((c): ProjectDef => {
+      const p = c.body.project!; // an object: a non-object `project` is ignored like any malformed optional field
+      const given = Object.fromEntries(
+        Object.keys(PROJECT_DEFAULTS)
+          .filter((k) => own(p, k))
+          .map((k) => [k, p[k as keyof typeof PROJECT_DEFAULTS]]),
+      );
+      return {
+        ...PROJECT_DEFAULTS,
+        placement: [...PROJECT_DEFAULTS.placement],
+        ...given,
+        key: p.key,
+        title: p.title,
+        color: p.color,
+        container: p.container,
+        join: p.join,
+        recipeId: c.id,
+      }; // unknown fields dropped
+    });
+  const params = Object.fromEntries(
+    survivors.filter((c) => Object.keys(c.values).length > 0).map((c) => [c.id, c.values]),
+  );
   // Jira epic grouping: each recipe's rollUp, the same on all its assignProject rules (checked above; the key's ref kind by ruleProblems).
   const rollUp: NonNullable<Program['rollUp']> = {};
   for (const { c, rules } of recipes) {
@@ -536,9 +696,16 @@ export function compileProgram(
     }
   }
   // M3-R75 / M3-R78: the sources.refresh period, only from recipes that declare `refreshEvery` as a duration param.
-  const refreshEvery = Object.fromEntries(survivors
-    .filter((c) => own(c.defs, 'refreshEvery') && c.defs.refreshEvery?.type === 'duration' && typeof c.values.refreshEvery === 'string')
-    .map((c) => [c.id, c.values.refreshEvery as string]));
+  const refreshEvery = Object.fromEntries(
+    survivors
+      .filter(
+        (c) =>
+          own(c.defs, 'refreshEvery') &&
+          c.defs.refreshEvery?.type === 'duration' &&
+          typeof c.values.refreshEvery === 'string',
+      )
+      .map((c) => [c.id, c.values.refreshEvery as string]),
+  );
 
   return {
     program: {

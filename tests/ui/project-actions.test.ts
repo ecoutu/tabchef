@@ -10,16 +10,27 @@ import { LIVE_MS, createProjectActions, startLiveRefresh, type Toast } from '../
 function setup() {
   const s = { error: 'unset', toast: undefined as Toast | undefined, reloads: 0 };
   const actions = createProjectActions({
-    reload: async () => { s.reloads++; },
-    setError: (e) => { s.error = e; },
+    reload: async () => {
+      s.reloads++;
+    },
+    setError: (e) => {
+      s.error = e;
+    },
     getToast: () => s.toast,
-    setToast: (t) => { s.toast = t; },
+    setToast: (t) => {
+      s.toast = t;
+    },
   });
   return { s, actions };
 }
 
-beforeEach(() => { send.mockReset(); fakeBrowser.reset(); });
-afterEach(() => { vi.useRealTimers(); });
+beforeEach(() => {
+  send.mockReset();
+  fakeBrowser.reset();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('act', () => {
   it('surfaces the error of a failed request and returns false', async () => {
@@ -90,7 +101,10 @@ describe('reopen', () => {
     expect(s.toast).toEqual({ text: 'Opened 1 tab · 1 already open in another group', ids: [] });
     send.mockResolvedValue({ ok: true, data: { opened: 2, failed: 1, elsewhere: 2 } });
     await actions.reopen('p1');
-    expect(s.toast).toEqual({ text: 'Opened 2 tabs · 1 could not be opened · 2 already open in another group', ids: [] });
+    expect(s.toast).toEqual({
+      text: 'Opened 2 tabs · 1 could not be opened · 2 already open in another group',
+      ids: [],
+    });
     send.mockResolvedValue({ ok: true, data: { opened: 0, failed: 1, elsewhere: 1 } });
     await actions.reopen('p1');
     expect(s.toast).toEqual({ text: '1 saved tab could not be opened · 1 already open in another group', ids: [] });
@@ -120,7 +134,10 @@ describe('undo', () => {
     s.toast = { text: 'Closed 2 tabs', ids: ['a', 'b'] };
     send.mockResolvedValue({ ok: true });
     await actions.undo(['a', 'b']);
-    expect(send.mock.calls.map((c) => c[0])).toEqual([{ type: 'recent.undo', id: 'a' }, { type: 'recent.undo', id: 'b' }]);
+    expect(send.mock.calls.map((c) => c[0])).toEqual([
+      { type: 'recent.undo', id: 'a' },
+      { type: 'recent.undo', id: 'b' },
+    ]);
     expect(s.toast).toBeUndefined();
     expect(s.reloads).toBe(1);
   });
@@ -136,7 +153,8 @@ describe('undo', () => {
 });
 
 describe('startLiveRefresh', () => {
-  const visibility = (v: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+  const visibility = (v: 'visible' | 'hidden') =>
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
 
   it('reloads every 5 s only while visible, on visibilitychange and on config.changed, and stops on stop()', async () => {
     vi.useFakeTimers();

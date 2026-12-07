@@ -60,7 +60,8 @@ function overlappingAlternatives(alts: string[]): boolean {
       if (x === y) continue;
       const a = lit[x] as string;
       const b = lit[y] as string;
-      if (b.length % a.length === 0 && b === a.repeat(b.length / a.length) && (b.length > a.length || x < y)) return true;
+      if (b.length % a.length === 0 && b === a.repeat(b.length / a.length) && (b.length > a.length || x < y))
+        return true;
     }
   }
   return false;
@@ -90,7 +91,8 @@ export function slowRegexProblem(source: string): string | undefined {
       const g = stack.pop() as Frame;
       g.alts.push(source.slice(g.altStart, i));
       const q = quantifierAt(source, i + 1);
-      if (q?.unbounded && (g.unbounded || (g.alts.length > 1 && overlappingAlternatives(g.alts)))) return SLOW_REGEX_MSG;
+      if (q?.unbounded && (g.unbounded || (g.alts.length > 1 && overlappingAlternatives(g.alts))))
+        return SLOW_REGEX_MSG;
       const parent = stack[stack.length - 1] as Frame;
       parent.unbounded ||= g.unbounded || q?.unbounded === true;
       i += 1 + (q?.len ?? 0);

@@ -6,7 +6,14 @@ describe('redact', () => {
     const out = redact('Bad token ghu_ABCDEFGHIJKLMN', []);
     expect(out).not.toContain('ghu_');
     expect(out).toBe('Bad token «redacted»');
-    for (const t of ['ghp_abcdefghijkl123', 'gho_abcdefghijkl123', 'ghs_abcdefghijkl123', 'ghr_1B4a2e77838347a7E420ce178F2E7c6912E169246c34E1ccbF66C46812d16D5B1A9Dc86A1498', 'github_pat_11ABCDEFGH_xyz', 'ATATT3xFfGF0abc-def=12'])
+    for (const t of [
+      'ghp_abcdefghijkl123',
+      'gho_abcdefghijkl123',
+      'ghs_abcdefghijkl123',
+      'ghr_1B4a2e77838347a7E420ce178F2E7c6912E169246c34E1ccbF66C46812d16D5B1A9Dc86A1498',
+      'github_pat_11ABCDEFGH_xyz',
+      'ATATT3xFfGF0abc-def=12',
+    ])
       expect(redact(`x ${t} y`, []), t).toBe('x «redacted» y');
   });
 
@@ -39,7 +46,9 @@ describe('redact', () => {
 
   it('ignores empty secrets and redacts longer secrets first', () => {
     expect(redact('abc', [''])).toBe('abc');
-    expect(redact('key-123456 and key-123456-long', ['key-123456', 'key-123456-long'])).toBe('«redacted» and «redacted»');
+    expect(redact('key-123456 and key-123456-long', ['key-123456', 'key-123456-long'])).toBe(
+      '«redacted» and «redacted»',
+    );
   });
 
   it('exports the marker and the token-prefix pattern', () => {

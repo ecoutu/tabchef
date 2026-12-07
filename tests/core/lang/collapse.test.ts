@@ -21,10 +21,24 @@ async function fixtureRules(): Promise<Rule[]> {
 }
 
 const config = (rules: Rule[], tables: Config['tables'] = {}): Config => ({
-  ...defaultConfig(), recipes: [], rules, order: rules.map((r) => userKey(r.id)), tables,
+  ...defaultConfig(),
+  recipes: [],
+  rules,
+  order: rules.map((r) => userKey(r.id)),
+  tables,
 });
 const tab = (url: string): TabSnap => ({
-  id: 1, windowId: 1, index: 0, url, title: 't', pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false,
+  id: 1,
+  windowId: 1,
+  index: 0,
+  url,
+  title: 't',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
 });
 function outcome(c: Config, url: string): { title?: string; color?: string } {
   const { program, errors } = compileProgram(c, {});
@@ -34,7 +48,11 @@ function outcome(c: Config, url: string): { title?: string; color?: string } {
 }
 
 const r = (id: string, url: string, title: string, color: string, more: object = {}): Rule => ({
-  id, name: title, enabled: true, match: { url: [url] }, actions: [{ group: { title, color, strict: true, merge: true, ...more } }],
+  id,
+  name: title,
+  enabled: true,
+  match: { url: [url] },
+  actions: [{ group: { title, color, strict: true, merge: true, ...more } }],
 });
 
 const REPOS = Array.from({ length: 10 }, (_, i) => `repo-${i + 1}`);
@@ -52,15 +70,24 @@ describe('suggestCollapse: the sanitized Auto-Group Tabs fixture', () => {
     const s = suggestCollapse(await fixtureRules())[0]!;
     expect(s.rule.id).toBe('collapsed-repo');
     expect(s.rule.match).toEqual({ url: [PATTERN] });
-    const g = (s.rule.actions[0] as { group: { title: string; color: string; strict?: boolean; merge?: boolean } }).group;
+    const g = (s.rule.actions[0] as { group: { title: string; color: string; strict?: boolean; merge?: boolean } })
+      .group;
     expect(g.title).toBe('{repo|lower}');
     expect(g.color).toBe('{repo|lower|map:repoColors|default:cyan}');
     expect(g).toMatchObject({ strict: true, merge: true });
     expect(s.table).toEqual({
       name: 'repoColors',
       entries: {
-        'repo-1': 'green', 'repo-2': 'green', 'repo-3': 'pink', 'repo-4': 'pink', 'repo-5': 'cyan',
-        'repo-6': 'cyan', 'repo-7': 'cyan', 'repo-8': 'cyan', 'repo-9': 'grey', 'repo-10': 'grey',
+        'repo-1': 'green',
+        'repo-2': 'green',
+        'repo-3': 'pink',
+        'repo-4': 'pink',
+        'repo-5': 'cyan',
+        'repo-6': 'cyan',
+        'repo-7': 'cyan',
+        'repo-8': 'cyan',
+        'repo-9': 'grey',
+        'repo-10': 'grey',
       },
     });
     expect(validateRule(s.rule).ok).toBe(true);
@@ -82,9 +109,15 @@ describe('suggestCollapse: the sanitized Auto-Group Tabs fixture', () => {
     expect(after.rules.slice(1)).toEqual(rules.slice(10));
     const urls = [
       ...REPOS.map((x) => `https://github.com/acme/${x}/pull/1`),
-      'https://github.com/acme/repo-10', 'https://github.com/acme/repo-1abc', 'https://GitHub.com/acme/repo-3/issues',
-      'https://github.com/acme/other', 'https://github.com/acme', 'https://github.com/zzz/repo-1',
-      'https://gist.github.com/acme/repo-1', 'http://github.com/acme/repo-1', 'https://console.cloud.google.com/x',
+      'https://github.com/acme/repo-10',
+      'https://github.com/acme/repo-1abc',
+      'https://GitHub.com/acme/repo-3/issues',
+      'https://github.com/acme/other',
+      'https://github.com/acme',
+      'https://github.com/zzz/repo-1',
+      'https://gist.github.com/acme/repo-1',
+      'http://github.com/acme/repo-1',
+      'https://console.cloud.google.com/x',
     ];
     for (const u of urls) expect({ u, ...outcome(next, u) }).toEqual({ u, ...outcome(before, u) });
     expect(outcome(next, 'https://github.com/acme/repo-10/x')).toEqual({ title: 'repo-1', color: 'green' });
@@ -148,7 +181,9 @@ describe('suggestCollapse: detection', () => {
   });
 
   it('a middle segment varies too; the literal tail after it is kept', () => {
-    const rules = ['web', 'api', 'cli'].map((x) => r(x, `https://h.example/org/${x}/issues*`, x, x === 'cli' ? 'red' : 'blue'));
+    const rules = ['web', 'api', 'cli'].map((x) =>
+      r(x, `https://h.example/org/${x}/issues*`, x, x === 'cli' ? 'red' : 'blue'),
+    );
     const s = suggestCollapse(rules);
     expect(s).toHaveLength(1);
     expect(s[0]!.rule.match).toEqual({ url: ['/^https:\\/\\/h\\.example\\/org\\/(?<org>web|api|cli)\\/issues.*$/i'] });
@@ -162,20 +197,36 @@ describe('suggestCollapse: detection', () => {
     expect(s).toHaveLength(1);
     const src = (s[0]!.rule.match as { url: string[] }).url[0]!;
     expect(src).toContain('(?<p>a\\.b|a_b|a~b)');
-    const after = applyCollapse(s[0]!.replaces.map((id, i) => r(id, `https://h.example/p/${segs[i]}*`, segs[i]!, 'blue')), {}, s);
-    expect(outcome(config(after.rules, after.tables), 'https://h.example/p/aXb')).toEqual({ title: undefined, color: undefined });
-    expect(outcome(config(after.rules, after.tables), 'https://h.example/p/a.b/1')).toEqual({ title: 'a.b', color: 'blue' });
+    const after = applyCollapse(
+      s[0]!.replaces.map((id, i) => r(id, `https://h.example/p/${segs[i]}*`, segs[i]!, 'blue')),
+      {},
+      s,
+    );
+    expect(outcome(config(after.rules, after.tables), 'https://h.example/p/aXb')).toEqual({
+      title: undefined,
+      color: undefined,
+    });
+    expect(outcome(config(after.rules, after.tables), 'https://h.example/p/a.b/1')).toEqual({
+      title: 'a.b',
+      color: 'blue',
+    });
   });
 
   it('a regex over 500 characters gives no suggestion', () => {
-    const long = Array.from({ length: 40 }, (_, i) => r(`r${i}`, `https://h.example/org/project-number-${i}*`, `project-number-${i}`, 'blue'));
+    const long = Array.from({ length: 40 }, (_, i) =>
+      r(`r${i}`, `https://h.example/org/project-number-${i}*`, `project-number-${i}`, 'blue'),
+    );
     expect(suggestCollapse(long)).toEqual([]);
   });
 
   it('skips regex patterns, templated titles and non-literal globs', () => {
     expect(suggestCollapse([0, 1, 2].map((i) => r(`r${i}`, `/^https:\\/\\/h\\/a${i}/`, `a${i}`, 'blue')))).toEqual([]);
-    expect(suggestCollapse([0, 1, 2].map((i) => r(`r${i}`, `https://h.example/*/a${i}*`, `a${i}`, 'blue')))).toEqual([]);
-    expect(suggestCollapse([0, 1, 2].map((i) => r(`r${i}`, `https://h.example/:x/a${i}*`, `a${i}`, 'blue')))).toEqual([]);
+    expect(suggestCollapse([0, 1, 2].map((i) => r(`r${i}`, `https://h.example/*/a${i}*`, `a${i}`, 'blue')))).toEqual(
+      [],
+    );
+    expect(suggestCollapse([0, 1, 2].map((i) => r(`r${i}`, `https://h.example/:x/a${i}*`, `a${i}`, 'blue')))).toEqual(
+      [],
+    );
   });
 
   it('avoids collisions with existing rule ids and tables', () => {
@@ -192,7 +243,10 @@ describe('suggestCollapse: detection', () => {
     const b = ['b1', 'b2', 'b3'].map((x) => r(x, `https://h.example/two/${x}*`, x, 'red'));
     const rules = [...a, r('mid', 'https://m.example/*', 'M', 'grey'), ...b];
     const s: CollapseSuggestion[] = suggestCollapse(rules);
-    expect(s.map((x) => x.replaces)).toEqual([['a1', 'a2', 'a3'], ['b1', 'b2', 'b3']]);
+    expect(s.map((x) => x.replaces)).toEqual([
+      ['a1', 'a2', 'a3'],
+      ['b1', 'b2', 'b3'],
+    ]);
     expect(new Set(s.map((x) => x.rule.id)).size).toBe(2);
     expect(new Set(s.map((x) => x.table.name)).size).toBe(2);
     const only2 = applyCollapse(rules, { keep: { x: 'y' } }, [s[1]!]);

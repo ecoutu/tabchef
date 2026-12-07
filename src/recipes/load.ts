@@ -21,8 +21,12 @@ export function loadRecipes(modules: Record<string, unknown>): Record<string, Re
   for (const [file, data] of Object.entries(modules)) {
     const id = /([^/]+)\.yaml$/.exec(file)?.[1] ?? file;
     const r = validateRecipe(data);
-    if (!r.ok) throw new Error(`built-in recipe ${file} is invalid:\n${r.errors.map((e) => `  ${e.path}: ${e.message}`).join('\n')}`);
-    if (r.recipe.recipe !== id) throw new Error(`built-in recipe ${file}: recipe id "${r.recipe.recipe}" must match the file name`);
+    if (!r.ok)
+      throw new Error(
+        `built-in recipe ${file} is invalid:\n${r.errors.map((e) => `  ${e.path}: ${e.message}`).join('\n')}`,
+      );
+    if (r.recipe.recipe !== id)
+      throw new Error(`built-in recipe ${file}: recipe id "${r.recipe.recipe}" must match the file name`);
     out[id] = deepFreeze(r.recipe);
   }
   return Object.freeze(out);

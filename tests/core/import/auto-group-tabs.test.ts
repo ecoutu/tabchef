@@ -36,21 +36,31 @@ describe('importAutoGroupTabs', () => {
   });
 
   it('maps options, missing options default to false', async () => {
-    const r = await importAutoGroupTabs({ groups: [
-      { id: 'a', title: 'A', color: 'blue', matchers: ['https://a.example/*'], options: { strict: true, merge: true } },
-      { id: 'b', title: 'B', color: 'red', matchers: ['/^https:\\/\\/b\\./i'] },
-    ] });
+    const r = await importAutoGroupTabs({
+      groups: [
+        {
+          id: 'a',
+          title: 'A',
+          color: 'blue',
+          matchers: ['https://a.example/*'],
+          options: { strict: true, merge: true },
+        },
+        { id: 'b', title: 'B', color: 'red', matchers: ['/^https:\\/\\/b\\./i'] },
+      ],
+    });
     expect(r.rules[0]).toMatchObject({ strict: true, merge: true, match: { url: ['https://a.example/*'] } });
     expect(r.rules[1]).toMatchObject({ strict: false, merge: false });
     expect(r.warnings).toEqual([]);
   });
 
   it('warns (no throw) on bad color, bad pattern, unknown option, shared title with different colors', async () => {
-    const r = await importAutoGroupTabs({ groups: [
-      { id: 'a', title: 'A', color: 'mauve', matchers: ['https://a.example/*'], options: { sticky: true } },
-      { id: 'b', title: 'A', color: 'red', matchers: ['/(/'] },
-      { id: 'c', title: 'A', color: 'blue', matchers: ['https://c.example/*'] },
-    ] });
+    const r = await importAutoGroupTabs({
+      groups: [
+        { id: 'a', title: 'A', color: 'mauve', matchers: ['https://a.example/*'], options: { sticky: true } },
+        { id: 'b', title: 'A', color: 'red', matchers: ['/(/'] },
+        { id: 'c', title: 'A', color: 'blue', matchers: ['https://c.example/*'] },
+      ],
+    });
     expect(r.rules.map((x) => x.id)).toEqual(['a', 'c']);
     expect(r.rules[0]!.group.color).toBe('grey');
     const w = r.warnings.join('\n');

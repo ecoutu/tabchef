@@ -6,7 +6,11 @@ import { slowRegexProblem } from '../match/regex-safety';
 export const DEFAULT_BRANCH_PATTERN =
   '^(?:feat|fix|perf|refactor|test|docs|build|ci|chore|style|revert|bugfix|hotfix|issue)/#?(?<n>[1-9]\\d{0,9})(?=-|$)';
 
-export interface IssueRef { owner: string; repo: string; number: number }
+export interface IssueRef {
+  owner: string;
+  repo: string;
+  number: number;
+}
 
 const NUMBER = '[1-9]\\d{0,9}';
 const OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
@@ -31,12 +35,21 @@ export function parseIssueKey(key: string): IssueRef | undefined {
  * point (the last star), so at worst glob length × text length, never exponential however many stars it has.
  */
 function segmentMatch(glob: string, text: string): boolean {
-  let g = 0, t = 0, star = -1, mark = 0;
+  let g = 0,
+    t = 0,
+    star = -1,
+    mark = 0;
   while (t < text.length) {
-    if (g < glob.length && glob[g] === '*') { star = g++; mark = t; }
-    else if (g < glob.length && glob[g] === text[t]) { g++; t++; }
-    else if (star >= 0) { g = star + 1; t = ++mark; }
-    else return false;
+    if (g < glob.length && glob[g] === '*') {
+      star = g++;
+      mark = t;
+    } else if (g < glob.length && glob[g] === text[t]) {
+      g++;
+      t++;
+    } else if (star >= 0) {
+      g = star + 1;
+      t = ++mark;
+    } else return false;
   }
   while (g < glob.length && glob[g] === '*') g++;
   return g === glob.length;
@@ -55,7 +68,12 @@ export function repoAllowed(ownerRepo: string, allow: string[] = [], ignore: str
   return !ignore.some((g) => globMatch(g, ownerRepo));
 }
 
-export interface GithubIssueOptions { pattern?: string; allow?: string[]; ignore?: string[]; tabUrl?: string }
+export interface GithubIssueOptions {
+  pattern?: string;
+  allow?: string[];
+  ignore?: string[];
+  tabUrl?: string;
+}
 
 const cache = new Map<string, RegExp | null>();
 /** The case-insensitive matcher for a custom pattern, or null when too long, too slow or uncompilable. */
@@ -64,7 +82,11 @@ function matcher(pattern: string): RegExp | null {
   if (re === undefined) {
     re = null;
     if (pattern.length <= MAX_REGEX_LEN && slowRegexProblem(pattern) === undefined) {
-      try { re = new RegExp(pattern, 'i'); } catch { /* uncompilable: no issue */ }
+      try {
+        re = new RegExp(pattern, 'i');
+      } catch {
+        /* uncompilable: no issue */
+      }
     }
     cache.set(pattern, re);
   }
@@ -101,5 +123,7 @@ export function extractGithubIssue(text: string | undefined, o: GithubIssueOptio
     if (!ref) return undefined;
     const key = issueKey(ref);
     return repoAllowed(key.slice(0, key.indexOf('#')), o.allow, o.ignore) ? key : undefined;
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }

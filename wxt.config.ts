@@ -5,7 +5,8 @@ import { defineConfig, type UserManifest } from 'wxt';
 export const manifestConfig: UserManifest = {
   name: 'Tabchef',
   // The store listing's summary (docs/store/listing.md), so the extensions page and the store say the same thing.
-  description: 'Group, de-duplicate and auto-close tabs with rules you can read. Recipes for GitHub PRs and issues, Jira tickets, or write your own.',
+  description:
+    'Group, de-duplicate and auto-close tabs with rules you can read. Recipes for GitHub PRs and issues, Jira tickets, or write your own.',
   // sidePanel is required (it has no install warning): granted at runtime as an optional permission, any later
   // sidePanel.open() crashes the whole browser (Chrome 156).
   permissions: ['tabs', 'tabGroups', 'storage', 'contextMenus', 'alarms', 'webNavigation', 'sidePanel'],
@@ -27,7 +28,8 @@ const lzmaDecoderFix = {
     if (!id.replace(/\\/g, '/').endsWith('/node_modules/lzma/src/lzma-d.js')) return null;
     const tail = 'this.LZMA = this.LZMA_WORKER = LZMA;';
     const hook = 'typeof onmessage != "undefined"';
-    if (!code.includes(tail) || !code.includes(hook)) throw new Error('lzma-d.js changed; update lzmaDecoderFix in wxt.config.ts');
+    if (!code.includes(tail) || !code.includes(hook))
+      throw new Error('lzma-d.js changed; update lzmaDecoderFix in wxt.config.ts');
     return { code: code.replace(tail, 'module.exports = { LZMA: LZMA };').replace(hook, 'false'), map: null };
   },
 };

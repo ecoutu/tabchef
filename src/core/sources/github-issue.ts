@@ -6,7 +6,8 @@ import { collectErrors, issuesForbidden, isObj, mapState, splitKey, ssoUrl, str,
 import { SOURCE_QUERIES } from './registry';
 import type { GithubIssueInfo, PrInfo } from './types';
 
-const ISSUE_FIELDS = 'title state stateReason url closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number title url state isDraft merged mergedAt headRefName repository { owner { login } name } } }';
+const ISSUE_FIELDS =
+  'title state stateReason url closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number title url state isDraft merged mergedAt headRefName repository { owner { login } name } } }';
 
 export interface IssueResult {
   issues: Map<string, GithubIssueInfo>;
@@ -45,14 +46,27 @@ export function buildIssueQuery(issues: IssueRef[]): GqlBuild {
     r.issues.push({ j });
     j++;
   }
-  const body = [...repos.values()].map((r) =>
-    `r${r.i}: repository(owner: $o${r.i}, name: $n${r.i}) { ${r.issues.map((x) => `i${x.j}: issue(number: $k${x.j}) { ${ISSUE_FIELDS} }`).join(' ')} }`).join(' ');
-  return { query: `query(${decls.join(', ')}) { ${body} rateLimit { cost remaining limit resetAt } }`, variables, aliases };
+  const body = [...repos.values()]
+    .map(
+      (r) =>
+        `r${r.i}: repository(owner: $o${r.i}, name: $n${r.i}) { ${r.issues.map((x) => `i${x.j}: issue(number: $k${x.j}) { ${ISSUE_FIELDS} }`).join(' ')} }`,
+    )
+    .join(' ');
+  return {
+    query: `query(${decls.join(', ')}) { ${body} rateLimit { cost remaining limit resetAt } }`,
+    variables,
+    aliases,
+  };
 }
 
 const unknownIssue = (key: string, sso?: { org: string; url: string }): GithubIssueInfo => {
   const r = splitKey(key);
-  return { ...r, state: 'unknown', url: `https://github.com/${r.owner}/${r.repo}/issues/${r.number}`, ...(sso ? { ssoRequired: sso } : {}) };
+  return {
+    ...r,
+    state: 'unknown',
+    url: `https://github.com/${r.owner}/${r.repo}/issues/${r.number}`,
+    ...(sso ? { ssoRequired: sso } : {}),
+  };
 };
 
 function linkedPrs(v: unknown): PrInfo[] | undefined {
@@ -63,10 +77,19 @@ function linkedPrs(v: unknown): PrInfo[] | undefined {
     const owner = isObj(n.repository.owner) ? str(n.repository.owner.login) : undefined;
     const repo = str(n.repository.name);
     if (!owner || !repo) continue;
-    const info: PrInfo = { owner, repo, number: n.number, state: mapState(n), url: str(n.url) ?? `https://github.com/${owner}/${repo}/pull/${n.number}` };
-    const title = str(n.title); if (title !== undefined) info.title = title;
-    const head = str(n.headRefName); if (head !== undefined) info.headRefName = head;
-    const mergedAt = str(n.mergedAt); if (mergedAt) info.mergedAt = mergedAt;
+    const info: PrInfo = {
+      owner,
+      repo,
+      number: n.number,
+      state: mapState(n),
+      url: str(n.url) ?? `https://github.com/${owner}/${repo}/pull/${n.number}`,
+    };
+    const title = str(n.title);
+    if (title !== undefined) info.title = title;
+    const head = str(n.headRefName);
+    if (head !== undefined) info.headRefName = head;
+    const mergedAt = str(n.mergedAt);
+    if (mergedAt) info.mergedAt = mergedAt;
     out.push(info);
   }
   return out;
@@ -82,7 +105,8 @@ export function parseIssueResponse(body: unknown, aliases: Map<string, string>):
   }
   const errs = collectErrors(root);
   // The issue itself ([r<i>, i<j>]): a refused field inside an issue that was read is no missing Issues permission.
-  if (issuesForbidden(root, (p) => p.length === 2 && aliases.has(String(p[1])) && String(p[1]).startsWith('i'))) out.issuesForbidden = true;
+  if (issuesForbidden(root, (p) => p.length === 2 && aliases.has(String(p[1])) && String(p[1]).startsWith('i')))
+    out.issuesForbidden = true;
   const repoAliasOfRepo = new Map<string, string>();
   for (const [a, v] of aliases) if (a.startsWith('r')) repoAliasOfRepo.set(v, a);
 
@@ -98,11 +122,19 @@ export function parseIssueResponse(body: unknown, aliases: Map<string, string>):
         state: closed ? 'closed' : node.state === 'OPEN' ? 'open' : 'unknown',
         url: str(node.url) ?? unknownIssue(key).url,
       };
-      if (closed) { info.status = 'Closed'; info.statusCategory = 'done'; }
-      else if (node.state === 'OPEN') { info.status = 'Open'; info.statusCategory = 'new'; }
-      const title = str(node.title); if (title !== undefined) info.summary = title;
-      const reason = str(node.stateReason); if (reason) info.stateReason = reason;
-      const prs = linkedPrs(node.closedByPullRequestsReferences); if (prs) info.linkedPrs = prs;
+      if (closed) {
+        info.status = 'Closed';
+        info.statusCategory = 'done';
+      } else if (node.state === 'OPEN') {
+        info.status = 'Open';
+        info.statusCategory = 'new';
+      }
+      const title = str(node.title);
+      if (title !== undefined) info.summary = title;
+      const reason = str(node.stateReason);
+      if (reason) info.stateReason = reason;
+      const prs = linkedPrs(node.closedByPullRequestsReferences);
+      if (prs) info.linkedPrs = prs;
       out.issues.set(key, info);
       continue;
     }

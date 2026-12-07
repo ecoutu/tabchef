@@ -59,7 +59,10 @@ export const githubLogin = (raw: unknown): string | undefined =>
 
 /** `x-oauth-scopes` as a list; absent (fine-grained PATs, GitHub App user tokens) → [] (M3-R47). */
 export const githubScopes = (headers: Headers): string[] =>
-  (headers.get('x-oauth-scopes') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  (headers.get('x-oauth-scopes') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 export interface ReplaceCredentialsDeps {
   manager: Pick<ConnectionManager, 'defs' | 'save' | 'remove' | 'snapshotStatus' | 'restoreStatus'>;
@@ -74,7 +77,10 @@ export interface ReplaceCredentialsDeps {
  * secret and access token are restored (best effort) and the original error is rethrown; callers redact it.
  */
 export async function replaceCredentials(
-  deps: ReplaceCredentialsDeps, def: ConnectionDef, secret: StoredSecret | null, access?: AccessToken,
+  deps: ReplaceCredentialsDeps,
+  def: ConnectionDef,
+  secret: StoredSecret | null,
+  access?: AccessToken,
 ): Promise<void> {
   // Captures run before the try: if one throws, nothing has been written yet, so there is nothing to roll back — and
   // rolling back with an undefined capture would delete the working connection.
@@ -90,17 +96,28 @@ export async function replaceCredentials(
     else if (!access) await deps.secrets.clearAccess(def.id);
   } catch (e) {
     try {
-      if (prevDef) await deps.manager.save(prevDef); else await deps.manager.remove(def.id);
-    } catch { /* best effort */ }
+      if (prevDef) await deps.manager.save(prevDef);
+      else await deps.manager.remove(def.id);
+    } catch {
+      /* best effort */
+    }
     try {
       await deps.manager.restoreStatus(prevStatus);
-    } catch { /* best effort */ }
+    } catch {
+      /* best effort */
+    }
     try {
-      if (prevSecret) await deps.secrets.setSecret(def.id, prevSecret); else await deps.secrets.clear(def.id);
-    } catch { /* best effort */ }
+      if (prevSecret) await deps.secrets.setSecret(def.id, prevSecret);
+      else await deps.secrets.clear(def.id);
+    } catch {
+      /* best effort */
+    }
     try {
-      if (prevAccess) await deps.secrets.setAccess(def.id, prevAccess); else if (access) await deps.secrets.clearAccess(def.id);
-    } catch { /* best effort */ }
+      if (prevAccess) await deps.secrets.setAccess(def.id, prevAccess);
+      else if (access) await deps.secrets.clearAccess(def.id);
+    } catch {
+      /* best effort */
+    }
     throw e;
   }
 }
@@ -144,7 +161,10 @@ export async function setGitHubToken(deps: SetTokenDeps, rawToken: string): Prom
     clearTimeout(timer);
   }
 
-  if (res.status === 429 || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || res.headers.has('retry-after')))) {
+  if (
+    res.status === 429 ||
+    (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || res.headers.has('retry-after')))
+  ) {
     return fail('GitHub rate limit reached; try again later');
   }
   if (res.status === 401 || res.status === 403) return fail(`GitHub rejected this token (${res.status})`);
@@ -160,9 +180,17 @@ export async function setGitHubToken(deps: SetTokenDeps, rawToken: string): Prom
   const login = githubLogin(rawLogin);
 
   try {
-    await replaceCredentials(deps, { ...def, scopes: githubScopes(res.headers), ...(login !== undefined && { login }) }, { token });
+    await replaceCredentials(
+      deps,
+      { ...def, scopes: githubScopes(res.headers), ...(login !== undefined && { login }) },
+      { token },
+    );
   } catch (e) {
-    return fail(await clean(`Could not save the token; the previous connection was kept: ${e instanceof Error ? e.message : String(e)}`));
+    return fail(
+      await clean(
+        `Could not save the token; the previous connection was kept: ${e instanceof Error ? e.message : String(e)}`,
+      ),
+    );
   }
   const [status] = await deps.manager.status(def.id);
   return { ok: true, status: status!, ...(login !== undefined && { login }) };

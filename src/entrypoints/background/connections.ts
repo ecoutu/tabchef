@@ -35,7 +35,10 @@ export function setupConnections(late: LateServices, deps: Core & SafetyAndClose
   const limiter = new RateLimiter(sessionArea);
   const connFetch: typeof fetch = (input, init) => fetch(input, init);
   const githubAuth: GitHubDeviceAuth = new GitHubDeviceAuth({
-    fetch: connFetch, secrets, session: sessionArea, port,
+    fetch: connFetch,
+    secrets,
+    session: sessionArea,
+    port,
     // Lazy, through `late`: the manager is built below with this provider in its auth map.
     manager: () => late.connections,
   });
@@ -45,9 +48,21 @@ export function setupConnections(late: LateServices, deps: Core & SafetyAndClose
   const tokenAuth = new TokenAuth({ jira: jiraAuth });
   const jiraSession = new JiraSessionAuth();
   const connections: ConnectionManager = new ConnectionManager({
-    local: localArea, session: sessionArea, secrets, limiter, port, fetch: connFetch, log: whyLog,
+    local: localArea,
+    session: sessionArea,
+    secrets,
+    limiter,
+    port,
+    fetch: connFetch,
+    log: whyLog,
     // oauth-* sign-in is not implemented yet: their defs never reach the manager.
-    auth: { 'device-code': githubAuth, token: tokenAuth, session: jiraSession, 'oauth-pkce': tokenAuth, 'oauth-proxy': tokenAuth },
+    auth: {
+      'device-code': githubAuth,
+      token: tokenAuth,
+      session: jiraSession,
+      'oauth-pkce': tokenAuth,
+      'oauth-proxy': tokenAuth,
+    },
     allowLocalhost,
   });
   late.connections = connections;
@@ -77,7 +92,12 @@ export function setupConnections(late: LateServices, deps: Core & SafetyAndClose
   // Source lookups of recipe rules (M3 T11), cached in storage.local. Changed data re-plans, re-evaluates closes of
   // the changed tabs and recounts the badge (list views may show source fields).
   const sources: SourceService = new SourceService({
-    conn: connections, limiter, getProgram, port, facts: pageFacts, local: localArea,
+    conn: connections,
+    limiter,
+    getProgram,
+    port,
+    facts: pageFacts,
+    local: localArea,
     levelFor: (...a) => permissions.levelFor(...a),
     onUpdated: (tabIds) => {
       reconciler.schedule('sourceUpdated');
@@ -108,9 +128,15 @@ export function setupConnections(late: LateServices, deps: Core & SafetyAndClose
   const connectionRequests: HandlerDeps['connections'] = {
     manager: connections,
     github: githubAuth,
-    setGitHubToken: (token) => setGitHubToken({ manager: connections, secrets, port, fetch: connFetch, allowLocalhost }, token),
-    setJiraToken: (input) => setJiraToken({ manager: connections, secrets, port, fetch: connFetch, allowLocalhost, jira: jiraAuth }, input),
-    setJiraSession: (site) => setJiraSession({ manager: connections, secrets, port, fetch: connFetch, allowLocalhost, jira: jiraAuth }, { site }),
+    setGitHubToken: (token) =>
+      setGitHubToken({ manager: connections, secrets, port, fetch: connFetch, allowLocalhost }, token),
+    setJiraToken: (input) =>
+      setJiraToken({ manager: connections, secrets, port, fetch: connFetch, allowLocalhost, jira: jiraAuth }, input),
+    setJiraSession: (site) =>
+      setJiraSession(
+        { manager: connections, secrets, port, fetch: connFetch, allowLocalhost, jira: jiraAuth },
+        { site },
+      ),
     knownSecrets: () => secrets.knownSecrets(),
   };
 

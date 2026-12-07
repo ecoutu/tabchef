@@ -16,11 +16,7 @@ describe('manifest permissions', () => {
   });
 
   it('declares exactly the optional permissions', () => {
-    expect(manifestConfig.optional_permissions).toEqual([
-      'notifications',
-      'scripting',
-      'bookmarks',
-    ]);
+    expect(manifestConfig.optional_permissions).toEqual(['notifications', 'scripting', 'bookmarks']);
   });
 
   it('M4 T14b: bookmarks (project sync) is optional only, never required', () => {
@@ -29,10 +25,7 @@ describe('manifest permissions', () => {
   });
 
   it('declares optional host permissions only', () => {
-    expect(manifestConfig.optional_host_permissions).toEqual([
-      'https://*/*',
-      'http://localhost/*',
-    ]);
+    expect(manifestConfig.optional_host_permissions).toEqual(['https://*/*', 'http://localhost/*']);
     expect(manifestConfig.host_permissions).toBeUndefined();
   });
 

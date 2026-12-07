@@ -61,22 +61,42 @@ for (const f of files) {
 
 // Tarjan's strongly connected components: any component with more than one module (or a self-import) is a cycle.
 let index = 0;
-const idx = new Map(); const low = new Map(); const stack = []; const on = new Set(); const cycles = [];
+const idx = new Map();
+const low = new Map();
+const stack = [];
+const on = new Set();
+const cycles = [];
 function connect(v) {
-  idx.set(v, index); low.set(v, index); index++; stack.push(v); on.add(v);
+  idx.set(v, index);
+  low.set(v, index);
+  index++;
+  stack.push(v);
+  on.add(v);
   for (const w of graph.get(v) ?? []) {
-    if (!idx.has(w)) { connect(w); low.set(v, Math.min(low.get(v), low.get(w))); }
-    else if (on.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
+    if (!idx.has(w)) {
+      connect(w);
+      low.set(v, Math.min(low.get(v), low.get(w)));
+    } else if (on.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
   }
   if (low.get(v) === idx.get(v)) {
     const comp = [];
     let w;
-    do { w = stack.pop(); on.delete(w); comp.push(w); } while (w !== v);
+    do {
+      w = stack.pop();
+      on.delete(w);
+      comp.push(w);
+    } while (w !== v);
     if (comp.length > 1 || graph.get(v)?.has(v)) cycles.push(comp);
   }
 }
 for (const v of graph.keys()) if (!idx.has(v)) connect(v);
 
-for (const c of cycles) console.error(`import cycle: ${c.map((f) => relative(process.cwd(), f)).sort().join(' <-> ')}`);
+for (const c of cycles)
+  console.error(
+    `import cycle: ${c
+      .map((f) => relative(process.cwd(), f))
+      .sort()
+      .join(' <-> ')}`,
+  );
 console.log(`scanned ${files.length} modules in ${relative(process.cwd(), root) || '.'}`);
 process.exit(cycles.length ? 1 : 0);

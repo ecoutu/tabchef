@@ -1,55 +1,113 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  ACTION_MENU_TOP_LEVEL_LIMIT, createProjectMenu, installMenus, MENU_CONTEXTS, MENU_IDS, onMenuClick, refreshMenus, type MenuApi,
+  ACTION_MENU_TOP_LEVEL_LIMIT,
+  createProjectMenu,
+  installMenus,
+  MENU_CONTEXTS,
+  MENU_IDS,
+  onMenuClick,
+  refreshMenus,
+  type MenuApi,
 } from '../../src/engine/context-menu';
-import { explainHash, matchRoute, newRuleHash, OPTIONS_ROUTES, projectHomeHash, projectsErrorHash } from '../../src/ui/routes';
+import {
+  explainHash,
+  matchRoute,
+  newRuleHash,
+  OPTIONS_ROUTES,
+  projectHomeHash,
+  projectsErrorHash,
+} from '../../src/ui/routes';
 
 const api = (): MenuApi & { calls: string[] } => {
   const calls: string[] = [];
   return {
     calls,
-    removeAll: vi.fn(async () => { calls.push('removeAll'); }),
-    create: vi.fn((p: { id: string }) => { calls.push(`create:${p.id}`); }),
+    removeAll: vi.fn(async () => {
+      calls.push('removeAll');
+    }),
+    create: vi.fn((p: { id: string }) => {
+      calls.push(`create:${p.id}`);
+    }),
     update: vi.fn(async () => {}),
-    remove: vi.fn(async (id: string) => { calls.push(`remove:${id}`); }),
+    remove: vi.fn(async (id: string) => {
+      calls.push(`remove:${id}`);
+    }),
   };
 };
 
 /** Chrome's menu as create / update / remove / removeAll leave it (id → parentId, enabled), recording every call. */
 const chromeMenu = (seed: [id: string, parentId?: string][] = []) => {
-  const items = new Map<string, { parentId?: string; enabled: boolean }>(seed.map(([id, parentId]) => [id, { parentId, enabled: true }]));
+  const items = new Map<string, { parentId?: string; enabled: boolean }>(
+    seed.map(([id, parentId]) => [id, { parentId, enabled: true }]),
+  );
   const calls: string[] = [];
-  const drop = (id: string) => { items.delete(id); for (const [c, it] of [...items]) if (it.parentId === id) drop(c); };
+  const drop = (id: string) => {
+    items.delete(id);
+    for (const [c, it] of [...items]) if (it.parentId === id) drop(c);
+  };
   const a: MenuApi = {
-    removeAll: async () => { calls.push('removeAll'); items.clear(); },
-    create: (p) => { calls.push(`create:${p.id}`); items.set(p.id, { parentId: p.parentId, enabled: p.enabled ?? true }); },
+    removeAll: async () => {
+      calls.push('removeAll');
+      items.clear();
+    },
+    create: (p) => {
+      calls.push(`create:${p.id}`);
+      items.set(p.id, { parentId: p.parentId, enabled: p.enabled ?? true });
+    },
     update: async (id, p) => {
       if (!items.has(id)) throw new Error(`Cannot find menu item with id ${id}`);
       if (p.enabled !== undefined) items.get(id)!.enabled = p.enabled;
     },
-    remove: async (id) => { calls.push(`remove:${id}`); if (!items.has(id)) throw new Error(`Cannot find menu item with id ${id}`); drop(id); },
+    remove: async (id) => {
+      calls.push(`remove:${id}`);
+      if (!items.has(id)) throw new Error(`Cannot find menu item with id ${id}`);
+      drop(id);
+    },
   };
   return { api: a, items, calls };
 };
 /** Every item installMenus creates with the projects A-1 (`tc-project:r:A-1`). */
 const FULL_MENU: [string, string?][] = [
-  ['tc-rules'], ['tc-group@action', 'tc-rules'], ['tc-close@action', 'tc-rules'], ['tc-allowdup@action', 'tc-rules'],
-  ['tc-group'], ['tc-close'], ['tc-allowdup'], ['tc-lock'], ['tc-why'], ['tc-save-group'],
-  ['tc-project'], ['tc-project:r:A-1', 'tc-project'], ['tc-project-new', 'tc-project'], ['tc-project-remove'],
+  ['tc-rules'],
+  ['tc-group@action', 'tc-rules'],
+  ['tc-close@action', 'tc-rules'],
+  ['tc-allowdup@action', 'tc-rules'],
+  ['tc-group'],
+  ['tc-close'],
+  ['tc-allowdup'],
+  ['tc-lock'],
+  ['tc-why'],
+  ['tc-save-group'],
+  ['tc-project'],
+  ['tc-project:r:A-1', 'tc-project'],
+  ['tc-project-new', 'tc-project'],
+  ['tc-project-remove'],
 ];
 /** storage.session as the menu uses it. */
 const sessionArea = (init: Record<string, unknown> = {}) => {
   const data: Record<string, unknown> = { ...init };
   return {
     data,
-    get: vi.fn(async (k: string | string[]) => Object.fromEntries([k].flat().filter((x) => x in data).map((x) => [x, data[x]]))),
-    set: vi.fn(async (items: Record<string, unknown>) => { Object.assign(data, items); }),
+    get: vi.fn(async (k: string | string[]) =>
+      Object.fromEntries(
+        [k]
+          .flat()
+          .filter((x) => x in data)
+          .map((x) => [x, data[x]]),
+      ),
+    ),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      Object.assign(data, items);
+    }),
   };
 };
 const A1 = [{ id: 'r:A-1', title: 'A-1' }];
 /** The top-level items Chrome shows in a menu, in its order: the toolbar icon's lacks the rule items, the page's New rule ›. */
-const tops = (items: Map<string, { parentId?: string }>, ctx: 'page' | 'action') => [...items].filter(([, it]) => !it.parentId)
-  .map(([id]) => id).filter((id) => ctx === 'action' ? !['tc-group', 'tc-close', 'tc-allowdup'].includes(id) : id !== 'tc-rules');
+const tops = (items: Map<string, { parentId?: string }>, ctx: 'page' | 'action') =>
+  [...items]
+    .filter(([, it]) => !it.parentId)
+    .map(([id]) => id)
+    .filter((id) => (ctx === 'action' ? !['tc-group', 'tc-close', 'tc-allowdup'].includes(id) : id !== 'tc-rules'));
 
 describe('context menu (M2 T16)', () => {
   it('installMenus removes stale items first, then creates the items with their exact titles and contexts', async () => {
@@ -73,9 +131,11 @@ describe('context menu (M2 T16)', () => {
       ['tc-project-remove', 'Remove from project'],
     ]);
     const contexts = Object.fromEntries(created.map((c) => [c.id, c.contexts]));
-    for (const id of ['tc-rules', 'tc-group@action', 'tc-close@action', 'tc-allowdup@action']) expect(contexts[id]).toEqual(['action']);
+    for (const id of ['tc-rules', 'tc-group@action', 'tc-close@action', 'tc-allowdup@action'])
+      expect(contexts[id]).toEqual(['action']);
     for (const id of ['tc-group', 'tc-close', 'tc-allowdup']) expect(contexts[id]).toEqual(['page', 'link']);
-    for (const id of ['tc-lock', 'tc-why', 'tc-save-group', 'tc-project', 'tc-project-new', 'tc-project-remove']) expect(contexts[id]).toEqual([...MENU_CONTEXTS]);
+    for (const id of ['tc-lock', 'tc-why', 'tc-save-group', 'tc-project', 'tc-project-new', 'tc-project-remove'])
+      expect(contexts[id]).toEqual([...MENU_CONTEXTS]);
     expect(created.filter((c) => c.id.endsWith('@action')).every((c) => c.parentId === 'tc-rules')).toBe(true);
     // M4 T6: on with no open project too, for its New project… child.
     expect(created.find((c) => c.id === 'tc-project').enabled).toBe(true);
@@ -87,13 +147,36 @@ describe('context menu (M2 T16)', () => {
     const a = api();
     const m = createProjectMenu(a);
     await m.install();
-    await m.sync([{ id: 'r:A-1', title: 'A-1' }, { id: 'r:A-2', title: 'A-2' }]); // project items re-created at the end
+    await m.sync([
+      { id: 'r:A-1', title: 'A-1' },
+      { id: 'r:A-2', title: 'A-2' },
+    ]); // project items re-created at the end
     await m.sync([{ id: 'r:A-1', title: 'A-1' }]);
-    const all = (a.create as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0] as { id: string; contexts: string[]; parentId?: string });
-    const tops = (ctx: string) => [...new Map(all.filter((c) => !c.parentId && c.contexts.includes(ctx)).map((c) => [c.id, c])).keys()];
-    expect(tops('action')).toEqual(['tc-rules', 'tc-lock', 'tc-why', 'tc-save-group', 'tc-project', 'tc-project-remove']);
+    const all = (a.create as ReturnType<typeof vi.fn>).mock.calls.map(
+      (c) => c[0] as { id: string; contexts: string[]; parentId?: string },
+    );
+    const tops = (ctx: string) => [
+      ...new Map(all.filter((c) => !c.parentId && c.contexts.includes(ctx)).map((c) => [c.id, c])).keys(),
+    ];
+    expect(tops('action')).toEqual([
+      'tc-rules',
+      'tc-lock',
+      'tc-why',
+      'tc-save-group',
+      'tc-project',
+      'tc-project-remove',
+    ]);
     expect(tops('action').length).toBeLessThanOrEqual(ACTION_MENU_TOP_LEVEL_LIMIT);
-    expect(tops('page')).toEqual(['tc-group', 'tc-close', 'tc-allowdup', 'tc-lock', 'tc-why', 'tc-save-group', 'tc-project', 'tc-project-remove']);
+    expect(tops('page')).toEqual([
+      'tc-group',
+      'tc-close',
+      'tc-allowdup',
+      'tc-lock',
+      'tc-why',
+      'tc-save-group',
+      'tc-project',
+      'tc-project-remove',
+    ]);
   });
 
   it('on activation of an exempt tab (chrome://) every item is disabled, Add to project and Remove from project too', async () => {
@@ -102,7 +185,9 @@ describe('context menu (M2 T16)', () => {
     const up = (a.update as ReturnType<typeof vi.fn>).mock.calls;
     // The toolbar icon's menu shows the project items on chrome:// pages, where a click does nothing. Submenu items
     // (New rule ›'s copies, the projects) follow their parent: disabling it disables them.
-    expect(up.map((c) => c[0]).sort()).toEqual([...Object.values(MENU_IDS), 'tc-rules', 'tc-project', 'tc-project-remove'].sort());
+    expect(up.map((c) => c[0]).sort()).toEqual(
+      [...Object.values(MENU_IDS), 'tc-rules', 'tc-project', 'tc-project-remove'].sort(),
+    );
     for (const c of up) expect(c[1].enabled).toBe(false);
   });
 
@@ -114,12 +199,16 @@ describe('context menu (M2 T16)', () => {
     expect(up.find((c) => c[0] === 'tc-lock')![1].title).toBe('Unlock this tab');
     const b = api();
     await refreshMenus(b, { id: 3, url: 'https://github.com/' }, () => false);
-    expect((b.update as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[0] === 'tc-lock')![1].title).toBe('Lock this tab');
+    expect((b.update as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[0] === 'tc-lock')![1].title).toBe(
+      'Lock this tab',
+    );
   });
 
   it('a failed update (items not created yet) never rejects', async () => {
     const a = api();
-    a.update = vi.fn(async () => { throw new Error('Cannot find menu item'); });
+    a.update = vi.fn(async () => {
+      throw new Error('Cannot find menu item');
+    });
     await expect(refreshMenus(a, { id: 1, url: 'https://x.com/' }, () => false)).resolves.toBeUndefined();
   });
 
@@ -130,8 +219,12 @@ describe('context menu (M2 T16)', () => {
       openPage: vi.fn(),
       safety: {
         isLocked: vi.fn(() => state.locked),
-        lock: vi.fn(() => { state.locked = true; }),
-        unlock: vi.fn(() => { state.locked = false; }),
+        lock: vi.fn(() => {
+          state.locked = true;
+        }),
+        unlock: vi.fn(() => {
+          state.locked = false;
+        }),
       },
       refresh: vi.fn(),
     };
@@ -145,10 +238,14 @@ describe('context menu (M2 T16)', () => {
     await onMenuClick({ menuItemId: 'tc-allowdup@action' }, tab, d); // toolbar icon's New rule ›: no pageUrl, the tab's URL
     await onMenuClick({ menuItemId: 'tc-rules' }, tab, d); // the parent does nothing
     expect(d.openPage.mock.calls.map((c) => c[0])).toEqual([
-      newRuleHash(tab.url, 'group'), newRuleHash('https://x.com/a', 'close'), newRuleHash(tab.url, 'allowDup'),
+      newRuleHash(tab.url, 'group'),
+      newRuleHash('https://x.com/a', 'close'),
+      newRuleHash(tab.url, 'allowDup'),
     ]);
-    expect(matchRoute([{ path: '/rules' }, { path: '/rules/new' }], newRuleHash(tab.url, 'group')))
-      .toEqual({ path: '/rules/new', params: { url: tab.url, kind: 'group' } });
+    expect(matchRoute([{ path: '/rules' }, { path: '/rules/new' }], newRuleHash(tab.url, 'group'))).toEqual({
+      path: '/rules/new',
+      params: { url: tab.url, kind: 'group' },
+    });
   });
 
   it('tc-lock toggles the SafetyService lock directly and refreshes the title', async () => {
@@ -185,21 +282,47 @@ describe('context menu (M2 T16)', () => {
   it('createProjectMenu: one child of tc-project per open project; rebuilt only when the projects change', async () => {
     const a = api();
     const { sync } = createProjectMenu(a);
-    await sync([{ id: 'r:ABC-1', title: 'ABC-1' }, { id: 'r:ABC-2', title: 'ABC-2 · Login' }]);
-    expect(a.calls).toEqual(['remove:tc-project', 'remove:tc-project-remove', 'create:tc-project', 'create:tc-project:r:ABC-1', 'create:tc-project:r:ABC-2', 'create:tc-project-new', 'create:tc-project-remove']);
+    await sync([
+      { id: 'r:ABC-1', title: 'ABC-1' },
+      { id: 'r:ABC-2', title: 'ABC-2 · Login' },
+    ]);
+    expect(a.calls).toEqual([
+      'remove:tc-project',
+      'remove:tc-project-remove',
+      'create:tc-project',
+      'create:tc-project:r:ABC-1',
+      'create:tc-project:r:ABC-2',
+      'create:tc-project-new',
+      'create:tc-project-remove',
+    ]);
     const created = (a.create as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]);
     expect(created.at(-5)).toMatchObject({ id: 'tc-project', title: 'Add to project', enabled: true });
     expect(created.at(-4)).toMatchObject({ id: 'tc-project:r:ABC-1', parentId: 'tc-project', title: 'ABC-1' });
     a.calls.length = 0;
-    await sync([{ id: 'r:ABC-1', title: 'ABC-1' }, { id: 'r:ABC-2', title: 'ABC-2 · Login' }]);
+    await sync([
+      { id: 'r:ABC-1', title: 'ABC-1' },
+      { id: 'r:ABC-2', title: 'ABC-2 · Login' },
+    ]);
     expect(a.calls).toEqual([]);
     await sync([]);
-    expect(a.calls).toEqual(['remove:tc-project', 'remove:tc-project-remove', 'create:tc-project', 'create:tc-project-new', 'create:tc-project-remove']);
-    expect((a.create as ReturnType<typeof vi.fn>).mock.calls.at(-3)![0]).toMatchObject({ id: 'tc-project', enabled: true });
+    expect(a.calls).toEqual([
+      'remove:tc-project',
+      'remove:tc-project-remove',
+      'create:tc-project',
+      'create:tc-project-new',
+      'create:tc-project-remove',
+    ]);
+    expect((a.create as ReturnType<typeof vi.fn>).mock.calls.at(-3)![0]).toMatchObject({
+      id: 'tc-project',
+      enabled: true,
+    });
   });
 
   it('a project child adds the tab to that project; Remove from project removes it', async () => {
-    const d = { ...deps(), projects: { addTab: vi.fn(async () => {}), removeTab: vi.fn(async () => {}), saveGroup: vi.fn(async () => '') } };
+    const d = {
+      ...deps(),
+      projects: { addTab: vi.fn(async () => {}), removeTab: vi.fn(async () => {}), saveGroup: vi.fn(async () => '') },
+    };
     await onMenuClick({ menuItemId: 'tc-project:jira-ticket-title:ABC-1' }, tab, d);
     expect(d.projects.addTab).toHaveBeenCalledWith(9, 'jira-ticket-title:ABC-1');
     await onMenuClick({ menuItemId: 'tc-project-remove' }, tab, d);
@@ -217,8 +340,11 @@ describe('context menu (M2 T16)', () => {
     expect(d.openPage).toHaveBeenCalledTimes(1);
   });
 
-  it('M4 T8: Save group as project saves the tab\'s group and opens the new project\'s home', async () => {
-    const d = { ...deps(), projects: { addTab: vi.fn(), removeTab: vi.fn(), saveGroup: vi.fn(async () => 'manual-project:taxes') }, };
+  it("M4 T8: Save group as project saves the tab's group and opens the new project's home", async () => {
+    const d = {
+      ...deps(),
+      projects: { addTab: vi.fn(), removeTab: vi.fn(), saveGroup: vi.fn(async () => 'manual-project:taxes') },
+    };
     await onMenuClick({ menuItemId: 'tc-save-group' }, { ...tab, groupId: 5 }, d);
     expect(d.projects.saveGroup).toHaveBeenCalledWith(5);
     expect(d.openPage).toHaveBeenCalledWith(projectHomeHash('manual-project:taxes'));
@@ -226,8 +352,10 @@ describe('context menu (M2 T16)', () => {
   });
 
   it('M4 T8: an engine error is reported, not swallowed; an ungrouped tab says so; exempt pages do nothing', async () => {
-    const saveGroup = vi.fn(async () => { throw new Error('turn on the recipe Manual projects first'); });
-    const d = { ...deps(), projects: { addTab: vi.fn(), removeTab: vi.fn(), saveGroup }, };
+    const saveGroup = vi.fn(async () => {
+      throw new Error('turn on the recipe Manual projects first');
+    });
+    const d = { ...deps(), projects: { addTab: vi.fn(), removeTab: vi.fn(), saveGroup } };
     await onMenuClick({ menuItemId: 'tc-save-group' }, { ...tab, groupId: 5 }, d);
     expect(d.openPage).toHaveBeenCalledWith(projectsErrorHash('turn on the recipe Manual projects first'));
     expect(matchRoute(OPTIONS_ROUTES, projectsErrorHash('a b: c')).params).toEqual({ error: 'a b: c' });
@@ -244,10 +372,23 @@ describe('context menu (M2 T16)', () => {
     const a = api();
     const m = createProjectMenu(a);
     expect(await m.sync([])).toBe(true); // the projects shown before this worker started are unknown
-    expect(a.calls).toEqual(['remove:tc-project', 'remove:tc-project-remove', 'create:tc-project', 'create:tc-project-new', 'create:tc-project-remove']);
+    expect(a.calls).toEqual([
+      'remove:tc-project',
+      'remove:tc-project-remove',
+      'create:tc-project',
+      'create:tc-project-new',
+      'create:tc-project-remove',
+    ]);
     a.calls.length = 0;
     expect(await m.sync(A1)).toBe(true);
-    expect(a.calls).toEqual(['remove:tc-project', 'remove:tc-project-remove', 'create:tc-project', 'create:tc-project:r:A-1', 'create:tc-project-new', 'create:tc-project-remove']);
+    expect(a.calls).toEqual([
+      'remove:tc-project',
+      'remove:tc-project-remove',
+      'create:tc-project',
+      'create:tc-project:r:A-1',
+      'create:tc-project-new',
+      'create:tc-project-remove',
+    ]);
     a.calls.length = 0;
     expect(await m.sync(A1)).toBe(false); // the same list: nothing re-created, nothing to refresh
     expect(a.calls).toEqual([]);
@@ -257,15 +398,26 @@ describe('context menu (M2 T16)', () => {
     // Chrome's menu state as create / update / remove leave it: id → enabled.
     const state = new Map<string, boolean>();
     const a: MenuApi = {
-      removeAll: async () => { state.clear(); },
-      create: (p) => { state.set(p.id, p.enabled ?? true); },
-      update: async (id, p) => { if (!state.has(id)) throw new Error('Cannot find menu item'); if (p.enabled !== undefined) state.set(id, p.enabled); },
-      remove: async (id) => { state.delete(id); },
+      removeAll: async () => {
+        state.clear();
+      },
+      create: (p) => {
+        state.set(p.id, p.enabled ?? true);
+      },
+      update: async (id, p) => {
+        if (!state.has(id)) throw new Error('Cannot find menu item');
+        if (p.enabled !== undefined) state.set(id, p.enabled);
+      },
+      remove: async (id) => {
+        state.delete(id);
+      },
     };
     const m = createProjectMenu(a);
     const chromeTab = { id: 3, url: 'chrome://settings' };
     // background.ts: refresh the titles and enabled state whenever sync re-created items.
-    const sync = async (ps: { id: string; title: string }[]) => { if (await m.sync(ps)) await refreshMenus(a, chromeTab, () => false); };
+    const sync = async (ps: { id: string; title: string }[]) => {
+      if (await m.sync(ps)) await refreshMenus(a, chromeTab, () => false);
+    };
     await m.install();
     await refreshMenus(a, chromeTab, () => false);
     await sync([]);
@@ -273,7 +425,9 @@ describe('context menu (M2 T16)', () => {
     expect(state.get('tc-project')).toBe(false);
     expect(state.get('tc-project-remove')).toBe(false);
     // No top-level item left on (submenu items follow their disabled parent).
-    expect([...state].filter(([id, on]) => on && !id.includes(':') && !id.endsWith('@action') && id !== 'tc-project-new')).toEqual([]);
+    expect(
+      [...state].filter(([id, on]) => on && !id.includes(':') && !id.endsWith('@action') && id !== 'tc-project-new'),
+    ).toEqual([]);
   });
 
   it('#223: a wake with nothing missing re-creates nothing: no removeAll, no rule items, not even the same project list', async () => {
@@ -284,7 +438,15 @@ describe('context menu (M2 T16)', () => {
     expect(await m.sync(A1)).toBe(false); // the first pass lists the same projects
     expect(chrome.calls).toEqual([]);
     expect(await m.sync([...A1, { id: 'r:B-1', title: 'B-1' }])).toBe(true); // a changed list: only the project items
-    expect(chrome.calls).toEqual(['remove:tc-project', 'remove:tc-project-remove', 'create:tc-project', 'create:tc-project:r:A-1', 'create:tc-project:r:B-1', 'create:tc-project-new', 'create:tc-project-remove']);
+    expect(chrome.calls).toEqual([
+      'remove:tc-project',
+      'remove:tc-project-remove',
+      'create:tc-project',
+      'create:tc-project:r:A-1',
+      'create:tc-project:r:B-1',
+      'create:tc-project-new',
+      'create:tc-project-remove',
+    ]);
     expect(session.data.contextMenuProjects).toEqual([...A1, { id: 'r:B-1', title: 'B-1' }]); // the next worker starts from it
   });
 
@@ -318,25 +480,68 @@ describe('context menu (M2 T16)', () => {
     expect([...chrome.items.keys()].sort()).toEqual(FULL_MENU.map(([id]) => id).sort());
     chrome.calls.length = 0;
     expect(await m.sync([...A1, { id: 'r:B-1', title: 'B-1' }])).toBe(true); // the first pass: the project items, at the end again
-    expect(chrome.calls).toEqual(['remove:tc-project', 'remove:tc-project-remove', 'create:tc-project', 'create:tc-project:r:A-1', 'create:tc-project:r:B-1', 'create:tc-project-new', 'create:tc-project-remove']);
-    expect(tops(chrome.items, 'page')).toEqual(['tc-group', 'tc-close', 'tc-allowdup', 'tc-lock', 'tc-why', 'tc-save-group', 'tc-project', 'tc-project-remove']);
-    expect(tops(chrome.items, 'action')).toEqual(['tc-rules', 'tc-lock', 'tc-why', 'tc-save-group', 'tc-project', 'tc-project-remove']);
+    expect(chrome.calls).toEqual([
+      'remove:tc-project',
+      'remove:tc-project-remove',
+      'create:tc-project',
+      'create:tc-project:r:A-1',
+      'create:tc-project:r:B-1',
+      'create:tc-project-new',
+      'create:tc-project-remove',
+    ]);
+    expect(tops(chrome.items, 'page')).toEqual([
+      'tc-group',
+      'tc-close',
+      'tc-allowdup',
+      'tc-lock',
+      'tc-why',
+      'tc-save-group',
+      'tc-project',
+      'tc-project-remove',
+    ]);
+    expect(tops(chrome.items, 'action')).toEqual([
+      'tc-rules',
+      'tc-lock',
+      'tc-why',
+      'tc-save-group',
+      'tc-project',
+      'tc-project-remove',
+    ]);
   });
 
-  it('#223: until the first pass of a new browser session, the toolbar icon\'s menu still shows all six items, in a new order', async () => {
+  it("#223: until the first pass of a new browser session, the toolbar icon's menu still shows all six items, in a new order", async () => {
     const chrome = chromeMenu(FULL_MENU.filter(([id]) => id.startsWith('tc-project')));
     expect(await createProjectMenu(chrome.api).repair()).toBe(true);
     // Chrome appends re-created items: the kept project items come first, and none falls past the limit.
-    expect(tops(chrome.items, 'action')).toEqual(['tc-project', 'tc-project-remove', 'tc-rules', 'tc-lock', 'tc-why', 'tc-save-group']);
+    expect(tops(chrome.items, 'action')).toEqual([
+      'tc-project',
+      'tc-project-remove',
+      'tc-rules',
+      'tc-lock',
+      'tc-why',
+      'tc-save-group',
+    ]);
     expect(tops(chrome.items, 'action').length).toBeLessThanOrEqual(ACTION_MENU_TOP_LEVEL_LIMIT);
-    expect(tops(chrome.items, 'page')).toEqual(['tc-project', 'tc-project-remove', 'tc-group', 'tc-close', 'tc-allowdup', 'tc-lock', 'tc-why', 'tc-save-group']);
+    expect(tops(chrome.items, 'page')).toEqual([
+      'tc-project',
+      'tc-project-remove',
+      'tc-group',
+      'tc-close',
+      'tc-allowdup',
+      'tc-lock',
+      'tc-why',
+      'tc-save-group',
+    ]);
   });
 
-  it('#223: with the projects unknown, only the lost project item is re-created; the fixed items and Chrome\'s children stay', async () => {
+  it("#223: with the projects unknown, only the lost project item is re-created; the fixed items and Chrome's children stay", async () => {
     const cases: [lost: string[], calls: string[]][] = [
       [['tc-project-remove'], ['create:tc-project-remove']],
       [['tc-project-new'], ['create:tc-project-new']], // A-1 stays under Add to project
-      [['tc-project', 'tc-project:r:A-1', 'tc-project-new'], ['create:tc-project', 'create:tc-project-new']],
+      [
+        ['tc-project', 'tc-project:r:A-1', 'tc-project-new'],
+        ['create:tc-project', 'create:tc-project-new'],
+      ],
     ];
     for (const [lost, calls] of cases) {
       const chrome = chromeMenu(FULL_MENU.filter(([id]) => !lost.includes(id)));
@@ -349,7 +554,11 @@ describe('context menu (M2 T16)', () => {
     const chrome = chromeMenu();
     const m = createProjectMenu(chrome.api);
     expect(await m.repair()).toBe(true);
-    expect([...chrome.items.keys()].sort()).toEqual(FULL_MENU.map(([id]) => id).filter((id) => id !== 'tc-project:r:A-1').sort());
+    expect([...chrome.items.keys()].sort()).toEqual(
+      FULL_MENU.map(([id]) => id)
+        .filter((id) => id !== 'tc-project:r:A-1')
+        .sort(),
+    );
     chrome.calls.length = 0;
     expect(await m.sync(A1)).toBe(true); // the first pass adds the projects
     expect(chrome.items.has('tc-project:r:A-1')).toBe(true);
@@ -378,12 +587,22 @@ describe('context menu (M2 T16)', () => {
     }
     const readErr = new Error('read failed');
     const writeErr = new Error('write failed');
-    const broken = { get: vi.fn(async () => { throw readErr; }), set: vi.fn(async () => { throw writeErr; }) };
+    const broken = {
+      get: vi.fn(async () => {
+        throw readErr;
+      }),
+      set: vi.fn(async () => {
+        throw writeErr;
+      }),
+    };
     const warn = vi.fn();
     const m = createProjectMenu(api(), { session: broken, warn });
     expect(await m.sync(A1)).toBe(true);
     expect(await m.sync(A1)).toBe(false);
-    expect(warn.mock.calls).toEqual([['context menu projects read', readErr], ['context menu projects write', writeErr]]);
+    expect(warn.mock.calls).toEqual([
+      ['context menu projects read', readErr],
+      ['context menu projects write', writeErr],
+    ]);
   });
 
   it('M3-R71: overlapping syncs and an install run one at a time; install re-adds the last projects', async () => {
@@ -392,7 +611,12 @@ describe('context menu (M2 T16)', () => {
     let first = true;
     a.remove = vi.fn(async (id: string) => {
       a.calls.push(`remove:${id}`);
-      if (first) { first = false; await new Promise<void>((r) => { release = r; }); }
+      if (first) {
+        first = false;
+        await new Promise<void>((r) => {
+          release = r;
+        });
+      }
     });
     const m = createProjectMenu(a);
     const one = m.sync([{ id: 'r:A-1', title: 'A-1' }]);
@@ -402,12 +626,35 @@ describe('context menu (M2 T16)', () => {
     expect(a.calls).toEqual(['remove:tc-project', 'remove:tc-project-remove']); // the second sync waits
     release();
     await Promise.all([one, two, inst]);
-    const rules = ['create:tc-rules', 'create:tc-group@action', 'create:tc-close@action', 'create:tc-allowdup@action',
-      'create:tc-group', 'create:tc-close', 'create:tc-allowdup', 'create:tc-lock', 'create:tc-why', 'create:tc-save-group'];
+    const rules = [
+      'create:tc-rules',
+      'create:tc-group@action',
+      'create:tc-close@action',
+      'create:tc-allowdup@action',
+      'create:tc-group',
+      'create:tc-close',
+      'create:tc-allowdup',
+      'create:tc-lock',
+      'create:tc-why',
+      'create:tc-save-group',
+    ];
     expect(a.calls.slice(2)).toEqual([
-      'create:tc-project', 'create:tc-project:r:A-1', 'create:tc-project-new', 'create:tc-project-remove',
-      'remove:tc-project', 'remove:tc-project-remove', 'create:tc-project', 'create:tc-project:r:B-1', 'create:tc-project-new', 'create:tc-project-remove',
-      'removeAll', ...rules, 'create:tc-project', 'create:tc-project:r:B-1', 'create:tc-project-new', 'create:tc-project-remove',
+      'create:tc-project',
+      'create:tc-project:r:A-1',
+      'create:tc-project-new',
+      'create:tc-project-remove',
+      'remove:tc-project',
+      'remove:tc-project-remove',
+      'create:tc-project',
+      'create:tc-project:r:B-1',
+      'create:tc-project-new',
+      'create:tc-project-remove',
+      'removeAll',
+      ...rules,
+      'create:tc-project',
+      'create:tc-project:r:B-1',
+      'create:tc-project-new',
+      'create:tc-project-remove',
     ]);
     a.calls.length = 0;
     await m.sync([{ id: 'r:B-1', title: 'B-1' }]);

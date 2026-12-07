@@ -8,7 +8,12 @@ import type { Ref, WalkResult } from '../sources/hierarchy';
  * (own key for now). `need`: the keys to look up (pending, a cycle's stale answers, or R3-REPARENT an `own`/`rolled`
  * root walk's stale answers due a refetch: no hold).
  */
-export interface KeyFor { key: string; summary?: string; state: 'own' | 'rolled' | 'pending' | 'unknown'; need?: string[] }
+export interface KeyFor {
+  key: string;
+  summary?: string;
+  state: 'own' | 'rolled' | 'pending' | 'unknown';
+  need?: string[];
+}
 
 /**
  * The project key candidate `c` (of recipe `recipeId`) joins. Without `c.rollUp` or a `walk`: its own key. An own key
@@ -16,11 +21,15 @@ export interface KeyFor { key: string; summary?: string; state: 'own' | 'rolled'
  * is the own key), the own key while it is `pending`, or while it is `unknown` (with the walk's `need`, R12-CYCLE).
  * The single place a per-key override (spec option C) goes later.
  */
-export function projectKeyFor(c: ProjectCandidate, recipeId: string, o: {
-  walk?: (ref: Ref, via?: readonly string[]) => WalkResult;
-  /** Project ids of the archived projects. */
-  archived?: ReadonlySet<string>;
-}): KeyFor {
+export function projectKeyFor(
+  c: ProjectCandidate,
+  recipeId: string,
+  o: {
+    walk?: (ref: Ref, via?: readonly string[]) => WalkResult;
+    /** Project ids of the archived projects. */
+    archived?: ReadonlySet<string>;
+  },
+): KeyFor {
   const own: KeyFor = { key: c.key, state: 'own' };
   if (!c.rollUp || !o.walk) return own;
   const id = `${recipeId}:${c.key}`;

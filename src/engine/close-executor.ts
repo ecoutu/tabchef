@@ -40,14 +40,22 @@ export const CLOSE_ALARM_PREFIX = 'close:';
 export const TIMER_MAX_MS = 25_000;
 
 export interface PendingClose {
-  tabId: number; url: string; ruleKey: string; fireAt: number;
+  tabId: number;
+  url: string;
+  ruleKey: string;
+  fireAt: number;
   /** When the tab's current document committed (or this worker first saw it). */
   committedAt: number;
   /** The tab was active at some point since `committedAt`. */
   activated: boolean;
 }
 /** `url`: the page the suggestion was made for; a view acts on it only while the tab is still there (R61). */
-export interface CloseSuggestion { tabId: number; url: string; ruleKey: string; reason: string }
+export interface CloseSuggestion {
+  tabId: number;
+  url: string;
+  ruleKey: string;
+  reason: string;
+}
 type StoredSuggestion = CloseSuggestion;
 
 /**
@@ -57,7 +65,9 @@ type StoredSuggestion = CloseSuggestion;
  * fire time (evaluateIn); the R13 fire-time checks are unchanged.
  */
 export async function afterConfigChange(
-  syncPermissions: () => Promise<void>, closes: Pick<CloseExecutor, 'evaluateAll'>, refreshBadge?: () => void,
+  syncPermissions: () => Promise<void>,
+  closes: Pick<CloseExecutor, 'evaluateAll'>,
+  refreshBadge?: () => void,
 ): Promise<void> {
   try {
     await syncPermissions();
@@ -78,7 +88,10 @@ export interface CloseExecutorDeps {
   /** Show the protected-close banner in the tab; false when it cannot be shown (not eligible, no ack). */
   banner: (tabId: number, kind: 'protected-close', ruleKey: string) => Promise<boolean>;
   /** chrome.alarms seam (D40): `whenMs` is the absolute fire time. */
-  alarms: { create(name: string, whenMs: number): Promise<unknown> | void; clear(name: string): Promise<unknown> | void };
+  alarms: {
+    create(name: string, whenMs: number): Promise<unknown> | void;
+    clear(name: string): Promise<unknown> | void;
+  };
   session: { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> };
   /** A rule key or its recipe waits for a permission (PermissionsManager.paused). Default: never. */
   isRulePaused?: (ruleKey: string) => boolean;
@@ -100,13 +113,25 @@ export interface CloseExecutorDeps {
 /** A stored entry; `committedAt` / `activated` may be missing (then treated as active since commit: never closed unseen). */
 const isEntry = (v: unknown): v is Omit<PendingClose, 'committedAt' | 'activated'> & Partial<PendingClose> => {
   const x = v as Record<string, unknown> | null;
-  return typeof x === 'object' && x !== null && typeof x.tabId === 'number' && typeof x.url === 'string'
-    && typeof x.ruleKey === 'string' && typeof x.fireAt === 'number';
+  return (
+    typeof x === 'object' &&
+    x !== null &&
+    typeof x.tabId === 'number' &&
+    typeof x.url === 'string' &&
+    typeof x.ruleKey === 'string' &&
+    typeof x.fireAt === 'number'
+  );
 };
 const isSuggestion = (v: unknown): v is StoredSuggestion => {
   const x = v as Record<string, unknown> | null;
-  return typeof x === 'object' && x !== null && typeof x.tabId === 'number' && typeof x.url === 'string'
-    && typeof x.ruleKey === 'string' && typeof x.reason === 'string';
+  return (
+    typeof x === 'object' &&
+    x !== null &&
+    typeof x.tabId === 'number' &&
+    typeof x.url === 'string' &&
+    typeof x.ruleKey === 'string' &&
+    typeof x.reason === 'string'
+  );
 };
 
 /** The URL identity a close is tied to: the dedupe normalization (tracking params, fragment, ...) of the program. */
@@ -156,7 +181,9 @@ export class CloseExecutor {
   private async load(armMerged: boolean): Promise<void> {
     try {
       const [p, s, x] = await Promise.all([
-        this.deps.session.get(PENDING_CLOSES_KEY), this.deps.session.get(CLOSE_SUGGESTIONS_KEY), this.deps.session.get(CLOSE_EXEMPT_KEY),
+        this.deps.session.get(PENDING_CLOSES_KEY),
+        this.deps.session.get(CLOSE_SUGGESTIONS_KEY),
+        this.deps.session.get(CLOSE_EXEMPT_KEY),
       ]);
       // A retried load merges: what this worker decided since (the live state) wins over the stored state.
       const merged: PendingClose[] = [];
@@ -168,10 +195,12 @@ export class CloseExecutor {
           merged.push(entry);
         }
       }
-      if (Array.isArray(s)) for (const e of s) if (isSuggestion(e) && !this.suggested.has(e.tabId)) this.suggested.set(e.tabId, e);
+      if (Array.isArray(s))
+        for (const e of s) if (isSuggestion(e) && !this.suggested.has(e.tabId)) this.suggested.set(e.tabId, e);
       if (Array.isArray(x)) {
         for (const e of x) {
-          if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'string' && !this.exempted.has(e[0])) this.exempted.set(e[0], e[1]);
+          if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'string' && !this.exempted.has(e[0]))
+            this.exempted.set(e[0], e[1]);
         }
       }
       this.loaded = true;
@@ -183,11 +212,15 @@ export class CloseExecutor {
 
   /** Serializes every state change (one worker), after the stored state loaded. Never rejects. */
   private run(fn: () => Promise<void>): Promise<void> {
-    const next = this.chain.then(async () => {
-      if (!this.loaded) await this.load(true);
-      await this.deps.beforeRun?.();
-      await fn();
-    }).catch((e: unknown) => { console.warn('[tabchef] close executor failed', e); });
+    const next = this.chain
+      .then(async () => {
+        if (!this.loaded) await this.load(true);
+        await this.deps.beforeRun?.();
+        await fn();
+      })
+      .catch((e: unknown) => {
+        console.warn('[tabchef] close executor failed', e);
+      });
     this.chain = next;
     return next;
   }
@@ -312,7 +345,13 @@ export class CloseExecutor {
       if (!tab || normOf(tab.url, p) !== ask.url) return;
       // R71: locked, pinned or made an anchor since the banner asked: never-close wins over the earlier answer.
       const s = this.deps.safety;
-      if (neverCloseReason(tab, { isLocked: (id) => s.isLocked(id), ...(this.deps.isAnchor && { isAnchor: this.deps.isAnchor }) })) return;
+      if (
+        neverCloseReason(tab, {
+          isLocked: (id) => s.isLocked(id),
+          ...(this.deps.isAnchor && { isAnchor: this.deps.isAnchor }),
+        })
+      )
+        return;
       await this.close(snap, p, tab, ask.ruleKey, 'close-confirmed', 'Closed from the banner', false);
     });
   }
@@ -331,9 +370,18 @@ export class CloseExecutor {
     let changed = false;
     // The tab navigated away: whatever was tied to its old page no longer applies.
     const pend = this.pending.get(tabId);
-    if (pend && normOf(pend.url, p) !== url) { this.cancel(tabId); changed = true; }
-    if (this.suggested.has(tabId) && normOf(this.suggested.get(tabId)!.url, p) !== url) { this.suggested.delete(tabId); changed = true; }
-    if (this.exempted.has(tabId) && this.exempted.get(tabId) !== url) { this.exempted.delete(tabId); changed = true; }
+    if (pend && normOf(pend.url, p) !== url) {
+      this.cancel(tabId);
+      changed = true;
+    }
+    if (this.suggested.has(tabId) && normOf(this.suggested.get(tabId)!.url, p) !== url) {
+      this.suggested.delete(tabId);
+      changed = true;
+    }
+    if (this.exempted.has(tabId) && this.exempted.get(tabId) !== url) {
+      this.exempted.delete(tabId);
+      changed = true;
+    }
     if (this.settled.get(tabId)?.url !== url) this.settled.delete(tabId);
     if (this.asking.get(tabId)?.url !== url) this.asking.delete(tabId);
     if (this.wouldLogged.get(tabId)?.url !== url) this.wouldLogged.delete(tabId);
@@ -357,8 +405,14 @@ export class CloseExecutor {
     }
     if (kept?.ruleKey === r.key && r.mode === 'auto') return changed; // already scheduled: keep its fire time
     if (sug?.ruleKey === r.key || this.settled.get(tabId)?.ruleKey === r.key) return changed;
-    if (kept) { this.cancel(tabId); changed = true; }
-    if (sug) { this.suggested.delete(tabId); changed = true; }
+    if (kept) {
+      this.cancel(tabId);
+      changed = true;
+    }
+    if (sug) {
+      this.suggested.delete(tabId);
+      changed = true;
+    }
     if (this.deps.isAnchor?.(tabId)) return changed;
     if (r.mode === 'suggest') {
       this.suggest(p, tab, r.key, `Suggested by "${this.nameOf(p, r.key)}"`);
@@ -370,7 +424,11 @@ export class CloseExecutor {
     const seen = this.commits.get(tabId);
     const committedAt = seen ?? now;
     const e: PendingClose = {
-      tabId, url: tab.url, ruleKey: r.key, fireAt: now + r.afterMs, committedAt,
+      tabId,
+      url: tab.url,
+      ruleKey: r.key,
+      fireAt: now + r.afterMs,
+      committedAt,
       activated: seen === undefined || tab.active || (this.activations.get(tabId) ?? -Infinity) >= committedAt,
     };
     this.pending.set(tabId, e);
@@ -391,7 +449,11 @@ export class CloseExecutor {
     if (memo?.url === url && memo.ruleKey === r.key) return;
     this.wouldLogged.set(tab.id, { url, ruleKey: r.key });
     this.deps.log.add({
-      tabId: tab.id, ruleId: r.key, action: 'would-close', dryRun: true, at: this.now(),
+      tabId: tab.id,
+      ruleId: r.key,
+      action: 'would-close',
+      dryRun: true,
+      at: this.now(),
       detail: r.mode === 'suggest' ? 'Would suggest closing (dry run)' : 'Would close (dry run)',
     });
   }
@@ -402,9 +464,17 @@ export class CloseExecutor {
     const groupTitle = tab.groupId !== -1 ? snap.groups.find((g) => g.id === tab.groupId)?.title : undefined;
     const page = this.deps.facts.get(tab.id);
     const source = this.deps.sources?.factsFor(tab.id, tab.pendingUrl || tab.url);
-    return evaluateTab(withDryRun ? p : liveProgram(p), {
-      tab, ...(opener && { opener }), ...(groupTitle !== undefined && { groupTitle }), ...(page && { page }), ...(source && { source }),
-    }, this.now()).close;
+    return evaluateTab(
+      withDryRun ? p : liveProgram(p),
+      {
+        tab,
+        ...(opener && { opener }),
+        ...(groupTitle !== undefined && { groupTitle }),
+        ...(page && { page }),
+        ...(source && { source }),
+      },
+      this.now(),
+    ).close;
   }
 
   /**
@@ -423,7 +493,12 @@ export class CloseExecutor {
    * stale or unknown source data falls through to the next live close rule (M3-R92), as dry-run rules do (R48). With
    * `withDryRun`, dry-run rules compete too (the dry-run preview).
    */
-  private liveClose(snap: Snapshot, p: Program, tab: TabSnap, withDryRun = false): { r?: CloseResult; skipped: { key: string; why: string }[] } {
+  private liveClose(
+    snap: Snapshot,
+    p: Program,
+    tab: TabSnap,
+    withDryRun = false,
+  ): { r?: CloseResult; skipped: { key: string; why: string }[] } {
     const skipped: { key: string; why: string }[] = [];
     let prog = p;
     for (;;) {
@@ -443,10 +518,17 @@ export class CloseExecutor {
     const memo = this.staleLogged.get(tab.id);
     const before = memo?.url === url ? memo.keys : new Set<string>();
     const keys = always ? new Set([...before, ...skipped.map((s) => s.key)]) : new Set(skipped.map((s) => s.key));
-    if (keys.size) this.staleLogged.set(tab.id, { url, keys }); else this.staleLogged.delete(tab.id);
+    if (keys.size) this.staleLogged.set(tab.id, { url, keys });
+    else this.staleLogged.delete(tab.id);
     for (const s of skipped) {
       if (!always && before.has(s.key)) continue;
-      this.deps.log.add({ tabId: tab.id, ruleId: s.key, action: 'close-skipped', detail: `Not closed: ${s.why}`, at: this.now() });
+      this.deps.log.add({
+        tabId: tab.id,
+        ruleId: s.key,
+        action: 'close-skipped',
+        detail: `Not closed: ${s.why}`,
+        at: this.now(),
+      });
     }
   }
 
@@ -473,10 +555,19 @@ export class CloseExecutor {
     if (delay <= 0) {
       void this.fire(e.tabId);
     } else if (delay <= TIMER_MAX_MS) {
-      this.timers.set(e.tabId, setTimeout(() => { this.timers.delete(e.tabId); void this.fire(e.tabId); }, delay));
+      this.timers.set(
+        e.tabId,
+        setTimeout(() => {
+          this.timers.delete(e.tabId);
+          void this.fire(e.tabId);
+        }, delay),
+      );
     } else {
-      void Promise.resolve(this.deps.alarms.create(`${CLOSE_ALARM_PREFIX}${e.tabId}`, e.fireAt))
-        .catch((err: unknown) => { console.warn('[tabchef] close alarm create failed', err); });
+      void Promise.resolve(this.deps.alarms.create(`${CLOSE_ALARM_PREFIX}${e.tabId}`, e.fireAt)).catch(
+        (err: unknown) => {
+          console.warn('[tabchef] close alarm create failed', err);
+        },
+      );
     }
   }
 
@@ -513,7 +604,10 @@ export class CloseExecutor {
     const e = this.pending.get(tabId);
     if (!e) return; // fired or cancelled already
     // Early: a stale alarm (an earlier entry's) or one Chrome fired ahead of time. Wait for this entry's time.
-    if (e.fireAt > this.now()) { this.arm(e); return; }
+    if (e.fireAt > this.now()) {
+      this.arm(e);
+      return;
+    }
     this.clearTimer(tabId);
     // 1. Paused: keep it pending, unarmed; resume / a permission grant rearms it.
     if (this.deps.safety.isPaused() || this.rulePaused(e.ruleKey)) return;
@@ -530,11 +624,15 @@ export class CloseExecutor {
     const { r, skipped } = this.liveClose(snap, p, tab);
     // 2b. The data the close rests on went stale (or unknown) since it was scheduled: fail closed (M3-R90).
     const stale = skipped.find((s) => s.key === e.ruleKey);
-    if (stale) { this.logStale(tab, url, [stale], true); return; }
+    if (stale) {
+      this.logStale(tab, url, [stale], true);
+      return;
+    }
     if (r?.key !== e.ruleKey) return;
     // 4. Anchor or undo-exempt.
     if (this.deps.isAnchor?.(tabId) || this.exempted.get(tabId) === url) return;
-    if (r.mode === 'suggest') { // the rule changed to suggest since it was scheduled
+    if (r.mode === 'suggest') {
+      // the rule changed to suggest since it was scheduled
       this.suggest(p, tab, r.key, `Suggested by "${this.nameOf(p, r.key)}"`);
       await this.save();
       return;
@@ -544,10 +642,16 @@ export class CloseExecutor {
     const why = this.inUse(snap, tab, e);
     if (why) {
       const ask = why !== 'locked' && why !== 'pinned';
-      if (ask && await this.deps.banner(tabId, 'protected-close', r.key).catch(() => false)) {
+      if (ask && (await this.deps.banner(tabId, 'protected-close', r.key).catch(() => false))) {
         this.asking.set(tabId, { url, ruleKey: r.key });
         this.settled.set(tabId, { url, ruleKey: r.key });
-        this.deps.log.add({ tabId, ruleId: r.key, action: 'close-held', detail: `Not closed (${why}): asked in a banner`, at: this.now() });
+        this.deps.log.add({
+          tabId,
+          ruleId: r.key,
+          action: 'close-held',
+          detail: `Not closed (${why}): asked in a banner`,
+          at: this.now(),
+        });
       } else {
         this.suggest(p, tab, r.key, `Not closed (${why}): suggested instead`);
         await this.save();
@@ -571,11 +675,23 @@ export class CloseExecutor {
   }
 
   private async close(
-    snap: Snapshot, p: Program, tab: TabSnap, ruleKey: string, action: string, detail: string, toast: boolean,
+    snap: Snapshot,
+    p: Program,
+    tab: TabSnap,
+    ruleKey: string,
+    action: string,
+    detail: string,
+    toast: boolean,
   ): Promise<void> {
     const groupTitle = tab.groupId !== -1 ? snap.groups.find((g) => g.id === tab.groupId)?.title : undefined;
     const entry: RecentlyClosedInput = {
-      url: tab.url, title: tab.title, windowId: tab.windowId, reason: this.nameOf(p, ruleKey), ruleId: ruleKey, at: this.now(), tabId: tab.id,
+      url: tab.url,
+      title: tab.title,
+      windowId: tab.windowId,
+      reason: this.nameOf(p, ruleKey),
+      ruleId: ruleKey,
+      at: this.now(),
+      tabId: tab.id,
       ...(groupTitle !== undefined && { groupTitle }),
     };
     const id = this.deps.recentlyClosed.add(entry);

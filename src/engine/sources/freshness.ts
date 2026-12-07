@@ -12,11 +12,17 @@ export const SOURCES_MIN_PERIOD_MINUTES = 1;
  * as a duration param (Program.refreshEvery, M3-R78), in minutes; SOURCES_PERIOD_MINUTES when none does. Never below 1 minute.
  */
 export function refreshPeriodMinutes(p: Program): number {
-  const periods = Object.values(p.refreshEvery ?? {}).flatMap((d) => (DURATION.test(d) ? [parseDuration(d) / 60_000] : []));
+  const periods = Object.values(p.refreshEvery ?? {}).flatMap((d) =>
+    DURATION.test(d) ? [parseDuration(d) / 60_000] : [],
+  );
   return periods.length ? Math.max(SOURCES_MIN_PERIOD_MINUTES, Math.min(...periods)) : SOURCES_PERIOD_MINUTES;
 }
 /** The lookups whose answer is a status the `refreshEvery` setting checks (#198): their reuse is capped by its period. */
-export const STATUS_QUERIES: ReadonlySet<SourceQueryKind> = new Set(['github.pull_request', 'github.issue', 'jira.issue']);
+export const STATUS_QUERIES: ReadonlySet<SourceQueryKind> = new Set([
+  'github.pull_request',
+  'github.issue',
+  'jira.issue',
+]);
 /**
  * How early a status entry counts as due (#198): an alarm firing a moment sooner after the last one than that one did
  * after its own alarm still refetches what the last one fetched, instead of skipping a whole period.

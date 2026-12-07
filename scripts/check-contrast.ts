@@ -55,7 +55,8 @@ const DECLARATION = /(--[\w-]+)\s*:/;
  * A comment (unclosed runs to the end, as in CSS), a quoted string, or an unquoted `url(...)`, whose `/*` (as in
  * `url(img/*.png)`) does not start a comment.
  */
-const COMMENT_OR_STRING = /\/\*[\s\S]*?(?:\*\/|$)|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\burl\(\s*(?:[^"'()\\\s]|\\[\s\S])*\s*\)/gi;
+const COMMENT_OR_STRING =
+  /\/\*[\s\S]*?(?:\*\/|$)|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\burl\(\s*(?:[^"'()\\\s]|\\[\s\S])*\s*\)/gi;
 /** A custom property name with an escape (`--\61 ccent`, `--a\:b`), which the declaration patterns cannot read. */
 const ESCAPED_NAME = /(?<![\w-])--[\w-]*\\/;
 
@@ -96,7 +97,8 @@ function split(css: string, where: string): { rules: Rule[]; loose: string } {
 /** Throws if `text` declares a custom property: it would sit outside the two rules the themes are read from. */
 function refuse(text: string, where: string): void {
   const m = DECLARATION.exec(text);
-  if (m) throw new Error(`${m[1]} is declared ${where}, outside the light and dark :root rules; teach check-contrast it`);
+  if (m)
+    throw new Error(`${m[1]} is declared ${where}, outside the light and dark :root rules; teach check-contrast it`);
 }
 
 /**
@@ -138,9 +140,12 @@ export function parseThemes(source: string, file = ''): { light: Theme; dark: Th
     return /^url/i.test(m) ? 'url()' : '""';
   });
   const escaped = ESCAPED_NAME.exec(css);
-  if (escaped) throw new Error(`${escaped[0]}... is an escaped custom property name; unescape it or teach check-contrast it`);
+  if (escaped)
+    throw new Error(`${escaped[0]}... is an escaped custom property name; unescape it or teach check-contrast it`);
   if (/data-theme|prefers-color-scheme\s*:\s*light/.test(css)) {
-    throw new Error('unsupported theme selector ([data-theme] or prefers-color-scheme: light); teach check-contrast it');
+    throw new Error(
+      'unsupported theme selector ([data-theme] or prefers-color-scheme: light); teach check-contrast it',
+    );
   }
   const top = split(css, 'top level');
   const media = top.rules.filter((r) => DARK.test(r.prelude));
@@ -168,17 +173,18 @@ export function unknownTokens(...themes: Theme[]): string[] {
 export function checkTheme(name: 'light' | 'dark', theme: Theme, exceptions: Exception[] = EXCEPTIONS): string[] {
   const problems: string[] = [];
   const ok = (token: string) => {
-    if (theme[token] === undefined) return problems.push(`${name}: ${token} is not defined`), false;
+    if (theme[token] === undefined) return (problems.push(`${name}: ${token} is not defined`), false);
     try {
       parseColor(theme[token]!);
       return true;
     } catch (e) {
-      return problems.push(`${name}: ${token}: ${(e as Error).message}`), false;
+      return (problems.push(`${name}: ${token}: ${(e as Error).message}`), false);
     }
   };
   const bgs: readonly string[] = BACKGROUNDS.filter(ok);
   const texts: readonly string[] = TEXT.filter(ok);
-  const excepted = (text: string, bg: string) => exceptions.some((x) => x.theme === name && x.text === text && x.bg === bg);
+  const excepted = (text: string, bg: string) =>
+    exceptions.some((x) => x.theme === name && x.text === text && x.bg === bg);
   for (const text of texts) {
     for (const bg of bgs) {
       const ratio = contrast(theme[text]!, theme[bg]!);
@@ -191,7 +197,8 @@ export function checkTheme(name: 'light' | 'dark', theme: Theme, exceptions: Exc
       problems.push(`${name}: exception ${x.text} on ${x.bg} names a token that is not in TEXT or BACKGROUNDS`);
     } else if (texts.includes(x.text) && bgs.includes(x.bg)) {
       const ratio = contrast(theme[x.text]!, theme[x.bg]!);
-      if (ratio >= AA) problems.push(`${name}: exception ${x.text} on ${x.bg} now passes (${ratio.toFixed(2)}:1); remove it`);
+      if (ratio >= AA)
+        problems.push(`${name}: exception ${x.text} on ${x.bg} now passes (${ratio.toFixed(2)}:1); remove it`);
     }
   }
   return problems;
@@ -216,6 +223,8 @@ export default function main(args: string[]): number {
     if (problems.length) bad++;
   }
   const pairs = TEXT.length * BACKGROUNDS.length;
-  console.log(`${files.length - bad}/${files.length} file(s) pass: ${pairs} text/background pairs per theme at ${AA}:1`);
+  console.log(
+    `${files.length - bad}/${files.length} file(s) pass: ${pairs} text/background pairs per theme at ${AA}:1`,
+  );
   return bad ? 1 : 0;
 }

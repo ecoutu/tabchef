@@ -4,10 +4,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import main, {
-  checkFile, checkTheme, contrast, luminance, parseColor, parseThemes, unknownTokens, type Theme,
+  checkFile,
+  checkTheme,
+  contrast,
+  luminance,
+  parseColor,
+  parseThemes,
+  unknownTokens,
+  type Theme,
 } from '../../scripts/check-contrast';
 
-const decls = (t: Theme) => Object.entries(t).map(([k, v]) => `${k}: ${v};`).join(' ');
+const decls = (t: Theme) =>
+  Object.entries(t)
+    .map(([k, v]) => `${k}: ${v};`)
+    .join(' ');
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -24,8 +34,14 @@ function tempFile(content: string, name = 'tokens.css'): string {
 }
 
 const PASSING: Theme = {
-  '--bg': '#fff', '--surface': '#f6f6f8', '--hover': '#eef0f4',
-  '--text': '#1c1e24', '--muted': '#656a76', '--accent': '#2f63e6', '--danger': '#b3261e', '--ok': '#177d36',
+  '--bg': '#fff',
+  '--surface': '#f6f6f8',
+  '--hover': '#eef0f4',
+  '--text': '#1c1e24',
+  '--muted': '#656a76',
+  '--accent': '#2f63e6',
+  '--danger': '#b3261e',
+  '--ok': '#177d36',
 };
 
 describe('contrast maths (WCAG 2.x)', () => {
@@ -35,9 +51,12 @@ describe('contrast maths (WCAG 2.x)', () => {
     expect(parseColor('#FF8a80')).toEqual(parseColor('#ff8a80'));
     expect(parseColor('#abc')).toEqual(parseColor('#aabbcc'));
   });
-  it.each(['rgb(0 0 0)', 'red', '#ffff', '#12345', 'var(--x)', 'color-mix(in srgb, #fff, #000)'])('throws on %s', (c) => {
-    expect(() => parseColor(c)).toThrow(/cannot parse color/);
-  });
+  it.each(['rgb(0 0 0)', 'red', '#ffff', '#12345', 'var(--x)', 'color-mix(in srgb, #fff, #000)'])(
+    'throws on %s',
+    (c) => {
+      expect(() => parseColor(c)).toThrow(/cannot parse color/);
+    },
+  );
   it('luminance: black 0, white 1, sRGB linearisation', () => {
     expect(luminance(parseColor('#000'))).toBe(0);
     expect(luminance(parseColor('#fff'))).toBeCloseTo(1, 10);
@@ -85,29 +104,68 @@ body { background: var(--bg); }`;
     ['an unclosed {', '@media (prefers-color-scheme: dark) { :root { --bg: #000; }', /top level: unclosed \{/],
     ['an unmatched }', ':root { --bg: #fff; } }', /top level: unmatched \}/],
     ['an unclosed comment, which runs to the end', ':root { --bg: #fff; /* }', /top level: unclosed \{/],
-    ['a light media query', ':root { --bg: #fff; } @media (prefers-color-scheme: light) { :root { --bg: #fff; } }', /prefers-color-scheme: light/],
+    [
+      'a light media query',
+      ':root { --bg: #fff; } @media (prefers-color-scheme: light) { :root { --bg: #fff; } }',
+      /prefers-color-scheme: light/,
+    ],
     ['two dark blocks', `:root { --bg: #fff; } ${dark} ${dark}`, /2 prefers-color-scheme: dark blocks/],
-    ['two :root rules in the dark block', '@media (prefers-color-scheme: dark) { :root { --bg: #000; } :root { --bg: #111; } }', /dark block: 2 :root rules/],
-    ['a rule nested inside :root', ':root { --bg: #fff; &.x { --bg: #000; } }', /top level: nested rule inside ":root"/],
-    ['a rule nested inside the dark :root', `:root { --bg: #fff; } @media (prefers-color-scheme: dark) { :root { --bg: #000; &.x { --bg: #111; } } }`, /dark block: nested rule inside ":root"/],
-    ['an escaped custom property name (hex escape)', ':root { --bg: #fff; } html { --\\61 ccent: #9ab; }', /--\\\.\.\. is an escaped custom property name/],
-    ['an escaped custom property name (escaped :)', ':root { --bg: #fff; --a\\:b: #000; }', /--a\\\.\.\. is an escaped custom property name/],
+    [
+      'two :root rules in the dark block',
+      '@media (prefers-color-scheme: dark) { :root { --bg: #000; } :root { --bg: #111; } }',
+      /dark block: 2 :root rules/,
+    ],
+    [
+      'a rule nested inside :root',
+      ':root { --bg: #fff; &.x { --bg: #000; } }',
+      /top level: nested rule inside ":root"/,
+    ],
+    [
+      'a rule nested inside the dark :root',
+      `:root { --bg: #fff; } @media (prefers-color-scheme: dark) { :root { --bg: #000; &.x { --bg: #111; } } }`,
+      /dark block: nested rule inside ":root"/,
+    ],
+    [
+      'an escaped custom property name (hex escape)',
+      ':root { --bg: #fff; } html { --\\61 ccent: #9ab; }',
+      /--\\\.\.\. is an escaped custom property name/,
+    ],
+    [
+      'an escaped custom property name (escaped :)',
+      ':root { --bg: #fff; --a\\:b: #000; }',
+      /--a\\\.\.\. is an escaped custom property name/,
+    ],
   ])('refuses %s', (_, css, error) => {
     expect(() => parseThemes(css)).toThrow(error);
   });
   // A dark rule it does not recognise used to be skipped, so the dark theme was checked with the light values.
-  it.each(['html:root', ':root, :host', 'html', ':root:not(.x)', ':global(html)'])('refuses a dark block whose rule is %s', (sel) => {
-    const css = `:root { ${decls(PASSING)} } @media (prefers-color-scheme: dark) { ${sel} { --text: #333; --bg: #1b1d22; } }`;
-    expect(() => parseThemes(css)).toThrow(/--text is declared in ".+" inside the dark block/);
-  });
+  it.each(['html:root', ':root, :host', 'html', ':root:not(.x)', ':global(html)'])(
+    'refuses a dark block whose rule is %s',
+    (sel) => {
+      const css = `:root { ${decls(PASSING)} } @media (prefers-color-scheme: dark) { ${sel} { --text: #333; --bg: #1b1d22; } }`;
+      expect(() => parseThemes(css)).toThrow(/--text is declared in ".+" inside the dark block/);
+    },
+  );
   // A token redefined under another selector overrides the :root value in the browser, but was never read.
   it.each([
     ['another rule', 'html { --accent: #9ab; }', /--accent is declared in "html"/],
     ['a selector list', ':root, :host { --accent: #9ab; }', /--accent is declared in ":root, :host"/],
-    ['another at-rule', '@supports (display: grid) { :root { --accent: #9ab; } }', /--accent is declared in "@supports/],
-    ['another dark query', '@media screen and (prefers-color-scheme: dark) { :root { --accent: #9ab; } }', /--accent is declared in "@media screen/],
+    [
+      'another at-rule',
+      '@supports (display: grid) { :root { --accent: #9ab; } }',
+      /--accent is declared in "@supports/,
+    ],
+    [
+      'another dark query',
+      '@media screen and (prefers-color-scheme: dark) { :root { --accent: #9ab; } }',
+      /--accent is declared in "@media screen/,
+    ],
     ['the top level, outside any rule', '--accent: #9ab;', /--accent is declared at the top level/],
-    ['the dark block, outside any rule', '@media (prefers-color-scheme: dark) { --accent: #9ab; }', /--accent is declared inside the dark block, outside any rule/],
+    [
+      'the dark block, outside any rule',
+      '@media (prefers-color-scheme: dark) { --accent: #9ab; }',
+      /--accent is declared inside the dark block, outside any rule/,
+    ],
   ])('refuses a token declared in %s', (_, extra, error) => {
     expect(() => parseThemes(`:root { ${decls(PASSING)} } ${extra}`)).toThrow(error);
   });
@@ -126,9 +184,17 @@ body { background: var(--bg); }`;
     expect(() => parseThemes(svelte, 'App.svelte')).toThrow(/--bg is declared in ":global\(html\)"/);
   });
   it.each([
-    ['two <style> blocks', '<style>:global(:root) { --bg: #fff; }</style>\n<style>p { margin: 0; }</style>', /cannot parse the component: .*single top-level `<style>`/],
+    [
+      'two <style> blocks',
+      '<style>:global(:root) { --bg: #fff; }</style>\n<style>p { margin: 0; }</style>',
+      /cannot parse the component: .*single top-level `<style>`/,
+    ],
     ['no <style>', '<p>hi</p>', /0 <style> blocks, expected one/],
-    ['an unclosed <style>', '<style>:global(:root) { --bg: #fff; }</style>\n<style>:global(html) { --bg: #000; }', /cannot parse the component: Expected token <\/style/],
+    [
+      'an unclosed <style>',
+      '<style>:global(:root) { --bg: #fff; }</style>\n<style>:global(html) { --bg: #000; }',
+      /cannot parse the component: Expected token <\/style/,
+    ],
   ])('refuses a .svelte file with %s', (_, svelte, error) => {
     expect(() => parseThemes(svelte, 'App.svelte')).toThrow(error);
   });
@@ -144,7 +210,8 @@ body { background: var(--bg); }`;
     expect(parseThemes(`:root { --bg: #fff; } a::after { content: ${str}; }`).light).toEqual({ '--bg': '#fff' });
   });
   it('does not read /* in an unquoted url() as a comment', () => {
-    const css = ':root { --bg: #fff; } a { background: url(img/*.png); } @media (prefers-color-scheme: dark) { :root { --bg: #000; } }';
+    const css =
+      ':root { --bg: #fff; } a { background: url(img/*.png); } @media (prefers-color-scheme: dark) { :root { --bg: #000; } }';
     expect(parseThemes(css)).toEqual({ light: { '--bg': '#fff' }, dark: { '--bg': '#000' } });
   });
 });
@@ -172,7 +239,9 @@ describe('checkTheme', () => {
     const unknown = '--link is not a known token; add it to TEXT, BACKGROUNDS or OTHER in scripts/check-contrast.ts';
     expect(unknownTokens({ ...PASSING, '--border': '#d4d7de' })).toEqual([]);
     expect(unknownTokens({ ...PASSING, '--link': '#9ab' }, { ...PASSING, '--link': '#9ab' })).toEqual([unknown]);
-    const file = tempFile(`:root { ${decls(PASSING)} --link: #9ab; } @media (prefers-color-scheme: dark) { :root { --bg: #fff; } }`);
+    const file = tempFile(
+      `:root { ${decls(PASSING)} --link: #9ab; } @media (prefers-color-scheme: dark) { :root { --bg: #fff; } }`,
+    );
     expect(checkFile(file)).toEqual([unknown]);
   });
   it('validates exceptions: unknown tokens fail, a pair that now passes must be removed', () => {
@@ -209,7 +278,9 @@ describe('check-contrast main', () => {
     return { code, out: text(log), err: text(error) };
   }
   it('exits 1 on a dark block it cannot read and on a token redefined elsewhere, naming the file', () => {
-    const unread = tempFile(`:root { ${decls(PASSING)} } @media (prefers-color-scheme: dark) { html:root { --text: #333; --bg: #1b1d22; } }`);
+    const unread = tempFile(
+      `:root { ${decls(PASSING)} } @media (prefers-color-scheme: dark) { html:root { --text: #333; --bg: #1b1d22; } }`,
+    );
     const elsewhere = tempFile(`:root { ${decls(PASSING)} } html { --accent: #9ab; }`);
     const r = run(unread, elsewhere);
     expect(r.code).toBe(1);
@@ -223,20 +294,31 @@ describe('check-contrast main', () => {
     expect(r.err).toMatch(/ENOENT/);
   });
   it('exits 1 and names the theme of a failing pair', () => {
-    const r = run(tempFile(`:root { ${decls(PASSING)} } @media (prefers-color-scheme: dark) { :root { --bg: #1b1d22; --surface: #25282f; --hover: #2b2f37; --text: #e8eaef; } }`));
+    const r = run(
+      tempFile(
+        `:root { ${decls(PASSING)} } @media (prefers-color-scheme: dark) { :root { --bg: #1b1d22; --surface: #25282f; --hover: #2b2f37; --text: #e8eaef; } }`,
+      ),
+    );
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/dark: --muted #656a76 on --bg #1b1d22 is \d\.\d\d:1, below 4\.5:1/);
     expect(r.err).not.toMatch(/: light:/);
   });
   it('exits 0 on passing files', () => {
-    expect(run(tempFile(`:root { ${decls(PASSING)} }`))).toEqual({ code: 0, out: '1/1 file(s) pass: 15 text/background pairs per theme at 4.5:1', err: '' });
+    expect(run(tempFile(`:root { ${decls(PASSING)} }`))).toEqual({
+      code: 0,
+      out: '1/1 file(s) pass: 15 text/background pairs per theme at 4.5:1',
+      err: '',
+    });
   });
 });
 
 describe('check-contrast CLI (one process)', () => {
   function cli(...files: string[]): { code: number; out: string } {
     try {
-      const out = execFileSync('node', ['scripts/run-ts.mjs', 'scripts/check-contrast.ts', ...files], { encoding: 'utf8', stdio: 'pipe' });
+      const out = execFileSync('node', ['scripts/run-ts.mjs', 'scripts/check-contrast.ts', ...files], {
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
       return { code: 0, out };
     } catch (e) {
       const err = e as { status: number; stderr: string };

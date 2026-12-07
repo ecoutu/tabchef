@@ -24,31 +24,58 @@ const A = 'https://a.example/';
 const B = 'https://b.example/';
 
 const recipe: Recipe = {
-  recipe: RID, version: 1, name: 'Jira ticket (title)', description: 'x',
+  recipe: RID,
+  version: 1,
+  name: 'Jira ticket (title)',
+  description: 'x',
   params: {},
   project: { key: '{key}', title: '{key}', color: 'blue', container: 'group', join: ['rules', 'manual'] },
-  rules: [{
-    id: 'ticket', name: 'Jira ticket (title)', enabled: true, match: { url: '*.atlassian.net/browse/*' },
-    extract: { key: { from: 'url', jiraKey: {} } },
-    actions: [{ assignProject: { key: '{key}', create: true } }],
-  }],
+  rules: [
+    {
+      id: 'ticket',
+      name: 'Jira ticket (title)',
+      enabled: true,
+      match: { url: '*.atlassian.net/browse/*' },
+      extract: { key: { from: 'url', jiraKey: {} } },
+      actions: [{ assignProject: { key: '{key}', create: true } }],
+    },
+  ],
 };
 function program(over: Partial<Config> = {}): Program {
   const base = defaultConfig();
-  const c: Config = { ...base, recipes: [...base.recipes, { id: RID, enabled: true, params: {}, source: 'builtin' }], ...over };
+  const c: Config = {
+    ...base,
+    recipes: [...base.recipes, { id: RID, enabled: true, params: {}, source: 'builtin' }],
+    ...over,
+  };
   const { program: p, errors } = compileProgram(c, { ...builtinRecipes(), [RID]: recipe });
   expect(errors).toEqual([]);
   return p;
 }
 const tab = (id: number, url: string, o: Partial<TabSnap> = {}) => ({
-  id, windowId: 1, url, title: `T ${url}`, pinned: false, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `T ${url}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 const memoryArea = () => {
   const data = new Map<string, unknown>();
   return {
     data,
-    get: vi.fn(async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]))),
-    set: vi.fn(async (items: Record<string, unknown>) => { for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v)); }),
+    get: vi.fn(async (k: string | string[]) =>
+      Object.fromEntries(
+        (Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]),
+      ),
+    ),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v));
+    }),
   };
 };
 
@@ -64,15 +91,36 @@ function harness(o: { program?: Program; local?: ReturnType<typeof memoryArea> }
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
   let r: Reconciler;
   const svc = new ProjectService({
-    store, port: f, getProgram: async () => p,
-    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(), hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }), queueHierarchy: async () => true },
-    facts: { get: () => undefined }, log: { add: () => {} },
-    recentlyClosed: { add: (e) => { closed.push(e); return `rc${closed.length}`; } },
-    safety: { isProtected: (t) => t.pinned }, state: () => r.liveState(), schedule: vi.fn(), now: () => clock.now,
-    onProjectsChanged: (ps) => menus.push(ps), recipeName: async (id) => builtinRecipes()[id]?.name ?? (id === RID ? recipe.name : undefined),
+    store,
+    port: f,
+    getProgram: async () => p,
+    sources: {
+      factsFor: () => undefined,
+      issues: async () => new Map(),
+      linkedFor: async () => new Map(),
+      jiraSite: async () => undefined,
+      githubIssues: async () => new Map(),
+      hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }),
+      queueHierarchy: async () => true,
+    },
+    facts: { get: () => undefined },
+    log: { add: () => {} },
+    recentlyClosed: {
+      add: (e) => {
+        closed.push(e);
+        return `rc${closed.length}`;
+      },
+    },
+    safety: { isProtected: (t) => t.pinned },
+    state: () => r.liveState(),
+    schedule: vi.fn(),
+    now: () => clock.now,
+    onProjectsChanged: (ps) => menus.push(ps),
+    recipeName: async (id) => builtinRecipes()[id]?.name ?? (id === RID ? recipe.name : undefined),
   });
   r = new Reconciler(f, async () => p, { projects: svc, now: () => clock.now, log: { add: () => {} } });
-  const groupOf = (id: number) => f.state.groups.find((g) => g.id === f.state.tabs.find((t) => t.id === id)?.groupId)?.title;
+  const groupOf = (id: number) =>
+    f.state.groups.find((g) => g.id === f.state.tabs.find((t) => t.id === id)?.groupId)?.title;
   const stored = async (id: string) => (await store.list()).find((x) => x.id === id);
   return { f, local, clock, closed, menus, store, svc, r, groupOf, stored };
 }
@@ -95,7 +143,9 @@ async function ticket(h: H, id = 1): Promise<void> {
 }
 
 describe('ProjectService.archive', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('archives a saved project: out of Saved, under Archived, not in the popup or the context menu; updatedAt bumped', async () => {
     const h = harness();
@@ -106,7 +156,9 @@ describe('ProjectService.archive', () => {
     expect(await h.stored(id)).toMatchObject({ archivedAt: NOW + 7, updatedAt: NOW + 7, keep: true });
     const lists = await h.svc.savedLists();
     expect(lists.saved).toEqual([]);
-    expect(lists.archived).toEqual([expect.objectContaining({ id, title: 'Taxes', archivedAt: NOW + 7, savedCount: 2, held: 0 })]);
+    expect(lists.archived).toEqual([
+      expect.objectContaining({ id, title: 'Taxes', archivedAt: NOW + 7, savedCount: 2, held: 0 }),
+    ]);
     expect(await h.svc.cards()).toEqual([]);
     expect(h.menus.at(-1)).toEqual([]);
   });
@@ -142,7 +194,18 @@ describe('ProjectService.archive', () => {
 
   it('an archived project is never pruned, kept or not', async () => {
     const local = memoryArea();
-    const old: Project = { id: PID, recipeId: RID, key: 'ABC-1', createdAt: NOW, updatedAt: NOW, manual: [], excluded: [], linked: [], archivedAt: NOW, closedFor: PRUNE_AFTER_MS * 2 };
+    const old: Project = {
+      id: PID,
+      recipeId: RID,
+      key: 'ABC-1',
+      createdAt: NOW,
+      updatedAt: NOW,
+      manual: [],
+      excluded: [],
+      linked: [],
+      archivedAt: NOW,
+      closedFor: PRUNE_AFTER_MS * 2,
+    };
     local.data.set(PROJECTS_KEY, [old]);
     const h = harness({ local });
     h.f.addTab(tab(9, 'https://other.example/'));
@@ -152,7 +215,9 @@ describe('ProjectService.archive', () => {
 });
 
 describe('ProjectService.closeAndArchive and a rule assigning an archived key', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('closes and saves the tabs, then archives; a rule assigning ABC-1 again does not revive it but is counted (held)', async () => {
     const h = harness();
@@ -167,22 +232,53 @@ describe('ProjectService.closeAndArchive and a rule assigning an archived key', 
     expect((await h.store.list()).map((p) => [p.id, p.archivedAt])).toEqual([[PID, NOW + 3]]);
     expect(await h.svc.cards()).toEqual([]);
     expect((await h.svc.savedLists()).archived).toEqual([expect.objectContaining({ id: PID, held: 1 })]);
-    expect(await h.svc.home(PID)).toMatchObject({ id: PID, archivedAt: NOW + 3, held: 1, tabs: [], groups: [], keep: true });
+    expect(await h.svc.home(PID)).toMatchObject({
+      id: PID,
+      archivedAt: NOW + 3,
+      held: 1,
+      tabs: [],
+      groups: [],
+      keep: true,
+    });
   });
 
   /** A `mention` rule (title key, create: false) above the ticket rule. */
   const mentionProgram = (): Program => {
-    const mention: Recipe = { ...recipe, rules: [
-      { id: 'mention', name: 'mention', enabled: true, match: { url: '*.atlassian.net/browse/*' }, extract: { key: { from: 'title', jiraKey: {} } }, actions: [{ assignProject: { key: '{key}' } }] },
-      ...recipe.rules,
-    ] };
+    const mention: Recipe = {
+      ...recipe,
+      rules: [
+        {
+          id: 'mention',
+          name: 'mention',
+          enabled: true,
+          match: { url: '*.atlassian.net/browse/*' },
+          extract: { key: { from: 'title', jiraKey: {} } },
+          actions: [{ assignProject: { key: '{key}' } }],
+        },
+        ...recipe.rules,
+      ],
+    };
     const base = defaultConfig();
-    const { program: p, errors } = compileProgram({ ...base, recipes: [...base.recipes, { id: RID, enabled: true, params: {}, source: 'builtin' }] }, { ...builtinRecipes(), [RID]: mention });
+    const { program: p, errors } = compileProgram(
+      { ...base, recipes: [...base.recipes, { id: RID, enabled: true, params: {}, source: 'builtin' }] },
+      { ...builtinRecipes(), [RID]: mention },
+    );
     expect(errors).toEqual([]);
     return p;
   };
   /** XYZ-9, its prefix known to the Jira API. */
-  const xyz = (o: Partial<Project> = {}): Project => ({ id: `${RID}:XYZ-9`, recipeId: RID, key: 'XYZ-9', createdAt: NOW, updatedAt: NOW, manual: [], excluded: [], linked: [], status: { name: 'Done', category: 'done', via: 'api' }, ...o });
+  const xyz = (o: Partial<Project> = {}): Project => ({
+    id: `${RID}:XYZ-9`,
+    recipeId: RID,
+    key: 'XYZ-9',
+    createdAt: NOW,
+    updatedAt: NOW,
+    manual: [],
+    excluded: [],
+    linked: [],
+    status: { name: 'Done', category: 'done', via: 'api' },
+    ...o,
+  });
 
   it('a tab already in a live project is not pulled out of it by a higher rule naming an archived key (#238)', async () => {
     // XYZ-9 is archived. The ABC-1 ticket tab joins ABC-1, then its title names XYZ-9.
@@ -232,7 +328,9 @@ describe('ProjectService.closeAndArchive and a rule assigning an archived key', 
 });
 
 describe('ProjectService.unarchive / reopen / remove', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('unarchive: back to Saved; a held ticket tab joins on the next pass', async () => {
     const h = harness();
@@ -279,7 +377,9 @@ describe('ProjectService.unarchive / reopen / remove', () => {
 });
 
 describe('ProjectService.savedLists', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('Saved: kept projects with nothing open, a project created without tabs too; open and unkept ones are not', async () => {
     const h = harness();
@@ -294,15 +394,27 @@ describe('ProjectService.savedLists', () => {
 });
 
 describe('a saved or archived project whose recipe is off (fix round 1)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
-  const manualOff = () => program({ recipes: defaultConfig().recipes.map((r) => (r.id === MANUAL ? { ...r, enabled: false } : r)) });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+  const manualOff = () =>
+    program({ recipes: defaultConfig().recipes.map((r) => (r.id === MANUAL ? { ...r, enabled: false } : r)) });
 
   it('home falls back to its stored data: name, saved list, no settings, recipeOff; delete still works', async () => {
     const local = memoryArea();
     const id = await savedTaxes(harness({ local }));
     const off = harness({ program: manualOff(), local });
     const home = await off.svc.home(id);
-    expect(home).toMatchObject({ id, title: 'Taxes', recipeOff: true, recipeId: MANUAL, keep: true, tabs: [], groups: [], saved: { tabs: [{ url: A }, { url: B }] } });
+    expect(home).toMatchObject({
+      id,
+      title: 'Taxes',
+      recipeOff: true,
+      recipeId: MANUAL,
+      keep: true,
+      tabs: [],
+      groups: [],
+      saved: { tabs: [{ url: A }, { url: B }] },
+    });
     expect(home).not.toHaveProperty('settings');
     expect(home?.recipeName).toBe(builtinRecipes()[MANUAL]!.name);
     await off.svc.remove(id);
@@ -327,7 +439,9 @@ describe('a saved or archived project whose recipe is off (fix round 1)', () => 
 });
 
 describe('ProjectService.menuItems: the "Add to project" submenu lists every project addTab takes', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   const ids = async (h: H) => (await h.svc.menuItems()).map((m) => m.id);
 
   it('a project created without tabs is listed by its name, before any pass', async () => {
@@ -419,7 +533,13 @@ describe('ProjectService.menuItems: the "Add to project" submenu lists every pro
     await on.svc.create(MANUAL, 'Taxes');
     const rulesOnly = { ...recipe, project: { ...recipe.project!, join: ['rules' as const] } };
     const base = defaultConfig();
-    const c: Config = { ...base, recipes: [...base.recipes.map((r) => (r.id === MANUAL ? { ...r, enabled: false } : r)), { id: RID, enabled: true, params: {}, source: 'builtin' }] };
+    const c: Config = {
+      ...base,
+      recipes: [
+        ...base.recipes.map((r) => (r.id === MANUAL ? { ...r, enabled: false } : r)),
+        { id: RID, enabled: true, params: {}, source: 'builtin' },
+      ],
+    };
     const { program: p, errors } = compileProgram(c, { ...builtinRecipes(), [RID]: rulesOnly });
     expect(errors).toEqual([]);
     expect(await harness({ program: p, local }).svc.menuItems()).toEqual([]);

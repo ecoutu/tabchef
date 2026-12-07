@@ -5,13 +5,25 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { compileProgram } from '../../src/core/lang/compile';
 import { builtinRecipeRefs, defaultConfig } from '../../src/core/config/defaults';
 import type { Config } from '../../src/core/types';
-import { fromFolder, toFolder, ROOT_TITLE, type FolderNode, type SyncedProject } from '../../src/core/projects/bookmark-format';
+import {
+  fromFolder,
+  toFolder,
+  ROOT_TITLE,
+  type FolderNode,
+  type SyncedProject,
+} from '../../src/core/projects/bookmark-format';
 import { projectGroupTitle } from '../../src/core/projects/resolve';
 import { toSynced, sameContent } from '../../src/core/projects/sync-plan';
 import type { Project } from '../../src/core/projects/types';
 import { PROJECTS_KEY, ProjectService, ProjectStore } from '../../src/engine/projects';
 import { readFolders } from '../../src/engine/bookmark-folders';
-import { ProjectSync, SYNC_BASE_KEY, SYNC_ROOT_KEY, SYNC_STATUS_KEY, SYNC_TOGGLE_KEY } from '../../src/engine/project-sync';
+import {
+  ProjectSync,
+  SYNC_BASE_KEY,
+  SYNC_ROOT_KEY,
+  SYNC_STATUS_KEY,
+  SYNC_TOGGLE_KEY,
+} from '../../src/engine/project-sync';
 import { toLive } from '../../src/engine/state';
 import type { BookmarkNode } from '../../src/platform/browser-port';
 import { FakeBookmarkPort, FakeBrowserPort } from '../../src/platform/fake-port';
@@ -27,7 +39,10 @@ const memoryArea = (onSet?: (keys: string[]) => void) => {
   const data = new Map<string, unknown>();
   return {
     data,
-    get: async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))])),
+    get: async (k: string | string[]) =>
+      Object.fromEntries(
+        (Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]),
+      ),
     set: async (items: Record<string, unknown>) => {
       for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v));
       onSet?.(Object.keys(items));
@@ -45,25 +60,62 @@ function device(tree: FakeBookmarkPort, o: { granted?: boolean; debounceMs?: num
   // eslint-disable-next-line prefer-const -- the storage hook reaches the sync built below
   let sync: ProjectSync;
   // storage.onChanged for `projects`, as background.ts wires it.
-  const local = memoryArea((keys) => { if (keys.includes(PROJECTS_KEY)) sync?.schedule(); });
+  const local = memoryArea((keys) => {
+    if (keys.includes(PROJECTS_KEY)) sync?.schedule();
+  });
   const store = new ProjectStore(local);
   const svc = new ProjectService({
-    store, port, getProgram: async () => program,
-    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(), hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }), queueHierarchy: async () => true },
-    facts: { get: () => undefined }, log: { add: () => {} }, recentlyClosed: { add: () => 'rc' }, safety: { isProtected: () => false },
-    state: async () => state, now: () => clock.now,
+    store,
+    port,
+    getProgram: async () => program,
+    sources: {
+      factsFor: () => undefined,
+      issues: async () => new Map(),
+      linkedFor: async () => new Map(),
+      jiraSite: async () => undefined,
+      githubIssues: async () => new Map(),
+      hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }),
+      queueHierarchy: async () => true,
+    },
+    facts: { get: () => undefined },
+    log: { add: () => {} },
+    recentlyClosed: { add: () => 'rc' },
+    safety: { isProtected: () => false },
+    state: async () => state,
+    now: () => clock.now,
   });
   const perms = { granted: o.granted ?? true };
   sync = new ProjectSync({
-    projects: svc, bookmarks: tree, local, granted: async () => perms.granted, now: () => clock.now, debounceMs: o.debounceMs ?? 2000,
+    projects: svc,
+    bookmarks: tree,
+    local,
+    granted: async () => perms.granted,
+    now: () => clock.now,
+    debounceMs: o.debounceMs ?? 2000,
   });
   const get = async (id: string) => (await store.list()).find((p) => p.id === id);
   /** A kept Manual project stored directly (as a user action would), bumping the clock. */
   const keep = async (key: string, over: Partial<Project> = {}): Promise<Project> => {
     clock.now += 10;
     const p: Project = {
-      id: `${MANUAL}:${key}`, recipeId: MANUAL, key, name: key, keep: true, createdAt: clock.now, updatedAt: clock.now,
-      manual: [], excluded: [], linked: [], saved: { tabs: [{ url: A, title: 'A' }, { url: B, title: 'B', group: 'G' }], at: clock.now }, ...over,
+      id: `${MANUAL}:${key}`,
+      recipeId: MANUAL,
+      key,
+      name: key,
+      keep: true,
+      createdAt: clock.now,
+      updatedAt: clock.now,
+      manual: [],
+      excluded: [],
+      linked: [],
+      saved: {
+        tabs: [
+          { url: A, title: 'A' },
+          { url: B, title: 'B', group: 'G' },
+        ],
+        at: clock.now,
+      },
+      ...over,
     };
     await store.put(p);
     return p;
@@ -79,16 +131,24 @@ function device(tree: FakeBookmarkPort, o: { granted?: boolean; debounceMs?: num
   return { local, store, svc, sync, port, clock, perms, get, keep, edit, program };
 }
 /** The sync notes' texts (M4-R46): the one-time reports, kept until dismissed. */
-const notes = async (d: ReturnType<typeof device>): Promise<string[]> => ((await d.sync.status()).notices ?? []).map((n) => n.text);
+const notes = async (d: ReturnType<typeof device>): Promise<string[]> =>
+  ((await d.sync.status()).notices ?? []).map((n) => n.text);
 
-const rootOf = (tree: FakeBookmarkPort): BookmarkNode | undefined => tree.root.children![1]!.children!.find((c) => c.title === ROOT_TITLE && !c.url);
+const rootOf = (tree: FakeBookmarkPort): BookmarkNode | undefined =>
+  tree.root.children![1]!.children!.find((c) => c.title === ROOT_TITLE && !c.url);
 const folders = (tree: FakeBookmarkPort): SyncedProject[] =>
-  (rootOf(tree)?.children ?? []).map((f) => fromFolder(f as FolderNode)).filter((p): p is SyncedProject => !('error' in p));
+  (rootOf(tree)?.children ?? [])
+    .map((f) => fromFolder(f as FolderNode))
+    .filter((p): p is SyncedProject => !('error' in p));
 const content = (ps: (Project | undefined)[]) => ps.map((p) => p && toSynced(p));
 
 describe('ProjectSync', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
-  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it('writes each kept project as a folder under Other bookmarks/Tabchef; an unkept one is not; a second sync writes nothing', async () => {
     const tree = new FakeBookmarkPort();
@@ -114,8 +174,13 @@ describe('ProjectSync', () => {
     expect(content([await b.get(p.id)])).toEqual([toSynced(p)]);
     // Interleaved: A renames and adds C; B (earlier) drops tab A and adds a tab of its own.
     b.clock.now = a.clock.now - 5;
-    await a.edit(p.id, (x) => { x.name = 'Taxes 2026'; x.saved!.tabs.push({ url: C, title: 'C', group: 'G' }); });
-    await b.edit(p.id, (x) => { x.saved!.tabs = x.saved!.tabs.filter((t) => t.url !== A).concat({ url: 'https://d.example/', title: 'D' }); });
+    await a.edit(p.id, (x) => {
+      x.name = 'Taxes 2026';
+      x.saved!.tabs.push({ url: C, title: 'C', group: 'G' });
+    });
+    await b.edit(p.id, (x) => {
+      x.saved!.tabs = x.saved!.tabs.filter((t) => t.url !== A).concat({ url: 'https://d.example/', title: 'D' });
+    });
     await b.sync.syncNow();
     await a.sync.syncNow();
     await b.sync.syncNow();
@@ -141,8 +206,12 @@ describe('ProjectSync', () => {
     expect(await b.get(p.id)).toMatchObject({ keep: true, name: 'taxes' });
     a.clock.now = 5_000;
     b.clock.now = 6_000; // B's rename is the later change
-    await a.edit(p.id, (x) => { x.saved!.tabs.push({ url: C, title: 'C' }); });
-    await b.edit(p.id, (x) => { x.name = 'Renamed on B'; });
+    await a.edit(p.id, (x) => {
+      x.saved!.tabs.push({ url: C, title: 'C' });
+    });
+    await b.edit(p.id, (x) => {
+      x.name = 'Renamed on B';
+    });
     await vi.advanceTimersByTimeAsync(30_000);
     const writes = tree.writes();
     expect(writes).toBeLessThan(25);
@@ -160,7 +229,9 @@ describe('ProjectSync', () => {
     const same = await d.keep('same');
     const edited = await d.keep('edited');
     await d.sync.syncNow();
-    await d.edit(edited.id, (x) => { x.name = 'Edited here'; });
+    await d.edit(edited.id, (x) => {
+      x.name = 'Edited here';
+    });
     for (const f of [...rootOf(tree)!.children!]) await tree.removeTree(f.id); // the user deletes both folders
     const r = await d.sync.syncNow();
     expect(await d.get(same.id)).toBeUndefined();
@@ -180,7 +251,11 @@ describe('ProjectSync', () => {
     expect(r.ignored).toEqual([]);
     expect(await notes(d)).toEqual([expect.stringMatching(/Tabchef bookmark folder was missing/)]);
     expect(content([await d.get(p.id), await d.get(q.id)])).toEqual([toSynced(p), toSynced(q)]);
-    expect(folders(tree).map((x) => x.id).sort()).toEqual([p.id, q.id].sort());
+    expect(
+      folders(tree)
+        .map((x) => x.id)
+        .sort(),
+    ).toEqual([p.id, q.id].sort());
   });
 
   it('fix 2: a remote change landing while this device writes is applied by the follow-up sync', async () => {
@@ -202,11 +277,16 @@ describe('ProjectSync', () => {
         // Another device renames "trip" right now (its metadata bookmark, newer updatedAt).
         const folder = rootOf(tree)!.children!.find((c) => c.title === 'trip')!;
         const remote = { ...toSynced(q), name: 'Trip 2027', updatedAt: q.updatedAt + 1_000 };
-        await tree.update(folder.children![0]!.id, { title: toFolder(remote).children![0]!.title, url: toFolder(remote).children![0]!.url! });
+        await tree.update(folder.children![0]!.id, {
+          title: toFolder(remote).children![0]!.title,
+          url: toFolder(remote).children![0]!.url!,
+        });
       }
       return id;
     };
-    await a.edit(p.id, (x) => { x.saved!.tabs.push({ url: C, title: 'C' }); }); // A's write creates a bookmark
+    await a.edit(p.id, (x) => {
+      x.saved!.tabs.push({ url: C, title: 'C' });
+    }); // A's write creates a bookmark
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await a.get(q.id)).toMatchObject({ name: 'Trip 2027' });
   });
@@ -215,7 +295,17 @@ describe('ProjectSync', () => {
     const tree = new FakeBookmarkPort();
     const a = device(tree);
     const b = device(tree);
-    const tab = (id: number, url: string) => ({ id, windowId: 1, url, title: url, pinned: false, incognito: false, discarded: false, active: false, audible: false });
+    const tab = (id: number, url: string) => ({
+      id,
+      windowId: 1,
+      url,
+      title: url,
+      pinned: false,
+      incognito: false,
+      discarded: false,
+      active: false,
+      audible: false,
+    });
     b.port.addTab(tab(1, A));
     b.port.addTab(tab(2, B));
     const id = await b.svc.create(MANUAL, 'Taxes', [1, 2]); // open on B
@@ -223,7 +313,9 @@ describe('ProjectSync', () => {
     await b.sync.syncNow();
     await a.sync.syncNow();
     a.clock.now = b.clock.now + 100;
-    await a.edit(id, (x) => { x.name = 'Taxes 2026'; });
+    await a.edit(id, (x) => {
+      x.name = 'Taxes 2026';
+    });
     b.clock.now = a.clock.now + 100; // B's pass comes after A's rename
     const before = (await b.get(id))!.updatedAt;
     await b.port.closeTab(2);
@@ -249,7 +341,9 @@ describe('ProjectSync', () => {
     await a.sync.syncNow();
     await b.sync.syncNow();
     a.clock.now = 1_990;
-    await a.edit(p.id, (x) => { x.name = 'Taxes 2026'; }); // at t=2000
+    await a.edit(p.id, (x) => {
+      x.name = 'Taxes 2026';
+    }); // at t=2000
     await a.sync.syncNow();
     b.clock.now = 2_500; // B reopens later, before it syncs
     const before = toSynced((await b.get(p.id))!);
@@ -268,7 +362,17 @@ describe('ProjectSync', () => {
     const tree = new FakeBookmarkPort();
     const a = device(tree);
     const b = device(tree);
-    const tab = (id: number, url: string) => ({ id, windowId: 1, url, title: url, pinned: false, incognito: false, discarded: false, active: false, audible: false });
+    const tab = (id: number, url: string) => ({
+      id,
+      windowId: 1,
+      url,
+      title: url,
+      pinned: false,
+      incognito: false,
+      discarded: false,
+      active: false,
+      audible: false,
+    });
     b.port.addTab(tab(1, A));
     b.port.addTab(tab(2, B));
     const id = await b.svc.create(MANUAL, 'Taxes', [1, 2]); // open on B
@@ -294,7 +398,17 @@ describe('ProjectSync', () => {
     const tree = new FakeBookmarkPort();
     const a = device(tree);
     const b = device(tree);
-    const tab = (id: number, url: string) => ({ id, windowId: 1, url, title: url, pinned: false, incognito: false, discarded: false, active: false, audible: false });
+    const tab = (id: number, url: string) => ({
+      id,
+      windowId: 1,
+      url,
+      title: url,
+      pinned: false,
+      incognito: false,
+      discarded: false,
+      active: false,
+      audible: false,
+    });
     a.port.addTab(tab(1, A));
     a.port.addTab(tab(2, B));
     const id = await a.svc.create(MANUAL, 'Taxes', [1, 2]); // open on A, ungrouped
@@ -315,7 +429,12 @@ describe('ProjectSync', () => {
       }
     };
     for (let i = 0; i < 3; i++) await round();
-    const settled = { a: sets.a.mock.calls.length, b: sets.b.mock.calls.length, tree: tree.writes(), store: [a.local.data.get(PROJECTS_KEY), b.local.data.get(PROJECTS_KEY)] };
+    const settled = {
+      a: sets.a.mock.calls.length,
+      b: sets.b.mock.calls.length,
+      tree: tree.writes(),
+      store: [a.local.data.get(PROJECTS_KEY), b.local.data.get(PROJECTS_KEY)],
+    };
     for (let i = 0; i < 3; i++) await round();
     expect([a.local.data.get(PROJECTS_KEY), b.local.data.get(PROJECTS_KEY)]).toEqual(settled.store);
     expect(tree.writes()).toBe(settled.tree);
@@ -329,14 +448,26 @@ describe('ProjectSync', () => {
     const tree = new FakeBookmarkPort();
     const a = device(tree);
     const b = device(tree);
-    const tab = (id: number, url: string) => ({ id, windowId: 1, url, title: url, pinned: false, incognito: false, discarded: false, active: false, audible: false });
+    const tab = (id: number, url: string) => ({
+      id,
+      windowId: 1,
+      url,
+      title: url,
+      pinned: false,
+      incognito: false,
+      discarded: false,
+      active: false,
+      audible: false,
+    });
     a.port.addTab(tab(1, A));
     a.port.addTab(tab(2, B));
     const id = await a.svc.create(MANUAL, 'Taxes', [1, 2]); // open on A
     await a.svc.targets(await a.port.snapshot());
     await a.sync.syncNow();
     await b.sync.syncNow();
-    await b.edit(id, (x) => { x.saved!.tabs.push({ url: C, title: 'C' }); }); // added on B
+    await b.edit(id, (x) => {
+      x.saved!.tabs.push({ url: C, title: 'C' });
+    }); // added on B
     await b.sync.syncNow();
     await a.sync.syncNow();
     a.clock.now += 1_000;
@@ -366,7 +497,17 @@ describe('ProjectSync', () => {
     const tree = new FakeBookmarkPort();
     const a = device(tree);
     const b = device(tree);
-    b.port.addTab({ id: 1, windowId: 1, url: A, title: 'A', pinned: false, incognito: false, discarded: false, active: true, audible: false });
+    b.port.addTab({
+      id: 1,
+      windowId: 1,
+      url: A,
+      title: 'A',
+      pinned: false,
+      incognito: false,
+      discarded: false,
+      active: true,
+      audible: false,
+    });
     const id = await b.svc.create(MANUAL, 'Taxes', [1]); // open on B
     await b.sync.syncNow();
     await a.sync.syncNow();
@@ -379,7 +520,9 @@ describe('ProjectSync', () => {
     const onB = await b.get(id);
     expect(onB).toBeDefined();
     expect(onB).not.toHaveProperty('keep');
-    expect(await notes(b)).toEqual([expect.stringMatching(/^Project “Taxes” was removed from the Tabchef bookmark folder\. .*no longer kept\.$/)]);
+    expect(await notes(b)).toEqual([
+      expect.stringMatching(/^Project “Taxes” was removed from the Tabchef bookmark folder\. .*no longer kept\.$/),
+    ]);
     expect(await notes(a)).toEqual([]);
   });
 
@@ -396,13 +539,17 @@ describe('ProjectSync', () => {
     await tree.create({ parentId: root, title: 'loose', url: 'https://loose.example/' });
     const outside = structuredClone(tree.root.children![0]);
     const otherOutside = structuredClone(tree.root.children![1]!.children!.filter((c) => c.id !== root));
-    const junkBefore = structuredClone(rootOf(tree)!.children!.filter((c) => c.id !== undefined && c.title !== 'taxes'));
+    const junkBefore = structuredClone(
+      rootOf(tree)!.children!.filter((c) => c.id !== undefined && c.title !== 'taxes'),
+    );
     const p = await d.keep('taxes');
     let r = await d.sync.syncNow();
     // M4-R35: a new project (no base) is written even while a folder there cannot be read.
     expect(r.ignored).toEqual([expect.stringContaining('My notes')]);
     expect(folders(tree).map((f) => f.id)).toEqual([p.id]);
-    await d.edit(p.id, (x) => { x.name = 'Renamed'; });
+    await d.edit(p.id, (x) => {
+      x.name = 'Renamed';
+    });
     await d.sync.syncNow();
     await d.svc.remove(p.id);
     r = await d.sync.syncNow();
@@ -417,14 +564,27 @@ describe('ProjectSync', () => {
     const p = await d.keep('taxes');
     await d.sync.syncNow();
     tree.log = [];
-    await d.edit(p.id, (x) => { x.name = 'Taxes 2026'; });
+    await d.edit(p.id, (x) => {
+      x.name = 'Taxes 2026';
+    });
     await d.sync.syncNow();
     expect(tree.log.map((l) => l.method)).toEqual(['update', 'update']);
     tree.log = [];
-    await d.edit(p.id, (x) => { x.saved!.tabs.push({ url: C, title: 'C' }); });
+    await d.edit(p.id, (x) => {
+      x.saved!.tabs.push({ url: C, title: 'C' });
+    });
     await d.sync.syncNow();
     expect(tree.log.map((l) => l.method)).toEqual(['update', 'create']); // metadata (updatedAt), the new bookmark
-    expect(folders(tree)[0]?.groups).toEqual([{ title: 'G', tabs: [{ url: B, title: 'B' }] }, { title: '', tabs: [{ url: A, title: 'A' }, { url: C, title: 'C' }] }]);
+    expect(folders(tree)[0]?.groups).toEqual([
+      { title: 'G', tabs: [{ url: B, title: 'B' }] },
+      {
+        title: '',
+        tabs: [
+          { url: A, title: 'A' },
+          { url: C, title: 'C' },
+        ],
+      },
+    ]);
   });
 
   it('a metadata bookmark that decodes to the same data (other key order) is not rewritten', async () => {
@@ -470,13 +630,24 @@ describe('ProjectSync', () => {
     };
     // Device X wrote taxes into the first, device Y taxes (with C) and trip into the second, before syncing.
     await put(r1, toFolder(toSynced(p)));
-    await put(r2, toFolder({ ...toSynced(p), groups: [...toSynced(p).groups, { title: '', tabs: [{ url: C, title: 'C' }] }] }));
+    await put(
+      r2,
+      toFolder({ ...toSynced(p), groups: [...toSynced(p).groups, { title: '', tabs: [{ url: C, title: 'C' }] }] }),
+    );
     await put(r2, toFolder(toSynced(q)));
     const r = await d.sync.syncNow();
     expect(r.ignored).toEqual([]);
     expect(tree.root.children![1]!.children!.map((c) => c.id)).toEqual([r1]);
-    expect(folders(tree).map((x) => x.id).sort()).toEqual([p.id, q.id].sort());
-    expect(folders(tree).find((x) => x.id === p.id)?.groups.flatMap((g) => g.tabs.map((t) => t.url))).toContain(C);
+    expect(
+      folders(tree)
+        .map((x) => x.id)
+        .sort(),
+    ).toEqual([p.id, q.id].sort());
+    expect(
+      folders(tree)
+        .find((x) => x.id === p.id)
+        ?.groups.flatMap((g) => g.tabs.map((t) => t.url)),
+    ).toContain(C);
     expect((await d.get(p.id))?.saved?.tabs.map((t) => t.url)).toContain(C);
   });
 
@@ -505,7 +676,10 @@ describe('ProjectSync', () => {
     await d.sync.syncNow();
     const meta = rootOf(tree)!.children!.find((c) => c.title === 'taxes')!.children![0]!;
     const good = meta.url!;
-    await tree.update(meta.id, { title: meta.title, url: toFolder({ ...toSynced(p), id: 'manual-project:other' }).children![0]!.url! });
+    await tree.update(meta.id, {
+      title: meta.title,
+      url: toFolder({ ...toSynced(p), id: 'manual-project:other' }).children![0]!.url!,
+    });
     let r = await d.sync.syncNow();
     expect(await d.get(p.id)).toMatchObject({ keep: true });
     expect(r.ignored).toEqual(expect.arrayContaining([expect.stringContaining('wrong id')]));
@@ -533,17 +707,29 @@ describe('ProjectSync', () => {
     // trip's metadata hand-edited (names a wrong id): its folder cannot be read on either device.
     const meta = rootOf(tree)!.children!.find((c) => c.title === 'trip')!.children![0]!;
     const good = meta.url!;
-    await tree.update(meta.id, { title: meta.title, url: toFolder({ ...toSynced(q), id: 'manual-project:other' }).children![0]!.url! });
+    await tree.update(meta.id, {
+      title: meta.title,
+      url: toFolder({ ...toSynced(q), id: 'manual-project:other' }).children![0]!.url!,
+    });
     await b.svc.remove(p.id);
     await b.sync.syncNow();
-    const titles = () => rootOf(tree)!.children!.map((c) => c.title).sort();
+    const titles = () =>
+      rootOf(tree)!
+        .children!.map((c) => c.title)
+        .sort();
     expect(titles()).toEqual(['trip']);
     // A holds both: taxes is not written back, trip gets no second folder; the unreadable folder is named.
     const writes = tree.writes();
     const r = await a.sync.syncNow();
     expect(tree.writes()).toBe(writes);
     expect(r.conflicts).toEqual([]);
-    expect(r.ignored).toEqual(expect.arrayContaining([expect.stringContaining('folder "trip"'), expect.stringContaining(p.id), expect.stringContaining(q.id)]));
+    expect(r.ignored).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('folder "trip"'),
+        expect.stringContaining(p.id),
+        expect.stringContaining(q.id),
+      ]),
+    );
     expect(await a.get(p.id)).toMatchObject({ keep: true });
     const rb = await b.sync.syncNow();
     expect(rb.conflicts).toEqual([]);
@@ -555,7 +741,7 @@ describe('ProjectSync', () => {
     expect(r2).toMatchObject({ conflicts: [], ignored: [] });
     expect(await a.get(p.id)).toBeUndefined();
     expect(await a.get(q.id)).toMatchObject({ keep: true });
-    expect((await b.sync.syncNow())).toEqual({ merged: 0, conflicts: [], ignored: [] });
+    expect(await b.sync.syncNow()).toEqual({ merged: 0, conflicts: [], ignored: [] });
     expect(await b.get(p.id)).toBeUndefined();
     expect(folders(tree).map((f) => f.id)).toEqual([q.id]);
   });
@@ -566,13 +752,22 @@ describe('ProjectSync', () => {
     const p = await d.keep('taxes');
     await d.sync.syncNow();
     const meta = rootOf(tree)!.children!.find((c) => c.title === 'taxes')!.children![0]!;
-    await tree.update(meta.id, { title: meta.title, url: toFolder({ ...toSynced(p), id: 'manual-project:other' }).children![0]!.url! });
+    await tree.update(meta.id, {
+      title: meta.title,
+      url: toFolder({ ...toSynced(p), id: 'manual-project:other' }).children![0]!.url!,
+    });
     const n = await d.keep('trip');
     const r = await d.sync.syncNow();
     expect(r.conflicts).toEqual([]);
-    expect(r.ignored).toEqual(expect.arrayContaining([expect.stringContaining('folder "taxes"'), expect.stringContaining(p.id)]));
+    expect(r.ignored).toEqual(
+      expect.arrayContaining([expect.stringContaining('folder "taxes"'), expect.stringContaining(p.id)]),
+    );
     expect(r.ignored).not.toEqual(expect.arrayContaining([expect.stringContaining(n.id)]));
-    expect(rootOf(tree)!.children!.map((c) => c.title).sort()).toEqual(['taxes', 'trip']); // trip written, no second taxes
+    expect(
+      rootOf(tree)!
+        .children!.map((c) => c.title)
+        .sort(),
+    ).toEqual(['taxes', 'trip']); // trip written, no second taxes
     expect(folders(tree).find((f) => f.id === n.id)).toEqual(toSynced(n));
     expect(await d.get(p.id)).toMatchObject({ keep: true });
     expect((d.local.data.get(SYNC_BASE_KEY) as Record<string, unknown>)[n.id]).toEqual(toSynced(n));
@@ -597,7 +792,9 @@ describe('ProjectSync', () => {
     await b.sync.syncNow();
     expect(content([await b.get(p.id)])).toEqual([toSynced(p)]);
     // A saved list stored again (a pass, close-and-save): it syncs again.
-    await a2.edit(p.id, (x) => { x.saved = { tabs: [{ url: C, title: 'C' }], at: a2.clock.now }; });
+    await a2.edit(p.id, (x) => {
+      x.saved = { tabs: [{ url: C, title: 'C' }], at: a2.clock.now };
+    });
     expect((await a2.sync.syncNow()).ignored).toEqual([]);
     expect(folders(tree)[0]?.groups.flatMap((g) => g.tabs.map((t) => t.url))).toEqual([C]);
   });
@@ -614,7 +811,9 @@ describe('ProjectSync', () => {
       return n;
     };
     const a2 = restart();
-    await a2.edit(p.id, (x) => { x.name = 'Renamed'; }); // stored without a saved list
+    await a2.edit(p.id, (x) => {
+      x.name = 'Renamed';
+    }); // stored without a saved list
     for (const [k, v] of a2.local.data) a.local.data.set(k, structuredClone(v));
     const a3 = restart();
     expect(await a3.store.unreadableSaved()).toEqual(new Set([p.id]));
@@ -650,7 +849,10 @@ describe('ProjectSync', () => {
     const create = tree.create.bind(tree);
     let fail = true;
     // The project folder is created; its first bookmark fails (permission revoked, API error, Chrome quitting).
-    tree.create = async (q) => { if (fail && q.parentId !== rootOf(tree)?.id) throw new Error('quota'); return create(q); };
+    tree.create = async (q) => {
+      if (fail && q.parentId !== rootOf(tree)?.id) throw new Error('quota');
+      return create(q);
+    };
     const r = await a.sync.syncNow();
     expect(r.ignored).toEqual([expect.stringContaining('quota')]);
     expect(rootOf(tree)?.children?.map((c) => c.title)).toEqual(['old']); // the partial folder was removed
@@ -670,10 +872,14 @@ describe('ProjectSync', () => {
       const n = await tree.create({ parentId, title: f.title, ...(f.url !== undefined && { url: f.url }) });
       for (const c of f.children ?? []) await put(n, c);
     };
-    const home = rootOf(tree)!.children!.find((f) => { const p = fromFolder(f as FolderNode); return !('error' in p) && p.id === id; })!;
+    const home = rootOf(tree)!.children!.find((f) => {
+      const p = fromFolder(f as FolderNode);
+      return !('error' in p) && p.id === id;
+    })!;
     await put(rootOf(tree)!.id, home as FolderNode);
   };
-  const urls = (ps: SyncedProject[], id: string) => ps.filter((x) => x.id === id).map((x) => x.groups.flatMap((g) => g.tabs.map((t) => t.url)).sort());
+  const urls = (ps: SyncedProject[], id: string) =>
+    ps.filter((x) => x.id === id).map((x) => x.groups.flatMap((g) => g.tabs.map((t) => t.url)).sort());
 
   it('M4-R39: a project in two folders whose saved list is unreadable here keeps the newer edits of both copies', async () => {
     const tree = new FakeBookmarkPort();
@@ -682,7 +888,9 @@ describe('ProjectSync', () => {
     const p = await a.keep('taxes');
     await a.sync.syncNow();
     await b.sync.syncNow();
-    await b.edit(p.id, (x) => { x.saved!.tabs.push({ url: C, title: 'C' }); }); // added on B after A's last sync
+    await b.edit(p.id, (x) => {
+      x.saved!.tabs.push({ url: C, title: 'C' });
+    }); // added on B after A's last sync
     await b.sync.syncNow();
     await copyFolder(tree, p.id); // a second folder for it (a copy by hand, or a Tabchef folder restored by Chrome Sync)
     // A's stored saved list is corrupted; a new worker reads it (the store drops it): A skips the project.
@@ -705,10 +913,14 @@ describe('ProjectSync', () => {
     const p = await a.keep('taxes');
     await a.sync.syncNow();
     await b.sync.syncNow();
-    await b.edit(p.id, (x) => { x.saved!.tabs.push({ url: C, title: 'C' }); });
+    await b.edit(p.id, (x) => {
+      x.saved!.tabs.push({ url: C, title: 'C' });
+    });
     await b.sync.syncNow();
     await copyFolder(tree, p.id);
-    await a.edit(p.id, (x) => { x.syncExtra = { blob: 'x'.repeat(9000) }; }); // A's copy can no longer be written
+    await a.edit(p.id, (x) => {
+      x.syncExtra = { blob: 'x'.repeat(9000) };
+    }); // A's copy can no longer be written
     const r = await a.sync.syncNow();
     expect(r.ignored).toEqual([expect.stringContaining(p.id)]);
     for (const u of urls(folders(tree), p.id)) expect(u).toContain(C);
@@ -719,8 +931,12 @@ describe('ProjectSync', () => {
 });
 
 describe('ProjectSync toggle, permission and status', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
-  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it('is off without the bookmarks permission: enabling refuses, nothing is stored or synced', async () => {
     const tree = new FakeBookmarkPort();
@@ -755,7 +971,12 @@ describe('ProjectSync toggle, permission and status', () => {
     expect(folders(tree)).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     expect(folders(tree)).toHaveLength(1);
-    expect(await d.sync.status()).toEqual({ enabled: true, wanted: true, lastSyncAt: d.clock.now, lastResult: { merged: 1, conflicts: [], ignored: [] } });
+    expect(await d.sync.status()).toEqual({
+      enabled: true,
+      wanted: true,
+      lastSyncAt: d.clock.now,
+      lastResult: { merged: 1, conflicts: [], ignored: [] },
+    });
     expect(d.local.data.get(SYNC_STATUS_KEY)).toMatchObject({ lastSyncAt: d.clock.now });
   });
 
@@ -769,7 +990,9 @@ describe('ProjectSync toggle, permission and status', () => {
     d.perms.granted = false;
     await d.sync.refresh();
     expect((await d.sync.status()).enabled).toBe(false);
-    await d.edit(p.id, (x) => { x.name = 'Off'; });
+    await d.edit(p.id, (x) => {
+      x.name = 'Off';
+    });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(folders(tree)[0]?.name).toBe('taxes');
     d.perms.granted = true;
@@ -790,7 +1013,10 @@ describe('ProjectSync toggle, permission and status', () => {
     await d.keep('taxes');
     const create = tree.create.bind(tree);
     let fail = true;
-    tree.create = async (p) => { if (fail) throw new Error('quota'); return create(p); };
+    tree.create = async (p) => {
+      if (fail) throw new Error('quota');
+      return create(p);
+    };
     await d.sync.setEnabled(true);
     await vi.advanceTimersByTimeAsync(5000);
     expect((await d.sync.status()).lastResult).toMatchObject({ error: expect.stringContaining('quota') });
@@ -809,7 +1035,9 @@ describe('ProjectSync toggle, permission and status', () => {
 function switching(local: FakeBookmarkPort, account: FakeBookmarkPort) {
   let cur = local;
   const port = {
-    use(t: FakeBookmarkPort) { cur = t; },
+    use(t: FakeBookmarkPort) {
+      cur = t;
+    },
     otherId: () => cur.otherId(),
     children: (id: string) => cur.children(id),
     subtree: (id: string) => cur.subtree(id),
@@ -818,21 +1046,37 @@ function switching(local: FakeBookmarkPort, account: FakeBookmarkPort) {
     move: (id: string, p: { parentId: string; index?: number }) => cur.move(id, p),
     remove: (id: string) => cur.remove(id),
     removeTree: (id: string) => cur.removeTree(id),
-    onChanged: (cb: () => void) => { const a = local.onChanged(cb); const b = account.onChanged(cb); return () => { a(); b(); }; },
+    onChanged: (cb: () => void) => {
+      const a = local.onChanged(cb);
+      const b = account.onChanged(cb);
+      return () => {
+        a();
+        b();
+      };
+    },
   };
   return port;
 }
 /** The account tree: its own "Other bookmarks" id and node ids (Chrome's ids are unique within a profile). */
 function accountTree(): FakeBookmarkPort {
   const t = new FakeBookmarkPort();
-  t.root = { id: '0', title: '', children: [{ id: '1', title: 'Bookmarks bar', children: [] }, { id: '3', title: 'Other bookmarks', children: [] }] };
+  t.root = {
+    id: '0',
+    title: '',
+    children: [
+      { id: '1', title: 'Bookmarks bar', children: [] },
+      { id: '3', title: 'Other bookmarks', children: [] },
+    ],
+  };
   t.otherId = async () => '3';
   (t as unknown as { nextId: number }).nextId = 5000;
   return t;
 }
 
 describe('M4-R40: a Chrome sign-in or sign-out switches the Tabchef folder under the base', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('a project synced only to the local folder survives signing in to an account that syncs other projects', async () => {
     const localA = new FakeBookmarkPort();
@@ -849,7 +1093,11 @@ describe('M4-R40: a Chrome sign-in or sign-out switches the Tabchef folder under
     const r = await a.sync.syncNow();
     // `one` was never in the account folder: nothing deleted it, so it must not be removed here.
     expect(await a.get(one.id)).toMatchObject({ keep: true, name: 'one' });
-    expect(folders(account).map((p) => p.id).sort()).toEqual([bee.id, one.id].sort());
+    expect(
+      folders(account)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([bee.id, one.id].sort());
     expect(await a.get(bee.id)).toMatchObject({ keep: true, name: 'bee' });
     expect(r.ignored).toEqual([]);
     expect(await notes(a)).toEqual([expect.stringMatching(/different Tabchef bookmark folder/)]); // the switch is reported
@@ -866,7 +1114,9 @@ describe('M4-R40: a Chrome sign-in or sign-out switches the Tabchef folder under
     await a.sync.syncNow();
     expect(folders(account).map((p) => p.id)).toEqual([one.id]);
     const two = await a.keep('two');
-    await a.edit(one.id, (x) => { x.name = 'One renamed'; });
+    await a.edit(one.id, (x) => {
+      x.name = 'One renamed';
+    });
     await a.sync.syncNow(); // both reach the account folder
     expect(folders(account).find((p) => p.id === one.id)?.name).toBe('One renamed');
     view.use(localA); // signs out: the account bookmarks leave the device; the old local folder is found again
@@ -875,12 +1125,17 @@ describe('M4-R40: a Chrome sign-in or sign-out switches the Tabchef folder under
     expect(await a.get(one.id)).toMatchObject({ keep: true, name: 'One renamed' });
     expect(r.ignored).toEqual([]);
     // the switch is reported, after the missing folder the sign-in found
-    expect(await notes(a)).toEqual([expect.stringMatching(/was missing/), expect.stringMatching(/different Tabchef bookmark folder/)]);
+    expect(await notes(a)).toEqual([
+      expect.stringMatching(/was missing/),
+      expect.stringMatching(/different Tabchef bookmark folder/),
+    ]);
   });
 });
 
 describe('M4-R40: the base is bound to the Tabchef folder it was made against', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   const SWITCHED = /different Tabchef bookmark folder/;
 
   it('records the folder with the base; the same folder again is no switch, and a delete from another device still applies', async () => {
@@ -924,7 +1179,10 @@ describe('M4-R40: the base is bound to the Tabchef folder it was made against', 
     await a.sync.syncNow();
     const create = account.create.bind(account);
     let fail = true;
-    account.create = async (q) => { if (fail && q.title === 'one') throw new Error('quota'); return create(q); };
+    account.create = async (q) => {
+      if (fail && q.title === 'one') throw new Error('quota');
+      return create(q);
+    };
     view.use(account);
     const r = await a.sync.syncNow();
     expect(r.ignored).toEqual([expect.stringContaining('quota')]);
@@ -946,7 +1204,10 @@ describe('M4-R40: the base is bound to the Tabchef folder it was made against', 
     await b.sync.syncNow();
     // trip's metadata hand-edited in the account folder: unreadable there.
     const meta = rootOf(account)!.children!.find((c) => c.title === 'trip')!.children![0]!;
-    await account.update(meta.id, { title: meta.title, url: toFolder({ ...toSynced(trip), id: 'manual-project:other' }).children![0]!.url! });
+    await account.update(meta.id, {
+      title: meta.title,
+      url: toFolder({ ...toSynced(trip), id: 'manual-project:other' }).children![0]!.url!,
+    });
     const one = await a.keep('one');
     await a.sync.syncNow();
     view.use(account);
@@ -961,7 +1222,9 @@ describe('M4-R40: the base is bound to the Tabchef folder it was made against', 
 });
 
 describe('M4-R42: an empty project folder is not unreadable', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('an empty folder beside the real one (left by a worker or Chrome quitting mid-create) does not hold a remote delete', async () => {
     const tree = new FakeBookmarkPort();
@@ -980,7 +1243,9 @@ describe('M4-R42: an empty project folder is not unreadable', () => {
 });
 
 describe('M4-R42: the metadata bookmark never becomes a saved tab', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('a tab opened from that bookmark that joins a kept project does not enter the synced saved list', async () => {
     const tree = new FakeBookmarkPort();
@@ -988,12 +1253,16 @@ describe('M4-R42: the metadata bookmark never becomes a saved tab', () => {
     const p = await a.keep('taxes');
     await a.sync.syncNow();
     const meta = rootOf(tree)!.children![0]!.children![0]!.url!;
-    await a.edit(p.id, (x) => { x.saved!.tabs.push({ url: meta, title: "Tabchef project data (don't edit)" }); });
+    await a.edit(p.id, (x) => {
+      x.saved!.tabs.push({ url: meta, title: "Tabchef project data (don't edit)" });
+    });
     expect((await a.sync.syncNow()).ignored).toEqual([]);
     const writes = tree.writes();
     expect(await a.sync.syncNow()).toEqual({ merged: 0, conflicts: [], ignored: [] }); // no flip-flop
     expect(tree.writes()).toBe(writes);
-    expect(rootOf(tree)!.children![0]!.children!.filter((c) => c.url?.startsWith('https://tabchef.invalid/'))).toHaveLength(1);
+    expect(
+      rootOf(tree)!.children![0]!.children!.filter((c) => c.url?.startsWith('https://tabchef.invalid/')),
+    ).toHaveLength(1);
     expect(folders(tree)[0]!.groups.flatMap((g) => g.tabs.map((t) => t.url))).toEqual([B, A]);
     expect((await a.get(p.id))!.saved!.tabs.map((t) => t.url)).toContain(meta); // the open tab stays in the local list
   });
@@ -1001,8 +1270,20 @@ describe('M4-R42: the metadata bookmark never becomes a saved tab', () => {
 
 // M4-R44: Close and save on one device must not remove, on every device, a saved URL added on another.
 describe('M4-R44: Close and save keeps a URL added on another device', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
-  const tab = (id: number, url: string) => ({ id, windowId: 1, url, title: url, pinned: false, incognito: false, discarded: false, active: false, audible: false });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+  const tab = (id: number, url: string) => ({
+    id,
+    windowId: 1,
+    url,
+    title: url,
+    pinned: false,
+    incognito: false,
+    discarded: false,
+    active: false,
+    audible: false,
+  });
 
   for (const action of ['closeAndSave', 'closeAndArchive'] as const) {
     it(`A's list is [A, B, C] with C added on B and open nowhere; ${action} on A keeps C on both devices`, async () => {
@@ -1016,7 +1297,9 @@ describe('M4-R44: Close and save keeps a URL added on another device', () => {
       await a.svc.targets(await a.port.snapshot());
       await a.sync.syncNow();
       await b.sync.syncNow();
-      await b.edit(id, (x) => { x.saved!.tabs.push({ url: C, title: 'C' }); }); // added on B
+      await b.edit(id, (x) => {
+        x.saved!.tabs.push({ url: C, title: 'C' });
+      }); // added on B
       await b.sync.syncNow();
       await a.sync.syncNow();
       a.clock.now += 1_000;
@@ -1037,8 +1320,11 @@ describe('M4-R44: Close and save keeps a URL added on another device', () => {
 // is missing, the sync writes into a new one; a project it does not write there (a failed write, an unreadable saved
 // list, metadata over 8 KB) must keep no base, or the next sync reads "base, no folder, unchanged" as a remote delete.
 describe('M4-R45: a rootMissing sync keeps no base for a project it did not write into the new folder', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
-  const baseOf = (d: { local: { data: Map<string, unknown> } }) => (d.local.data.get(SYNC_BASE_KEY) ?? {}) as Record<string, unknown>;
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+  const baseOf = (d: { local: { data: Map<string, unknown> } }) =>
+    (d.local.data.get(SYNC_BASE_KEY) ?? {}) as Record<string, unknown>;
 
   it('the folder create fails once; the next sync writes the project instead of deleting it', async () => {
     const tree = new FakeBookmarkPort();
@@ -1048,7 +1334,10 @@ describe('M4-R45: a rootMissing sync keeps no base for a project it did not writ
     await tree.removeTree(rootOf(tree)!.id);
     const create = tree.create.bind(tree);
     let fail = true;
-    tree.create = async (q) => { if (fail && q.title === 'taxes') throw new Error('boom'); return create(q); };
+    tree.create = async (q) => {
+      if (fail && q.title === 'taxes') throw new Error('boom');
+      return create(q);
+    };
     const r = await d.sync.syncNow();
     expect(r.ignored).toEqual([expect.stringContaining('boom')]);
     expect(await notes(d)).toEqual([expect.stringMatching(/was missing/)]);
@@ -1085,7 +1374,11 @@ describe('M4-R45: a rootMissing sync keeps no base for a project it did not writ
     expect(r2.conflicts).toEqual([]);
     expect(r2.ignored).toEqual([]);
     expect(content([await d.get(p.id), await d.get(q.id)])).toEqual([toSynced(p), toSynced(q)]);
-    expect(folders(tree).map((f) => f.id).sort()).toEqual([p.id, q.id].sort());
+    expect(
+      folders(tree)
+        .map((f) => f.id)
+        .sort(),
+    ).toEqual([p.id, q.id].sort());
   });
 
   it('sibling (unsynced): a project whose saved list is unreadable during the rootMissing sync is not deleted once it can be read', async () => {
@@ -1096,7 +1389,12 @@ describe('M4-R45: a rootMissing sync keeps no base for a project it did not writ
     await a.sync.syncNow();
     await tree.removeTree(rootOf(tree)!.id);
     // taxes' stored saved list is corrupted; a new worker reads it (the store drops it).
-    a.local.data.set(PROJECTS_KEY, (a.local.data.get(PROJECTS_KEY) as Project[]).map((x) => (x.id === p.id ? { ...x, saved: { tabs: 'broken', at: 1 } } : x)));
+    a.local.data.set(
+      PROJECTS_KEY,
+      (a.local.data.get(PROJECTS_KEY) as Project[]).map((x) =>
+        x.id === p.id ? { ...x, saved: { tabs: 'broken', at: 1 } } : x,
+      ),
+    );
     const a2 = device(tree);
     for (const [k, v] of a.local.data) a2.local.data.set(k, structuredClone(v));
     const r = await a2.sync.syncNow(); // rootMissing: trip is written into a new folder, taxes is skipped
@@ -1104,7 +1402,9 @@ describe('M4-R45: a rootMissing sync keeps no base for a project it did not writ
     expect(await notes(a2)).toEqual([expect.stringMatching(/was missing/)]);
     expect(baseOf(a2)).not.toHaveProperty(p.id);
     // The same saved list stored again (close and save, a pass): content equal to the old base.
-    await a2.edit(p.id, (x) => { x.saved = structuredClone(p.saved); });
+    await a2.edit(p.id, (x) => {
+      x.saved = structuredClone(p.saved);
+    });
     const r2 = await a2.sync.syncNow();
     expect(r2.conflicts).toEqual([]);
     expect(await a2.get(p.id)).toMatchObject({ keep: true });
@@ -1118,12 +1418,16 @@ describe('M4-R45: a rootMissing sync keeps no base for a project it did not writ
     await d.keep('trip');
     await d.sync.syncNow();
     await tree.removeTree(rootOf(tree)!.id);
-    await d.edit(p.id, (x) => { x.syncExtra = { blob: 'x'.repeat(9000) }; });
+    await d.edit(p.id, (x) => {
+      x.syncExtra = { blob: 'x'.repeat(9000) };
+    });
     const r = await d.sync.syncNow(); // rootMissing: trip is written, taxes is skipped (too large)
     expect(r.ignored).toEqual([expect.stringContaining(p.id)]);
     expect(await notes(d)).toEqual([expect.stringMatching(/was missing/)]);
     expect(baseOf(d)).not.toHaveProperty(p.id);
-    await d.edit(p.id, (x) => { delete x.syncExtra; }); // back to its old content
+    await d.edit(p.id, (x) => {
+      delete x.syncExtra;
+    }); // back to its old content
     const r2 = await d.sync.syncNow();
     expect(r2.conflicts).toEqual([]);
     expect(await d.get(p.id)).toMatchObject({ keep: true });
@@ -1146,7 +1450,9 @@ describe('M4-R45: a rootMissing sync keeps no base for a project it did not writ
     expect(baseOf(a2)).toHaveProperty(p.id);
     await a2.sync.syncNow(); // still unreadable: base still kept (the delete marker)
     expect(baseOf(a2)).toHaveProperty(p.id);
-    await a2.edit(p.id, (x) => { x.saved = structuredClone(p.saved); });
+    await a2.edit(p.id, (x) => {
+      x.saved = structuredClone(p.saved);
+    });
     await a2.sync.syncNow();
     expect(await a2.get(p.id)).toBeUndefined();
   });
@@ -1156,15 +1462,24 @@ describe('M4-R45: a rootMissing sync keeps no base for a project it did not writ
     const d = device(tree);
     const p = await d.keep('taxes');
     await d.sync.syncNow();
-    await d.edit(p.id, (x) => { x.saved!.tabs.push({ url: C, title: 'C' }); });
+    await d.edit(p.id, (x) => {
+      x.saved!.tabs.push({ url: C, title: 'C' });
+    });
     const create = tree.create.bind(tree);
     let fail = true;
-    tree.create = async (q) => { if (fail && q.url === C) throw new Error('boom'); return create(q); };
+    tree.create = async (q) => {
+      if (fail && q.url === C) throw new Error('boom');
+      return create(q);
+    };
     expect((await d.sync.syncNow()).ignored).toEqual([expect.stringContaining('boom')]);
     expect(baseOf(d)[p.id]).toEqual(toSynced(p));
     fail = false;
     expect((await d.sync.syncNow()).ignored).toEqual([]);
-    expect(folders(tree)[0]!.groups.flatMap((g) => g.tabs.map((t) => t.url)).sort()).toEqual([A, B, C].sort());
+    expect(
+      folders(tree)[0]!
+        .groups.flatMap((g) => g.tabs.map((t) => t.url))
+        .sort(),
+    ).toEqual([A, B, C].sort());
   });
 });
 
@@ -1172,8 +1487,12 @@ describe('M4-R45: a rootMissing sync keeps no base for a project it did not writ
 // must still be listed after the echo sync that every changing sync triggers, and after a later sync that changes
 // something else. Shape-agnostic: the text only has to be somewhere in the status the Projects page reads.
 describe('M4-R46: one-time sync reports outlive the next sync', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
-  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const shown = async (d: ReturnType<typeof device>) => JSON.stringify(await d.sync.status());
   const KEPT = /kept the edit/;
 
@@ -1184,7 +1503,9 @@ describe('M4-R46: one-time sync reports outlive the next sync', () => {
     const edited = await d.keep('edited');
     await d.sync.setEnabled(true);
     await vi.advanceTimersByTimeAsync(10_000); // first sync and its echo settle
-    await d.edit(edited.id, (x) => { x.name = 'Edited here'; });
+    await d.edit(edited.id, (x) => {
+      x.name = 'Edited here';
+    });
     await tree.removeTree(rootOf(tree)!.children![0]!.id); // the user deletes the folder by hand meanwhile
     await vi.advanceTimersByTimeAsync(2_100); // the debounced sync: conflict, edit written back
     expect(await shown(d)).toMatch(KEPT);
@@ -1228,10 +1549,14 @@ describe('M4-R46: one-time sync reports outlive the next sync', () => {
     const edited = await d.keep('edited');
     const other = await d.keep('other');
     await d.sync.syncNow();
-    await d.edit(edited.id, (x) => { x.name = 'Edited here'; });
+    await d.edit(edited.id, (x) => {
+      x.name = 'Edited here';
+    });
     await tree.removeTree(rootOf(tree)!.children!.find((c) => c.title === 'edited')!.id);
     expect((await d.sync.syncNow()).conflicts).toEqual([expect.stringMatching(KEPT)]);
-    await d.edit(other.id, (x) => { x.name = 'Other renamed'; }); // e.g. a tab pass refreshing a saved list
+    await d.edit(other.id, (x) => {
+      x.name = 'Other renamed';
+    }); // e.g. a tab pass refreshing a saved list
     expect((await d.sync.syncNow()).merged).toBe(1);
     expect(await shown(d)).toMatch(KEPT); // fails at f1653cd, and under "keep the last report when nothing changed"
   });
@@ -1242,12 +1567,18 @@ describe('M4-R46: one-time sync reports outlive the next sync', () => {
     const edited = await d.keep('edited');
     const other = await d.keep('other');
     await d.sync.syncNow();
-    await d.edit(edited.id, (x) => { x.name = 'Edited here'; });
+    await d.edit(edited.id, (x) => {
+      x.name = 'Edited here';
+    });
     await tree.removeTree(rootOf(tree)!.children!.find((c) => c.title === 'edited')!.id);
     await d.sync.syncNow();
-    await d.edit(other.id, (x) => { x.name = 'Other renamed'; });
+    await d.edit(other.id, (x) => {
+      x.name = 'Other renamed';
+    });
     const children = tree.children.bind(tree);
-    tree.children = async () => { throw new Error('bookmarks unavailable'); };
+    tree.children = async () => {
+      throw new Error('bookmarks unavailable');
+    };
     await expect(d.sync.syncNow()).rejects.toThrow(/unavailable/);
     tree.children = children;
     const s = await shown(d);
@@ -1278,7 +1609,11 @@ describe('M4-R46: one-time sync reports outlive the next sync', () => {
     await d.keep('taxes');
     await d.sync.syncNow();
     await tree.create({ parentId: rootOf(tree)!.id, title: 'odd' });
-    await tree.create({ parentId: rootOf(tree)!.children!.find((c) => c.title === 'odd')!.id, title: 'x', url: 'https://x.example/' });
+    await tree.create({
+      parentId: rootOf(tree)!.children!.find((c) => c.title === 'odd')!.id,
+      title: 'x',
+      url: 'https://x.example/',
+    });
     await d.sync.syncNow();
     const first = await shown(d);
     await d.sync.syncNow();
@@ -1288,7 +1623,9 @@ describe('M4-R46: one-time sync reports outlive the next sync', () => {
 });
 
 describe('M4-R46: dismissing the sync notes', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('dismiss clears the notes the page showed; a later sync with nothing new keeps them cleared', async () => {
     const tree = new FakeBookmarkPort();
@@ -1329,10 +1666,14 @@ describe('M4-R46: dismissing the sync notes', () => {
     await d.sync.syncNow();
     const upTo = Math.max(...(await d.sync.status()).notices!.map((n) => n.at)); // the page loads
     d.clock.now += 1_000;
-    await d.edit(edited.id, (x) => { x.name = 'Edited here'; });
+    await d.edit(edited.id, (x) => {
+      x.name = 'Edited here';
+    });
     await tree.removeTree(rootOf(tree)!.children!.find((c) => c.title === 'edited')!.id);
     await d.sync.syncNow(); // a kept edit, after the page loaded
-    expect((await d.sync.dismiss(upTo)).notices).toEqual([{ at: d.clock.now, text: expect.stringMatching(/kept the edit/) }]);
+    expect((await d.sync.dismiss(upTo)).notices).toEqual([
+      { at: d.clock.now, text: expect.stringMatching(/kept the edit/) },
+    ]);
   });
 
   it('keeps the newest 20 notes', async () => {
@@ -1404,8 +1745,20 @@ describe('M4-R49: readFolders tells unreadable folders apart', () => {
 
 // M4-R51: Keep off → on within the sync debounce must not read as a removal.
 describe('M4-R51: Keep off then on never deletes a synced saved tab from every device', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
-  const tab = (id: number, url: string) => ({ id, windowId: 1, url, title: url, pinned: false, incognito: false, discarded: false, active: false, audible: false });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+  const tab = (id: number, url: string) => ({
+    id,
+    windowId: 1,
+    url,
+    title: url,
+    pinned: false,
+    incognito: false,
+    discarded: false,
+    active: false,
+    audible: false,
+  });
   const urlsOf = async (d: ReturnType<typeof device>, id: string) => (await d.get(id))?.saved?.tabs.map((t) => t.url);
 
   /** B creates Taxes with A, B open; both sync; A adds C (never open on B); both sync: B's list is [A, B, C]. */
@@ -1420,7 +1773,9 @@ describe('M4-R51: Keep off then on never deletes a synced saved tab from every d
     await b.svc.targets(await b.port.snapshot());
     await b.sync.syncNow();
     await a.sync.syncNow();
-    await a.edit(id, (x) => { x.saved!.tabs.push({ url: C, title: 'C' }); });
+    await a.edit(id, (x) => {
+      x.saved!.tabs.push({ url: C, title: 'C' });
+    });
     await a.sync.syncNow();
     await b.sync.syncNow();
     b.clock.now += 1_000;
@@ -1489,14 +1844,29 @@ describe('M4-R51: Keep off then on never deletes a synced saved tab from every d
 // A saved tab records its Chrome group's title, and a project's tabs sit in the project's own group: they are written
 // loose in the project folder, never in a subfolder repeating its name (1.6.0 did: Media / Media / tabs).
 describe("ProjectSync: a project's own group is its folder", () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
-  const tabsOf = (tree: FakeBookmarkPort, title: string) => rootOf(tree)!.children!.find((f) => f.title === title)!.children!.slice(1).map((c) => c.url ?? c.title);
+  const tabsOf = (tree: FakeBookmarkPort, title: string) =>
+    rootOf(tree)!
+      .children!.find((f) => f.title === title)!
+      .children!.slice(1)
+      .map((c) => c.url ?? c.title);
 
   it('a Manual project: its tabs in its own group are written loose, and a 1.6.0 folder is flattened once', async () => {
     const tree = new FakeBookmarkPort();
     const d = device(tree);
-    const p = await d.keep('media', { name: 'Media', saved: { tabs: [{ url: A, title: 'A', group: 'Media' }, { url: B, title: 'B', group: 'Other' }], at: 1 } });
+    const p = await d.keep('media', {
+      name: 'Media',
+      saved: {
+        tabs: [
+          { url: A, title: 'A', group: 'Media' },
+          { url: B, title: 'B', group: 'Other' },
+        ],
+        at: 1,
+      },
+    });
     await d.sync.syncNow();
     expect(tabsOf(tree, 'Media')).toEqual(['Other', A]);
     // As 1.6.0 wrote it: the project's own group as a subfolder.
@@ -1504,7 +1874,9 @@ describe("ProjectSync: a project's own group is its folder", () => {
     const loose = folder.children!.find((c) => c.url === A)!;
     await tree.remove(loose.id);
     await tree.create({ parentId: folder.id, title: 'Media' });
-    const sub = rootOf(tree)!.children!.find((f) => f.title === 'Media')!.children!.find((c) => c.title === 'Media' && !c.url)!;
+    const sub = rootOf(tree)!
+      .children!.find((f) => f.title === 'Media')!
+      .children!.find((c) => c.title === 'Media' && !c.url)!;
     await tree.create({ parentId: sub.id, title: 'A', url: A });
     // ...and its base (1.6.0 made it with the same toSynced).
     const nested = fromFolder(rootOf(tree)!.children!.find((f) => f.title === 'Media')! as FolderNode) as SyncedProject;
@@ -1520,7 +1892,10 @@ describe("ProjectSync: a project's own group is its folder", () => {
   it('a 1.6.0 device writing the nested folder again: the two converge on the flat one', async () => {
     const tree = new FakeBookmarkPort();
     const d = device(tree);
-    const p = await d.keep('media', { name: 'Media', saved: { tabs: [{ url: A, title: 'A', group: 'Media' }], at: 1 } });
+    const p = await d.keep('media', {
+      name: 'Media',
+      saved: { tabs: [{ url: A, title: 'A', group: 'Media' }], at: 1 },
+    });
     await d.sync.syncNow();
     const folder = rootOf(tree)!.children!.find((f) => f.title === 'Media')!;
     await tree.remove(folder.children!.find((c) => c.url === A)!.id);
@@ -1535,12 +1910,29 @@ describe("ProjectSync: a project's own group is its folder", () => {
   it("a rule project: its tabs in its own group (its recipe's title) are written loose", async () => {
     const tree = new FakeBookmarkPort();
     const config: Config = { ...defaultConfig(), recipes: builtinRecipeRefs({ 'jira-ticket-title': true }) };
-    config.recipes = config.recipes.map((r) => (r.id === 'jira-ticket-title' ? { ...r, params: { titleFormat: '{key} · {summary}' } } : r));
+    config.recipes = config.recipes.map((r) =>
+      r.id === 'jira-ticket-title' ? { ...r, params: { titleFormat: '{key} · {summary}' } } : r,
+    );
     const d = device(tree, { config });
     const def = d.program.projects!.find((x) => x.recipeId === 'jira-ticket-title')!;
     const p: Project = {
-      id: 'jira-ticket-title:ABC-1', recipeId: 'jira-ticket-title', key: 'ABC-1', summary: 'Login fails', keep: true, createdAt: 1, updatedAt: 1,
-      manual: [], excluded: [], linked: [], saved: { tabs: [{ url: A, title: 'A', group: 'ABC-1 · Login fails' }, { url: B, title: 'B' }], at: 1 },
+      id: 'jira-ticket-title:ABC-1',
+      recipeId: 'jira-ticket-title',
+      key: 'ABC-1',
+      summary: 'Login fails',
+      keep: true,
+      createdAt: 1,
+      updatedAt: 1,
+      manual: [],
+      excluded: [],
+      linked: [],
+      saved: {
+        tabs: [
+          { url: A, title: 'A', group: 'ABC-1 · Login fails' },
+          { url: B, title: 'B' },
+        ],
+        at: 1,
+      },
     };
     expect(projectGroupTitle(def, p)).toBe('ABC-1 · Login fails');
     await d.store.put(p);

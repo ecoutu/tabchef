@@ -6,7 +6,10 @@ import { tabBarOrder, urlOf } from './helpers';
 
 /** A saved tab list (M4 T7) of the tabs `ids`, in tab-bar order, each with its Chrome group's title. */
 export function savedTabs(snap: Snapshot, ids: Set<number>): SavedTab[] {
-  return tabBarOrder(snap, snap.tabs.filter((t) => ids.has(t.id))).map((t) => {
+  return tabBarOrder(
+    snap,
+    snap.tabs.filter((t) => ids.has(t.id)),
+  ).map((t) => {
     const group = t.groupId === -1 ? undefined : snap.groups.find((g) => g.id === t.groupId)?.title;
     return { url: urlOf(t), title: t.title, ...(group && { group }), ...(t.pinned && { pinned: true }) };
   });
@@ -24,7 +27,11 @@ export function growFrozen(saved: SavedTab[], open: SavedTab[], key: (url: strin
   for (const t of open) {
     const i = list.findIndex((x) => key(x.url) === key(t.url));
     if (i >= 0) {
-      if (after < 0 && lead.length) { list.splice(i, 0, ...lead); after = i + lead.length; lead = []; } else after = i;
+      if (after < 0 && lead.length) {
+        list.splice(i, 0, ...lead);
+        after = i + lead.length;
+        lead = [];
+      } else after = i;
     } else if (after >= 0) list.splice(++after, 0, t);
     else if (!lead.some((x) => key(x.url) === key(t.url))) lead.push(t);
   }
@@ -36,7 +43,12 @@ export function growFrozen(saved: SavedTab[], open: SavedTab[], key: (url: strin
  * previous pass (`wasMember`, M4-R43): such an entry leaves anyway, so a claim by key only places the new URL and keeps
  * its saved group, never decides which URLs stay. Every exact match is made first.
  */
-function claimSaved(saved: SavedTab[], open: SavedTab[], key: (url: string) => string, wasMember: (url: string) => boolean): (number | undefined)[] {
+function claimSaved(
+  saved: SavedTab[],
+  open: SavedTab[],
+  key: (url: string) => string,
+  wasMember: (url: string) => boolean,
+): (number | undefined)[] {
   const taken = new Set<number>();
   const out: (number | undefined)[] = open.map(() => undefined);
   for (const match of [keyOf, key]) {
@@ -58,7 +70,12 @@ function claimSaved(saved: SavedTab[], open: SavedTab[], key: (url: string) => s
  * saved URL whose tab was a member at the previous pass and is gone leaves, and every other saved URL stays at its
  * place. Used by the pass and by Close and save (M4-R44), so both record the same list.
  */
-export function refreshSaved(saved: SavedTab[], open: SavedTab[], before: Map<string, string> | undefined, key: (url: string) => string): SavedTab[] {
+export function refreshSaved(
+  saved: SavedTab[],
+  open: SavedTab[],
+  before: Map<string, string> | undefined,
+  key: (url: string) => string,
+): SavedTab[] {
   const claim = claimSaved(saved, open, key, (u) => before?.has(keyOf(u)) ?? false);
   const current = open.map((t, i) => {
     const s = claim[i] === undefined ? undefined : saved[claim[i]];

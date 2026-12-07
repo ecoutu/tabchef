@@ -16,12 +16,24 @@
   const closes = $derived(result.closes.slice(0, SHOWN));
   let apply = $state<HTMLButtonElement>();
 
-  onMount(() => { apply?.focus(); });
+  onMount(() => {
+    apply?.focus();
+  });
 </script>
 
 <div class="backdrop">
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="preview-title" tabindex="-1"
-    onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } }}>
+  <div
+    class="dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="preview-title"
+    tabindex="-1"
+    onkeydown={(e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+      }
+    }}>
     <h2 id="preview-title">Preview</h2>
     <p class="summary">{previewText(result)}</p>
     {#if result.dryRun}<p class="note">Dry run is on: nothing would really move or close.</p>{/if}
@@ -31,7 +43,10 @@
       <h3>Moves</h3>
       <ul>
         {#each moves as m, i (`${m.tabId}|${i}`)}
-          <li>{m.title || 'Untitled tab'}: {place(m.from)} → {place(m.to)}{#if m.dryRun} <span class="dry">{DRY}</span>{/if}</li>
+          <li>
+            {m.title || 'Untitled tab'}: {place(m.from)} → {place(m.to)}{#if m.dryRun}
+              <span class="dry">{DRY}</span>{/if}
+          </li>
         {/each}
       </ul>
       {#if result.moves.length > SHOWN}<p class="note">and {result.moves.length - SHOWN} more</p>{/if}
@@ -40,7 +55,10 @@
       <h3>Closes</h3>
       <ul>
         {#each closes as c, i (`${c.tabId}|${i}`)}
-          <li>{c.title || 'Untitled tab'}: closes after {delay(c.afterMs)}{#if c.dryRun} <span class="dry">{DRY}</span>{/if}</li>
+          <li>
+            {c.title || 'Untitled tab'}: closes after {delay(c.afterMs)}{#if c.dryRun}
+              <span class="dry">{DRY}</span>{/if}
+          </li>
         {/each}
       </ul>
       {#if result.closes.length > SHOWN}<p class="note">and {result.closes.length - SHOWN} more</p>{/if}
@@ -53,14 +71,58 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.35); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
-  .dialog { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 16px; width: min(560px, 100%); max-height: 80vh; overflow: auto; }
-  h2 { font-size: 16px; margin: 0 0 8px; }
-  h3 { font-size: 13px; margin: 12px 0 4px; color: var(--muted); }
-  .summary { font-weight: 600; margin: 0 0 6px; }
-  .note { color: var(--muted); margin: 2px 0; }
-  ul { margin: 0; padding-left: 18px; }
-  li { overflow-wrap: anywhere; }
-  .dry { color: var(--muted); font-style: italic; }
-  .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgb(0 0 0 / 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 10;
+  }
+  .dialog {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    width: min(560px, 100%);
+    max-height: 80vh;
+    overflow: auto;
+  }
+  h2 {
+    font-size: 16px;
+    margin: 0 0 8px;
+  }
+  h3 {
+    font-size: 13px;
+    margin: 12px 0 4px;
+    color: var(--muted);
+  }
+  .summary {
+    font-weight: 600;
+    margin: 0 0 6px;
+  }
+  .note {
+    color: var(--muted);
+    margin: 2px 0;
+  }
+  ul {
+    margin: 0;
+    padding-left: 18px;
+  }
+  li {
+    overflow-wrap: anywhere;
+  }
+  .dry {
+    color: var(--muted);
+    font-style: italic;
+  }
+  .actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 14px;
+  }
 </style>

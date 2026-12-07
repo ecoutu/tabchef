@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TabHolds } from '../../src/engine/tab-holds';
 
 describe('TabHolds', () => {
-  beforeEach(() => { vi.useFakeTimers(); });
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
   afterEach(() => vi.useRealTimers());
 
   it('holds from start until ms later; expiry calls onExpired once, and only for a hold the planner asked about', async () => {

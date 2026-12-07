@@ -51,16 +51,22 @@ export const issueId = (site: string, key: string) => `${site}/${key}`;
  * The lookup target of rendered `args` on a tab at `url`, or undefined (missing / malformed args, or a query rules
  * cannot name). A jira.issue target is keyed by the tab's host too: the same key on two sites is two issues (M3-R110).
  */
-export function targetOf(query: SourceQueryKind, a: Record<string, string>, url: string): { target: Target; id: string } | undefined {
+export function targetOf(
+  query: SourceQueryKind,
+  a: Record<string, string>,
+  url: string,
+): { target: Target; id: string } | undefined {
   if (query === 'github.pull_request') {
     const [owner, repo, n] = [a.owner?.toLowerCase(), a.repo?.toLowerCase(), a.number]; // M3-R61
-    if (!owner || !repo || !NAME_RE.test(owner) || !NAME_RE.test(repo) || !n || !/^[1-9]\d{0,9}$/.test(n)) return undefined;
+    if (!owner || !repo || !NAME_RE.test(owner) || !NAME_RE.test(repo) || !n || !/^[1-9]\d{0,9}$/.test(n))
+      return undefined;
     const pr = { owner, repo, number: Number(n) };
     return { target: { pr }, id: prKey(pr) };
   }
   if (query === 'github.issue') {
     const [owner, repo, n] = [a.owner?.toLowerCase(), a.repo?.toLowerCase(), a.number]; // M3-R61
-    if (!owner || !repo || !NAME_RE.test(owner) || !NAME_RE.test(repo) || !n || !/^[1-9]\d{0,9}$/.test(n)) return undefined;
+    if (!owner || !repo || !NAME_RE.test(owner) || !NAME_RE.test(repo) || !n || !/^[1-9]\d{0,9}$/.test(n))
+      return undefined;
     const ghIssue = { owner, repo, number: Number(n) };
     return { target: { ghIssue }, id: issueKey(ghIssue) };
   }
@@ -114,6 +120,9 @@ export const heldAfterError = (st: ConnectionStatus | undefined, now: number): b
  * every tab change: without this an outage is asked every few seconds while the user browses. The alarms keep asking.
  */
 export const SERVER_ERROR_HOLD_MS = 30_000;
-export const detailOf = (r: { retryAt?: number; sso?: { org: string; url: string } }): IssueFailureDetail =>
-  ({ ...(r.retryAt !== undefined && { retryAt: r.retryAt }), ...(r.sso && { sso: r.sso }) });
-export const chunks = <T>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+export const detailOf = (r: { retryAt?: number; sso?: { org: string; url: string } }): IssueFailureDetail => ({
+  ...(r.retryAt !== undefined && { retryAt: r.retryAt }),
+  ...(r.sso && { sso: r.sso }),
+});
+export const chunks = <T>(xs: T[], n: number): T[][] =>
+  Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));

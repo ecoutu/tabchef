@@ -17,7 +17,13 @@ const FONTS = resolve(import.meta.dirname, 'fonts');
 export interface Captions {
   screenshots: { file: string; headline: string; sub: string }[];
   smallTile: { chips: string[] };
-  marquee: { tagline: string; ruleLabel: string; before: string; after: string; legend: { duplicate: string; finished: string } };
+  marquee: {
+    tagline: string;
+    ruleLabel: string;
+    before: string;
+    after: string;
+    legend: { duplicate: string; finished: string };
+  };
 }
 
 /** The faces the kit uses, by family and weight; each must load or the render fails (generate.ts checks). */
@@ -32,8 +38,11 @@ export const FACES: [family: string, file: string, weight: number][] = [
   ['IBM Plex Mono', 'ibm-plex-mono-latin-500-normal.woff2', 500],
 ];
 
-const fontCss = (): string => FACES.map(([family, file, weight]) => `@font-face { font-family: "${family}"; font-weight: ${weight};
-  font-style: normal; src: url(data:font/woff2;base64,${readFileSync(join(FONTS, file)).toString('base64')}) format("woff2"); }`).join('\n');
+const fontCss = (): string =>
+  FACES.map(
+    ([family, file, weight]) => `@font-face { font-family: "${family}"; font-weight: ${weight};
+  font-style: normal; src: url(data:font/woff2;base64,${readFileSync(join(FONTS, file)).toString('base64')}) format("woff2"); }`,
+  ).join('\n');
 
 /** Escapes text for HTML and SVG: element text, and attribute values in double or single quotes (the data-* JSON). */
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -50,8 +59,15 @@ const GROUND = '#ECEEF1';
 const ACCENT = '#E8620C';
 /** Chrome's tab group colors (light theme). */
 const GROUP_COLORS: Record<string, string> = {
-  grey: '#5F6368', blue: '#1A73E8', red: '#D93025', yellow: '#F9AB00', green: '#188038', pink: '#D01884',
-  purple: '#9334E6', cyan: '#007B83', orange: '#FA903E',
+  grey: '#5F6368',
+  blue: '#1A73E8',
+  red: '#D93025',
+  yellow: '#F9AB00',
+  green: '#188038',
+  pink: '#D01884',
+  purple: '#9334E6',
+  cyan: '#007B83',
+  orange: '#FA903E',
 };
 
 export function page(body: string, { width, height }: { width: number; height: number }): string {
@@ -103,7 +119,13 @@ function tabStrip(strip: TabStripGroup[], { left, top, width }: { left: number; 
   const items = strip.flatMap((g) => {
     const c = GROUP_COLORS[g.color] ?? GROUP_COLORS.grey;
     const chip = g.title ? [`<span class="chip" style="background:${c}">${esc(g.title)}</span>`] : [];
-    return [...chip, ...g.tabs.map((t, i) => `<span class="tab${i === 0 && g === strip[0] ? ' active' : ''}" style="width:${tabW}px; --g:${g.title ? c : 'transparent'}"><i></i><b>${esc(t)}</b></span>`)];
+    return [
+      ...chip,
+      ...g.tabs.map(
+        (t, i) =>
+          `<span class="tab${i === 0 && g === strip[0] ? ' active' : ''}" style="width:${tabW}px; --g:${g.title ? c : 'transparent'}"><i></i><b>${esc(t)}</b></span>`,
+      ),
+    ];
   });
   return `<style>
     .strip { position: absolute; left: ${left}px; top: ${top}px; width: ${width}px; height: 52px; border-radius: 12px;
@@ -122,16 +144,23 @@ function tabStrip(strip: TabStripGroup[], { left, top, width }: { left: number; 
 
 export function screenshots(shots: Captures, captions: Captions, brand: Brand): { file: string; html: string }[] {
   const [groups, dup, projects, merged, preview] = captions.screenshots;
-  if (!dup || !groups || !projects || !merged || !preview) throw new Error('store:assets: captions.json needs five screenshots');
+  if (!dup || !groups || !projects || !merged || !preview)
+    throw new Error('store:assets: captions.json needs five screenshots');
   const frame = (body: string) => `<style>${SHOT_CSS}</style>${body}`;
   return [
     {
       file: groups.file,
-      html: frame(copy(groups, brand, 96) + tabStrip(shots.strip, { left: 72, top: 48, width: 1136 })
-        + ui(shots.rules, { top: 160, bottom: 752, zoom: 1.6 })),
+      html: frame(
+        copy(groups, brand, 96) +
+          tabStrip(shots.strip, { left: 72, top: 48, width: 1136 }) +
+          ui(shots.rules, { top: 160, bottom: 752, zoom: 1.6 }),
+      ),
     },
     { file: dup.file, html: frame(copy(dup, brand) + ui(shots.duplicates, { zoom: 1.2 })) },
-    { file: projects.file, html: frame(copy(projects, brand) + ui(shots.projects, { left: 640, right: 1176, zoom: 1.3 })) },
+    {
+      file: projects.file,
+      html: frame(copy(projects, brand) + ui(shots.projects, { left: 640, right: 1176, zoom: 1.3 })),
+    },
     { file: merged.file, html: frame(copy(merged, brand) + ui(shots.merged, { zoom: 1.2 })) },
     { file: preview.file, html: frame(copy(preview, brand) + ui(shots.preview, { zoom: 1.1 })) },
   ];
@@ -150,7 +179,11 @@ const icon = (brand: Brand, x: number, y: number, size: number): string =>
 export function smallTileRule(rule: { url: string; title: string; color: string }): string {
   const text = `match: {url: ${rule.url}}\nactions: [group: {title: ${rule.title}, color: ${rule.color}}]`;
   let same = false;
-  try { same = isDeepStrictEqual(parse(text), parse(marqueeRule(rule))); } catch { /* not YAML: same stays false */ }
+  try {
+    same = isDeepStrictEqual(parse(text), parse(marqueeRule(rule)));
+  } catch {
+    /* not YAML: same stays false */
+  }
   if (!same) throw new Error(`store:assets: the small tile cannot show this rule in two flow-style lines: ${text}`);
   return text;
 }
@@ -167,8 +200,12 @@ export function smallTile(brand: Brand, captions: Captions, ruleYaml: string): s
     ${icon(brand, 36, 36, 115.2)}
     <text data-max="244" x="172" y="88" fill="#FFFFFF" font-family="Bricolage Grotesque" font-weight="800" font-size="44">${esc(brand.name)}</text>
     <text data-max="242" x="174" y="124" fill="#AEB6C2" font-family="IBM Plex Sans" font-size="18">${esc(brand.tagline)}</text>
-    <g data-chips="${chipColors.join(',')}" transform="translate(174 146)">${captions.smallTile.chips.map((c) =>
-      `<text fill="#fff" font-family="IBM Plex Mono" font-size="11" text-anchor="middle" y="14">${esc(c)}</text>`).join('')}</g>
+    <g data-chips="${chipColors.join(',')}" transform="translate(174 146)">${captions.smallTile.chips
+      .map(
+        (c) =>
+          `<text fill="#fff" font-family="IBM Plex Mono" font-size="11" text-anchor="middle" y="14">${esc(c)}</text>`,
+      )
+      .join('')}</g>
     <g transform="translate(36 188)">
       <rect width="368" height="${20 + lines.length * 20}" rx="10" fill="#232931" stroke="#3A424C"/>
       ${lines.map((l, i) => `<text data-max="340" x="14" y="${25 + i * 20}" fill="#E7EAEE" font-family="IBM Plex Mono" font-size="13" xml:space="preserve">${esc(l)}</text>`).join('')}
@@ -178,7 +215,10 @@ export function smallTile(brand: Brand, captions: Captions, ruleYaml: string): s
 
 /** The rule a marquee shows: `rule`'s match and group as YAML, the part of the rule that makes the "after" row's first group. */
 export function marqueeRule(rule: { url: string; title: string; color: string }): string {
-  return stringify({ match: { url: rule.url }, actions: [{ group: { title: rule.title, color: rule.color } }] }).trimEnd();
+  return stringify({
+    match: { url: rule.url },
+    actions: [{ group: { title: rule.title, color: rule.color } }],
+  }).trimEnd();
 }
 
 /** The marquee (1400×560): icon, name, positioning line, a rule as YAML, and the before/after tab rows. */
@@ -187,10 +227,21 @@ export function marquee(brand: Brand, captions: Captions, ruleYaml: string): str
   const lines = ruleYaml.split('\n');
   // Before: three copies of one pull request (one is its Files tab), a finished OAuth callback, a Meet tab whose
   // call ended. 1 = duplicate, 2 = finished. After: grouped by repo in the configured order.
-  const before: [string, number][] = [['acme/api #412', 1], ['Google Meet', 2], ['acme/web', 0], ['acme/api #412 · Files', 1],
-    ['localhost:3000/callback', 2], ['docs: URLPattern', 0], ['acme/api #412', 1], ['acme/web #88', 0]];
-  const after: [string, string, string[]][] = [['api', '#1A73E8', ['acme/api #412']], ['web', '#188038', ['acme/web', 'acme/web #88']],
-    ['docs', '#9334E6', ['URLPattern']]];
+  const before: [string, number][] = [
+    ['acme/api #412', 1],
+    ['Google Meet', 2],
+    ['acme/web', 0],
+    ['acme/api #412 · Files', 1],
+    ['localhost:3000/callback', 2],
+    ['docs: URLPattern', 0],
+    ['acme/api #412', 1],
+    ['acme/web #88', 0],
+  ];
+  const after: [string, string, string[]][] = [
+    ['api', '#1A73E8', ['acme/api #412']],
+    ['web', '#188038', ['acme/web', 'acme/web #88']],
+    ['docs', '#9334E6', ['URLPattern']],
+  ];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="560" viewBox="0 0 1400 560" data-fit>
     <rect width="1400" height="560" fill="${INK}"/>
     ${icon(brand, 80, 76, 92)}
@@ -228,14 +279,18 @@ export function layoutInPage(): string[] {
     t.textContent = s;
     return t;
   };
-  const tabPath = (x: number, w: number, h: number) => `M${x} ${h}V12Q${x} 0 ${x + 12} 0H${x + w - 12}Q${x + w} 0 ${x + w} 12V${h}Z`;
+  const tabPath = (x: number, w: number, h: number) =>
+    `M${x} ${h}V12Q${x} 0 ${x + 12} 0H${x + w - 12}Q${x + w} 0 ${x + w} 12V${h}Z`;
   const MONO = 'IBM Plex Mono';
   const problems: string[] = [];
 
   for (const t of document.querySelectorAll<SVGTextElement>('text[data-max]')) {
     const max = Number(t.dataset.max);
     const length = fit.squeeze(t.getComputedTextLength(), max);
-    if (length !== undefined) { t.setAttribute('textLength', String(length)); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+    if (length !== undefined) {
+      t.setAttribute('textLength', String(length));
+      t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+    }
   }
 
   for (const g of document.querySelectorAll<SVGGElement>('g[data-chips]')) {
@@ -244,7 +299,8 @@ export function layoutInPage(): string[] {
     for (const [i, t] of [...g.querySelectorAll('text')].entries()) {
       const w = Math.max(58, Math.ceil(t.getComputedTextLength()) + 22);
       const r = document.createElementNS(NS, 'rect');
-      for (const [k, v] of Object.entries({ x, width: w, height: 20, rx: 10, fill: colors[i] ?? colors[0]! })) r.setAttribute(k, String(v));
+      for (const [k, v] of Object.entries({ x, width: w, height: 20, rx: 10, fill: colors[i] ?? colors[0]! }))
+        r.setAttribute(k, String(v));
       g.insertBefore(r, t);
       t.setAttribute('x', String(x + w / 2));
       x += w + 6;
@@ -255,7 +311,10 @@ export function layoutInPage(): string[] {
   const row = (g: SVGGElement, room: number, draw: (scale: number) => number) => {
     const w = draw(1);
     const k = fit.rowScale(w, room);
-    if (k < 1) { g.replaceChildren(); draw(k); }
+    if (k < 1) {
+      g.replaceChildren();
+      draw(k);
+    }
   };
   const measure = (s: string, size: number) => {
     const t = text(document.querySelector('svg')!, s, { 'font-family': MONO, 'font-size': size, x: -9999, y: -9999 });
@@ -274,14 +333,25 @@ export function layoutInPage(): string[] {
       for (const [t, mark] of tabs) {
         const w = tabW(t, k);
         el('path', { d: tabPath(x, w, 52), fill: '#3A424C' }, b);
-        text(b, t, { x: x + 16 * k, y: 33, fill: mark ? '#FFB27A' : '#C7CED8', 'font-family': MONO, 'font-size': 15 * k });
+        text(b, t, {
+          x: x + 16 * k,
+          y: 33,
+          fill: mark ? '#FFB27A' : '#C7CED8',
+          'font-family': MONO,
+          'font-size': 15 * k,
+        });
         if (mark) el('rect', { x: x + 2, y: 48, width: w - 4, height: 4, fill: mark === 1 ? '#E8620C' : '#D93025' }, b);
         x += w + 6;
       }
       return x - 6;
     });
     const l = text(b, '', { x: 0, y: 84, fill: '#8B95A3', 'font-family': 'IBM Plex Sans', 'font-size': 16 });
-    for (const [s, fill, dx] of [['orange', '#FF8A3D', 0], [legend.duplicate, '', 5], ['red', '#F07068', 22], [legend.finished, '', 5]] as const) {
+    for (const [s, fill, dx] of [
+      ['orange', '#FF8A3D', 0],
+      [legend.duplicate, '', 5],
+      ['red', '#F07068', 22],
+      [legend.finished, '', 5],
+    ] as const) {
       const span = document.createElementNS(NS, 'tspan');
       if (fill) span.setAttribute('fill', fill);
       if (dx) span.setAttribute('dx', String(dx));
@@ -298,7 +368,15 @@ export function layoutInPage(): string[] {
       for (const [g, c, tabs] of groups) {
         const cw = measure(g, 16 * k) + 34 * k;
         el('rect', { x, y: 12, width: cw, height: 30, rx: 15, fill: c }, a);
-        text(a, g, { x: x + cw / 2, y: 33, fill: '#fff', 'text-anchor': 'middle', 'font-family': MONO, 'font-size': 16 * k, 'font-weight': 500 });
+        text(a, g, {
+          x: x + cw / 2,
+          y: 33,
+          fill: '#fff',
+          'text-anchor': 'middle',
+          'font-family': MONO,
+          'font-size': 16 * k,
+          'font-weight': 500,
+        });
         x += cw + 6;
         for (const t of tabs) {
           const w = tabW(t, k);

@@ -8,7 +8,9 @@ export { DEMO_GH_ISSUES, DEMO_ISSUES, DEMO_PRS } from '../tests/helpers/demo';
 
 export const JIRA_SITE = 'acme.atlassian.net';
 
-export interface DemoPage { url: string }
+export interface DemoPage {
+  url: string;
+}
 const gh = (path: string): DemoPage => ({ url: `https://github.com/${path}` });
 const jira = (key: string): DemoPage => ({ url: `https://${JIRA_SITE}/browse/${key}` });
 
@@ -71,7 +73,13 @@ export const PROJECT_COUNT = 3;
 /** The popup's Finished count once the tickets' statuses have loaded: SHOP-139's project, whose ticket is done. */
 export const FINISHED_COUNT = 1;
 /** What the Projects view shows once every lookup has answered: the tickets' status and the pull requests' state. */
-export const PROJECT_PILLS: [text: string, count: number][] = [['Done', 1], ['In Progress', 1], ['Open', 1], ['merged', 1], ['open', 4]];
+export const PROJECT_PILLS: [text: string, count: number][] = [
+  ['Done', 1],
+  ['In Progress', 1],
+  ['Open', 1],
+  ['merged', 1],
+  ['open', 4],
+];
 
 /**
  * Screenshots 5 and 1 share their tabs. The preview (5) reports on PREVIEW_TABS with the group rules off; then the

@@ -8,30 +8,15 @@
     },
     "permission": {
       "$comment": "= manifestConfig.optional_permissions in wxt.config.ts (pinned by a test)",
-      "enum": [
-        "notifications",
-        "scripting"
-      ]
+      "enum": ["notifications", "scripting"]
     },
     "paramDef": {
       "type": "object",
-      "required": [
-        "type",
-        "default",
-        "label"
-      ],
+      "required": ["type", "default", "label"],
       "additionalProperties": false,
       "properties": {
         "type": {
-          "enum": [
-            "string",
-            "pattern",
-            "regex",
-            "number",
-            "boolean",
-            "duration",
-            "string[]"
-          ]
+          "enum": ["string", "pattern", "regex", "number", "boolean", "duration", "string[]"]
         },
         "default": {},
         "label": {
@@ -61,11 +46,7 @@
       "oneOf": [
         {
           "type": "object",
-          "required": [
-            "field",
-            "op",
-            "value"
-          ],
+          "required": ["field", "op", "value"],
           "additionalProperties": false,
           "properties": {
             "field": {
@@ -74,23 +55,14 @@
               "minLength": 1
             },
             "op": {
-              "enum": [
-                "==",
-                "!=",
-                "<",
-                ">",
-                "in",
-                "matches"
-              ]
+              "enum": ["==", "!=", "<", ">", "in", "matches"]
             },
             "value": {}
           }
         },
         {
           "type": "object",
-          "required": [
-            "all"
-          ],
+          "required": ["all"],
           "additionalProperties": false,
           "properties": {
             "all": {
@@ -104,9 +76,7 @@
         },
         {
           "type": "object",
-          "required": [
-            "any"
-          ],
+          "required": ["any"],
           "additionalProperties": false,
           "properties": {
             "any": {
@@ -120,9 +90,7 @@
         },
         {
           "type": "object",
-          "required": [
-            "not"
-          ],
+          "required": ["not"],
           "additionalProperties": false,
           "properties": {
             "not": {
@@ -134,12 +102,7 @@
     },
     "view": {
       "type": "object",
-      "required": [
-        "id",
-        "tab",
-        "kind",
-        "actions"
-      ],
+      "required": ["id", "tab", "kind", "actions"],
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -151,11 +114,7 @@
           "minLength": 1
         },
         "kind": {
-          "enum": [
-            "list",
-            "duplicates",
-            "projects"
-          ]
+          "enum": ["list", "duplicates", "projects"]
         },
         "rules": {
           "type": "array",
@@ -175,10 +134,7 @@
         },
         "sort": {
           "type": "object",
-          "required": [
-            "field",
-            "dir"
-          ],
+          "required": ["field", "dir"],
           "additionalProperties": false,
           "properties": {
             "field": {
@@ -187,35 +143,21 @@
               "minLength": 1
             },
             "dir": {
-              "enum": [
-                "asc",
-                "desc"
-              ]
+              "enum": ["asc", "desc"]
             }
           }
         },
         "actions": {
           "type": "array",
           "items": {
-            "enum": [
-              "focus",
-              "close",
-              "close-all",
-              "keep"
-            ]
+            "enum": ["focus", "close", "close-all", "keep"]
           }
         }
       }
     }
   },
   "type": "object",
-  "required": [
-    "recipe",
-    "version",
-    "name",
-    "description",
-    "rules"
-  ],
+  "required": ["recipe", "version", "name", "description", "rules"],
   "additionalProperties": false,
   "properties": {
     "recipe": {
@@ -265,10 +207,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "pattern",
-              "replacement"
-            ],
+            "required": ["pattern", "replacement"],
             "additionalProperties": false,
             "properties": {
               "pattern": {
@@ -304,13 +243,7 @@
     "project": {
       "$comment": "M3/M4: the project assignProject rules feed (src/core/projects/types.ts ProjectDef without recipeId). Unknown fields are tolerated (compileProgram warns), so newer configs load. key and title are templates; color a group color or a template.",
       "type": "object",
-      "required": [
-        "key",
-        "title",
-        "color",
-        "container",
-        "join"
-      ],
+      "required": ["key", "title", "color", "container", "join"],
       "properties": {
         "key": {
           "type": "string",
@@ -328,21 +261,13 @@
           "minLength": 1
         },
         "container": {
-          "enum": [
-            "group",
-            "window"
-          ]
+          "enum": ["group", "window"]
         },
         "join": {
           "type": "array",
           "minItems": 1,
           "items": {
-            "enum": [
-              "rules",
-              "opener",
-              "window",
-              "manual"
-            ]
+            "enum": ["rules", "opener", "window", "manual"]
           }
         },
         "placement": {
@@ -351,11 +276,7 @@
           "items": {
             "anyOf": [
               {
-                "enum": [
-                  "existing",
-                  "current",
-                  "new"
-                ]
+                "enum": ["existing", "current", "new"]
               },
               {
                 "type": "string",
@@ -366,24 +287,13 @@
           }
         },
         "onOpenElsewhere": {
-          "enum": [
-            "move-and-follow",
-            "move-silently",
-            "leave"
-          ]
+          "enum": ["move-and-follow", "move-silently", "leave"]
         },
         "onSwitchAway": {
-          "enum": [
-            "unload",
-            "minimize",
-            "close-and-save"
-          ]
+          "enum": ["unload", "minimize", "close-and-save"]
         },
         "start": {
-          "enum": [
-            "auto",
-            "on-request"
-          ]
+          "enum": ["auto", "on-request"]
         }
       }
     },
@@ -399,11 +309,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "id",
-          "label",
-          "rules"
-        ],
+        "required": ["id", "label", "rules"],
         "additionalProperties": false,
         "properties": {
           "id": {

@@ -36,11 +36,17 @@ export type DeclaredView = View & { recipeId: string };
 
 /** One row of a list view. `suggested`: a CloseExecutor suggestion (Finished), which `keep` dismisses. */
 export interface ViewRow {
-  tabId: number; windowId: number; title: string; url: string; favIconUrl?: string; pinned: boolean;
+  tabId: number;
+  windowId: number;
+  title: string;
+  url: string;
+  favIconUrl?: string;
+  pinned: boolean;
   /** The `groupBy` value ('' when the field is missing); absent without groupBy. */
   group?: string;
   /** Why the tab is listed (the suggesting rule's name) and that rule's key. */
-  reason?: string; ruleKey?: string;
+  reason?: string;
+  ruleKey?: string;
   suggested?: true;
   /** M3 T13: the feeding rule's source data (picked fields, e.g. `state`, `mergedAt`); absent when it has none. */
   source?: Record<string, unknown>;
@@ -54,13 +60,23 @@ export interface ViewRow {
  * requests `origins` and `permissions` (what the paused rules miss) in the click handler.
  */
 export interface ViewLock {
-  text: string; connections: { id: string; label: string }[]; hosts: string[]; origins: string[]; permissions: string[];
+  text: string;
+  connections: { id: string; label: string }[];
+  hosts: string[];
+  origins: string[];
+  permissions: string[];
 }
 
 /** A view as views.list reports it. `paused`: the view's recipe, or every rule feeding it, waits for a permission
  * (faded, R45); `notice`: only some feeding rules do (the view still fills). Both are "Paused: needs access to …". */
 export interface ViewSummary {
-  id: string; tab: string; kind: View['kind']; actions: View['actions']; count: number; paused?: string; notice?: string;
+  id: string;
+  tab: string;
+  kind: View['kind'];
+  actions: View['actions'];
+  count: number;
+  paused?: string;
+  notice?: string;
   locked?: ViewLock;
 }
 
@@ -86,7 +102,11 @@ export interface ViewsDeps {
   /** Needs that are not granted pause their view (R45). Default: all granted. */
   permissions?: Pick<PermissionsManager, 'check'>;
   /** CloseExecutor: its persisted suggestions (storage.session `closeSuggestions`) and the undo exemption (keep). */
-  closes?: { ready: Promise<void>; suggestions(): CloseSuggestion[]; exempt(tabId: number, url: string): Promise<void> };
+  closes?: {
+    ready: Promise<void>;
+    suggestions(): CloseSuggestion[];
+    exempt(tabId: number, url: string): Promise<void>;
+  };
   /** Connection ids and labels, for the locked state's copy (ConnectionManager defs). Default: the ids. */
   connections?: () => Promise<{ id: string; label: string }[]>;
   /** How many projects are open (ProjectService, as of its last pass): a projects view's count. Default: 0. */
@@ -113,7 +133,11 @@ export interface ViewsInput {
   noStatus?: boolean;
 }
 
-export interface ComputedView { view: DeclaredView; summary: ViewSummary; data: ViewData }
+export interface ComputedView {
+  view: DeclaredView;
+  summary: ViewSummary;
+  data: ViewData;
+}
 
 /** The same page as CloseExecutor sees it: equal dedupe-normalized URLs (tracking params, fragment, ...). */
 export function samePage(a: string, b: string, p: Program): boolean {
@@ -121,7 +145,8 @@ export function samePage(a: string, b: string, p: Program): boolean {
 }
 
 /** The Finished recipe's view: it also lists CloseExecutor.suggestions() (T9→T17) and the done projects (#195). */
-export const isSuggestionsView = (v: { recipeId: string; id: string }): boolean => v.recipeId === 'finished' && v.id === 'finished';
+export const isSuggestionsView = (v: { recipeId: string; id: string }): boolean =>
+  v.recipeId === 'finished' && v.id === 'finished';
 
 /**
  * #195: an enabled recipe's projects can be done: it declares a project and one of its rules reads a status category
@@ -129,8 +154,13 @@ export const isSuggestionsView = (v: { recipeId: string; id: string }): boolean 
  */
 export function canFinishProjects(p: Program): boolean {
   const withProjects = new Set((p.projects ?? []).map((d) => d.recipeId));
-  return p.rules.some((r) => r.recipeId !== undefined && withProjects.has(r.recipeId)
-    && r.rule.source !== undefined && Object.hasOwn(r.rule.source.fields, 'statusCategory'));
+  return p.rules.some(
+    (r) =>
+      r.recipeId !== undefined &&
+      withProjects.has(r.recipeId) &&
+      r.rule.source !== undefined &&
+      Object.hasOwn(r.rule.source.fields, 'statusCategory'),
+  );
 }
 
 /**
@@ -139,21 +169,30 @@ export function canFinishProjects(p: Program): boolean {
  * recipe's place in config.recipes, as when that recipe is on.
  */
 export function declaredViews(
-  p: Program, config: Config | undefined, builtins: Record<string, Recipe>, hasSuggestions = false,
+  p: Program,
+  config: Config | undefined,
+  builtins: Record<string, Recipe>,
+  hasSuggestions = false,
 ): DeclaredView[] {
   const showFinished = hasSuggestions || canFinishProjects(p);
   const out: DeclaredView[] = [];
   const seen = new Set<string>();
-  const builtinViews = (id: string) => (Object.hasOwn(builtins, id) ? builtins[id]?.views ?? [] : []);
+  const builtinViews = (id: string) => (Object.hasOwn(builtins, id) ? (builtins[id]?.views ?? []) : []);
   // View ids are global (showInView names an id only): the first declaration of an id wins, later ones are dropped.
-  for (const v of p.views) if (!seen.has(v.id)) { seen.add(v.id); out.push(v); }
+  for (const v of p.views)
+    if (!seen.has(v.id)) {
+      seen.add(v.id);
+      out.push(v);
+    }
   if (showFinished && !out.some(isSuggestionsView)) {
     // The place the finished recipe's view has when it is on (its place in config.recipes), so the tab does not move
     // when the recipe is turned off; last without a config (the toolbar badge, where order does not matter).
     const rank = new Map((Array.isArray(config?.recipes) ? config.recipes : []).map((r, i) => [r.id, i] as const));
     const own = rank.get('finished');
     const at = own === undefined ? -1 : out.findIndex((v) => (rank.get(v.recipeId) ?? Infinity) > own);
-    const add = builtinViews('finished').filter((v) => !seen.has(v.id)).map((v) => ({ ...v, recipeId: 'finished' }));
+    const add = builtinViews('finished')
+      .filter((v) => !seen.has(v.id))
+      .map((v) => ({ ...v, recipeId: 'finished' }));
     for (const v of add) seen.add(v.id);
     out.splice(at < 0 ? out.length : at, 0, ...add);
   }
@@ -175,7 +214,10 @@ function factsOf(snap: Snapshot, tab: TabSnap, extra: Partial<TabFacts>): TabFac
  * `source.<name>` and `params.<name>`.
  */
 function fieldOf(
-  tab: TabSnap, extract: Record<string, string>, source: Record<string, unknown> = {}, params: Record<string, unknown> = {},
+  tab: TabSnap,
+  extract: Record<string, string>,
+  source: Record<string, unknown> = {},
+  params: Record<string, unknown> = {},
 ): (name: string) => unknown {
   const ownVal = (o: Record<string, unknown>, k: string) => (Object.hasOwn(o, k) ? o[k] : undefined);
   return (name) => {
@@ -205,14 +247,21 @@ type SourceFacts = NonNullable<TabFacts['source']>;
 type SourceOf = (t: TabSnap) => SourceFacts | undefined;
 
 /** The tab's source entry of the first of `keys` that has one (the view's feeding rules). */
-function entryOf(src: SourceFacts | undefined, keys: string[]): { data?: Record<string, unknown>; stale?: boolean } | undefined {
+function entryOf(
+  src: SourceFacts | undefined,
+  keys: string[],
+): { data?: Record<string, unknown>; stale?: boolean } | undefined {
   if (!src) return undefined;
   for (const k of keys) if (Object.hasOwn(src, k) && src[k]) return src[k];
   return undefined;
 }
 
 function listRows(
-  v: DeclaredView, snap: Snapshot, p: Program, evalOf: (t: TabSnap) => EvalResult, suggestions: Map<number, CloseSuggestion>,
+  v: DeclaredView,
+  snap: Snapshot,
+  p: Program,
+  evalOf: (t: TabSnap) => EvalResult,
+  suggestions: Map<number, CloseSuggestion>,
   sourceOf: SourceOf,
 ): ViewRow[] {
   const rows: { row: ViewRow; sortKey: unknown; order: number }[] = [];
@@ -229,29 +278,52 @@ function listRows(
     const field = fieldOf(tab, ev.viewVars?.[v.id] ?? {}, data, params);
     if (v.show && !evalShow(v.show, field)) return;
     const row: ViewRow = {
-      tabId: tab.id, windowId: tab.windowId, title: tab.title, url: tabUrl(tab), pinned: tab.pinned,
+      tabId: tab.id,
+      windowId: tab.windowId,
+      title: tab.title,
+      url: tabUrl(tab),
+      pinned: tab.pinned,
       ...(tab.favIconUrl && { favIconUrl: tab.favIconUrl }),
       ...(v.groupBy !== undefined && { group: String(field(v.groupBy) ?? '') }),
       ...(sug && { reason: sug.reason, ruleKey: sug.ruleKey, suggested: true as const }),
-      ...(data && { source: { ...data } }), ...(data && entry?.stale && { stale: true as const }),
+      ...(data && { source: { ...data } }),
+      ...(data && entry?.stale && { stale: true as const }),
     };
     rows.push({ row, sortKey: v.sort ? field(v.sort.field) : undefined, order });
   });
   const dir = v.sort?.dir === 'desc' ? -1 : 1;
-  rows.sort((a, b) => (v.groupBy !== undefined ? cmp(a.row.group, b.row.group) : 0)
-    || (v.sort ? (a.sortKey === undefined || b.sortKey === undefined ? cmp(a.sortKey, b.sortKey) : dir * cmp(a.sortKey, b.sortKey)) : 0)
-    || a.order - b.order);
+  rows.sort(
+    (a, b) =>
+      (v.groupBy !== undefined ? cmp(a.row.group, b.row.group) : 0) ||
+      (v.sort
+        ? a.sortKey === undefined || b.sortKey === undefined
+          ? cmp(a.sortKey, b.sortKey)
+          : dir * cmp(a.sortKey, b.sortKey)
+        : 0) ||
+      a.order - b.order,
+  );
   return rows.map((x) => x.row);
 }
 
 /** Rule keys that put tabs in `v`: its declared `rules`, else its recipe's showInView rules (and close rules for Finished). */
 function feedingRules(v: DeclaredView, full: Program): string[] {
   if (v.rules?.length) return v.rules.map((id) => `${v.recipeId}/${id}`);
-  return full.rules.filter((r) => r.recipeId === v.recipeId && r.rule.actions.some((a) =>
-    ('showInView' in a && a.showInView.view === v.id) || ('close' in a && isSuggestionsView(v)))).map((r) => r.key);
+  return full.rules
+    .filter(
+      (r) =>
+        r.recipeId === v.recipeId &&
+        r.rule.actions.some(
+          (a) => ('showInView' in a && a.showInView.view === v.id) || ('close' in a && isSuggestionsView(v)),
+        ),
+    )
+    .map((r) => r.key);
 }
 
-async function pauseOf(v: DeclaredView, full: Program, d: ViewsDeps): Promise<Pick<ViewSummary, 'paused' | 'notice' | 'locked'>> {
+async function pauseOf(
+  v: DeclaredView,
+  full: Program,
+  d: ViewsDeps,
+): Promise<Pick<ViewSummary, 'paused' | 'notice' | 'locked'>> {
   const check = (n: Program['needs'][string]) => d.permissions!.check(n);
   const own = full.needs[v.recipeId];
   if (own) {
@@ -280,12 +352,15 @@ async function pauseOf(v: DeclaredView, full: Program, d: ViewsDeps): Promise<Pi
 
 /** The locked state of a view whose paused rules can run on one of `conns` (M3 T13). */
 async function lockOf(conns: string[], missing: NeedStatus['missing'][], d: ViewsDeps): Promise<ViewLock> {
-  const labels = new Map((await d.connections?.().catch(() => []) ?? []).map((c) => [c.id, c.label]));
+  const labels = new Map(((await d.connections?.().catch(() => [])) ?? []).map((c) => [c.id, c.label]));
   const connections = conns.map((id) => ({ id, label: labels.get(id) ?? id }));
   const origins = [...new Set(missing.flatMap((m) => m.origins))];
   return {
-    text: `Needs ${connections.map((c) => c.label).join(' or ')} access`, connections,
-    hosts: [...new Set(origins.map(hostOf))], origins, permissions: [...new Set(missing.flatMap((m) => m.permissions))],
+    text: `Needs ${connections.map((c) => c.label).join(' or ')} access`,
+    connections,
+    hosts: [...new Set(origins.map(hostOf))],
+    origins,
+    permissions: [...new Set(missing.flatMap((m) => m.permissions))],
   };
 }
 
@@ -295,8 +370,9 @@ export async function readViews(d: ViewsDeps, input: ViewsInput): Promise<Comput
   const p = await d.getProgram();
   await d.closes?.ready;
   const suggestions = new Map((d.closes?.suggestions() ?? []).map((s) => [s.tabId, s]));
-  const views = declaredViews(p, config, d.builtins, suggestions.size > 0)
-    .filter((v) => (input.only === undefined || v.id === input.only) && (v.kind !== 'duplicates' || input.dupes));
+  const views = declaredViews(p, config, d.builtins, suggestions.size > 0).filter(
+    (v) => (input.only === undefined || v.id === input.only) && (v.kind !== 'duplicates' || input.dupes),
+  );
   if (views.length === 0) return [];
   const live = liveProgram(p);
   const evals = new Map<number, EvalResult>();
@@ -316,16 +392,28 @@ export async function readViews(d: ViewsDeps, input: ViewsInput): Promise<Comput
   const done = d.doneProjects && views.some(isSuggestionsView) ? await d.doneProjects() : [];
   const out: ComputedView[] = [];
   for (const v of views) {
-    const data: ViewData = v.kind === 'projects' ? { kind: 'projects' }
-      : v.kind === 'duplicates' && dupes ? { kind: 'duplicates', ...dupes }
-      : {
-        kind: 'list', rows: listRows(v, snap, p, evalOf, suggestions, (t) => extraOf(t).source),
-        ...(isSuggestionsView(v) && done.length > 0 && { projects: done }),
-      };
-    const count = data.kind === 'duplicates' ? data.sets.reduce((n, s) => n + s.closable, 0) + data.pending.length
-      : data.kind === 'list' ? data.rows.length + (data.projects?.length ?? 0) : d.projectCount?.() ?? 0;
+    const data: ViewData =
+      v.kind === 'projects'
+        ? { kind: 'projects' }
+        : v.kind === 'duplicates' && dupes
+          ? { kind: 'duplicates', ...dupes }
+          : {
+              kind: 'list',
+              rows: listRows(v, snap, p, evalOf, suggestions, (t) => extraOf(t).source),
+              ...(isSuggestionsView(v) && done.length > 0 && { projects: done }),
+            };
+    const count =
+      data.kind === 'duplicates'
+        ? data.sets.reduce((n, s) => n + s.closable, 0) + data.pending.length
+        : data.kind === 'list'
+          ? data.rows.length + (data.projects?.length ?? 0)
+          : (d.projectCount?.() ?? 0);
     const pause = full && d.permissions ? await pauseOf(v, full, d) : {};
-    out.push({ view: v, data, summary: { id: v.id, tab: v.tab, kind: v.kind, actions: [...v.actions], count, ...pause } });
+    out.push({
+      view: v,
+      data,
+      summary: { id: v.id, tab: v.tab, kind: v.kind, actions: [...v.actions], count, ...pause },
+    });
   }
   return out;
 }

@@ -9,7 +9,10 @@ import { send } from './send';
 export const LIVE_MS = 5000;
 
 /** After Close group: the closed tabs' recently-closed entries, which Undo reopens (recent.undo). */
-export interface Toast { text: string; ids: string[] }
+export interface Toast {
+  text: string;
+  ids: string[];
+}
 
 export interface ProjectActionsHost {
   /** After an action: re-read the surface (and, in the popup, refresh its counts). */
@@ -23,7 +26,10 @@ export function createProjectActions(host: ProjectActionsHost) {
   /** Runs a request; a failure is shown as the error. Resolves to whether it succeeded. */
   async function act(run: () => Promise<{ ok: boolean; error?: string }>): Promise<boolean> {
     const r = await run();
-    if (!r.ok) { host.setError(r.error ?? 'Something went wrong'); return false; }
+    if (!r.ok) {
+      host.setError(r.error ?? 'Something went wrong');
+      return false;
+    }
     host.setError('');
     return true;
   }
@@ -35,9 +41,15 @@ export function createProjectActions(host: ProjectActionsHost) {
   }
 
   /** Close group, Close and save (M4 T7) and Close and archive (M4 T9): the summary toast with its Undo, then reload. */
-  async function closeTabs(type: 'projects.closeGroup' | 'projects.closeAndSave' | 'projects.closeAndArchive', projectId: string): Promise<void> {
+  async function closeTabs(
+    type: 'projects.closeGroup' | 'projects.closeAndSave' | 'projects.closeAndArchive',
+    projectId: string,
+  ): Promise<void> {
     const r = await send({ type, projectId });
-    if (!r.ok) { host.setError(r.error); return; }
+    if (!r.ok) {
+      host.setError(r.error);
+      return;
+    }
     host.setError('');
     const { closed, skipped, ids } = r.data;
     const text = `Closed ${closed} ${closed === 1 ? 'tab' : 'tabs'}${skipped > 0 ? ` · ${skipped} skipped` : ''}`;
@@ -50,7 +62,12 @@ export function createProjectActions(host: ProjectActionsHost) {
   const closeAndArchive = (projectId: string) => closeTabs('projects.closeAndArchive', projectId);
 
   /** Runs a lifecycle request, then reloads when it succeeded. Resolves to whether it did. */
-  async function lifecycle(req: Extract<Request, { type: 'projects.setKeep' | 'projects.keepDone' | 'projects.archive' | 'projects.unarchive' | 'projects.delete' }>): Promise<boolean> {
+  async function lifecycle(
+    req: Extract<
+      Request,
+      { type: 'projects.setKeep' | 'projects.keepDone' | 'projects.archive' | 'projects.unarchive' | 'projects.delete' }
+    >,
+  ): Promise<boolean> {
     if (!(await act(() => send(req)))) return false;
     await host.reload();
     return true;
@@ -61,7 +78,10 @@ export function createProjectActions(host: ProjectActionsHost) {
    */
   async function reopen(projectId: string): Promise<boolean> {
     const r = await send({ type: 'projects.reopen', projectId });
-    if (!r.ok) { host.setError(r.error); return false; }
+    if (!r.ok) {
+      host.setError(r.error);
+      return false;
+    }
     host.setError('');
     const { opened, failed = 0, elsewhere = 0 } = r.data;
     const tabs = (n: number) => `${n} saved ${n === 1 ? 'tab' : 'tabs'}`;
@@ -89,19 +109,41 @@ export function createProjectActions(host: ProjectActionsHost) {
   async function undo(ids: string[]): Promise<void> {
     const text = host.getToast()?.text ?? '';
     for (const [i, id] of ids.entries()) {
-      if (!(await act(() => send({ type: 'recent.undo', id })))) { host.setToast({ text, ids: ids.slice(i) }); await host.reload(); return; }
+      if (!(await act(() => send({ type: 'recent.undo', id })))) {
+        host.setToast({ text, ids: ids.slice(i) });
+        await host.reload();
+        return;
+      }
     }
     host.setToast(undefined);
     await host.reload();
   }
 
-  return { act, focus, openLinked, closeGroup, closeAndSave, closeAndArchive, reopen, setKeep, keepDone, archive, unarchive, remove, undo };
+  return {
+    act,
+    focus,
+    openLinked,
+    closeGroup,
+    closeAndSave,
+    closeAndArchive,
+    reopen,
+    setKeep,
+    keepDone,
+    archive,
+    unarchive,
+    remove,
+    undo,
+  };
 }
 
 /** Calls `load` on config.changed, on becoming visible and every LIVE_MS while visible. Returns the stop function. */
 export function startLiveRefresh(load: () => Promise<void>): () => void {
-  const onMessage = (m: unknown) => { if (isConfigChangedMessage(m)) void load(); };
-  const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
+  const onMessage = (m: unknown) => {
+    if (isConfigChangedMessage(m)) void load();
+  };
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') void load();
+  };
   browser.runtime.onMessage.addListener(onMessage);
   const timer = setInterval(onVisible, LIVE_MS);
   document.addEventListener('visibilitychange', onVisible);

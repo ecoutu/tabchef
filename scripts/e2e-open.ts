@@ -43,7 +43,14 @@ Attach:
   npx @playwright/mcp --cdp-endpoint http://127.0.0.1:<port>
   npx chrome-devtools-mcp --browserUrl http://127.0.0.1:<port>`;
 
-interface Options { headless: boolean; port: number; demo: boolean; ext?: string; state: string; help: boolean }
+interface Options {
+  headless: boolean;
+  port: number;
+  demo: boolean;
+  ext?: string;
+  state: string;
+  help: boolean;
+}
 
 export interface State {
   cdpEndpoint: string;
@@ -89,9 +96,15 @@ function parse(args: string[]): Options {
  */
 function buildE2e(outDir: string): { child: ChildProcess; done: Promise<string> } {
   console.log(`e2e:open: building the e2e extension into ${relative(ROOT, outDir)}/ (not .output)`);
-  const child = spawn(process.execPath, ['--input-type=module', '-e', 'import { build } from "wxt"; await build({ outDir: process.argv[1] });', outDir], {
-    cwd: ROOT, env: { ...process.env, WXT_E2E_LOCALHOST: '1' }, stdio: ['ignore', 'ignore', 'inherit'],
-  });
+  const child = spawn(
+    process.execPath,
+    ['--input-type=module', '-e', 'import { build } from "wxt"; await build({ outDir: process.argv[1] });', outDir],
+    {
+      cwd: ROOT,
+      env: { ...process.env, WXT_E2E_LOCALHOST: '1' },
+      stdio: ['ignore', 'ignore', 'inherit'],
+    },
+  );
   const done = new Promise<string>((ok, fail) => {
     child.once('error', fail);
     child.once('exit', (code, signal) => {
@@ -107,7 +120,14 @@ async function assertPortFree(port: number): Promise<void> {
   const server = createServer();
   await new Promise<void>((ok, fail) => {
     server.once('error', (e: NodeJS.ErrnoException) =>
-      fail(new Error(e.code === 'EADDRINUSE' ? `port ${port} is taken: pass --port <n> (or --port 0 for any free port)` : e.message)));
+      fail(
+        new Error(
+          e.code === 'EADDRINUSE'
+            ? `port ${port} is taken: pass --port <n> (or --port 0 for any free port)`
+            : e.message,
+        ),
+      ),
+    );
     server.listen(port, '127.0.0.1', ok);
   });
   await new Promise<void>((r) => server.close(() => r()));
@@ -140,24 +160,37 @@ async function cdpEndpoint(port: number, userDataDir: string, targetId: string):
       }
     }
     if (Date.now() > end) {
-      throw new Error(port === 0
-        ? `the CDP port did not answer within ${CDP_WAIT_MS / 1000} s`
-        : `port ${port} is taken (it did not answer for this browser within ${CDP_WAIT_MS / 1000} s): pass --port <n>, or --port 0 for any free port`);
+      throw new Error(
+        port === 0
+          ? `the CDP port did not answer within ${CDP_WAIT_MS / 1000} s`
+          : `port ${port} is taken (it did not answer for this browser within ${CDP_WAIT_MS / 1000} s): pass --port <n>, or --port 0 for any free port`,
+      );
     }
     await new Promise((r) => setTimeout(r, 100));
   }
 }
 
 /** The demo: connections on the mock, the group rules and the three service recipes on, the demo tabs open. */
-async function loadDemo(context: BrowserContext, sw: Worker, ui: Page, extensionId: string, mock: MockServices): Promise<void> {
+async function loadDemo(
+  context: BrowserContext,
+  sw: Worker,
+  ui: Page,
+  extensionId: string,
+  mock: MockServices,
+): Promise<void> {
   const h = { context, sw, ui, mock };
   await connect(h);
-  await setConfig(h, recipes(config(demo.GROUP_RULES.map((g) => rule(g.id, g.url, g.title, g.color))), {
-    'merged-prs': { enabled: true },
-    'github-issue': { enabled: true, params: { titleFormat: '{repo}#{num} · {summary}' } },
-    'jira-ticket-either': { enabled: true, params: { jiraSite: demo.JIRA_SITE, titleFormat: '{key} · {summary}' } },
-  }));
-  const pages = [...new Map([...demo.PROJECT_TABS, ...demo.PREVIEW_TABS, ...demo.GROUP_EXTRA_TABS].map((p) => [p.url, p])).values()];
+  await setConfig(
+    h,
+    recipes(config(demo.GROUP_RULES.map((g) => rule(g.id, g.url, g.title, g.color))), {
+      'merged-prs': { enabled: true },
+      'github-issue': { enabled: true, params: { titleFormat: '{repo}#{num} · {summary}' } },
+      'jira-ticket-either': { enabled: true, params: { jiraSite: demo.JIRA_SITE, titleFormat: '{key} · {summary}' } },
+    }),
+  );
+  const pages = [
+    ...new Map([...demo.PROJECT_TABS, ...demo.PREVIEW_TABS, ...demo.GROUP_EXTRA_TABS].map((p) => [p.url, p])).values(),
+  ];
   for (const p of pages) await open(h, p);
   await settle(h, pages.length);
 }
@@ -193,7 +226,12 @@ function shutdownSignal(context: BrowserContext, early: (s: NodeJS.Signals) => v
 async function bounded(p: Promise<unknown> | undefined, ms: number): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
   try {
-    await Promise.race([p, new Promise((r) => { timer = setTimeout(r, ms); })]);
+    await Promise.race([
+      p,
+      new Promise((r) => {
+        timer = setTimeout(r, ms);
+      }),
+    ]);
   } finally {
     clearTimeout(timer);
   }
@@ -202,7 +240,10 @@ async function bounded(p: Promise<unknown> | undefined, ms: number): Promise<voi
 /** The extension's manifest host_permissions (the e2e build grants http://localhost/*, which --demo needs). */
 function hostPermissions(extPath: string): string[] {
   try {
-    return (JSON.parse(readFileSync(join(extPath, 'manifest.json'), 'utf8')) as { host_permissions?: string[] }).host_permissions ?? [];
+    return (
+      (JSON.parse(readFileSync(join(extPath, 'manifest.json'), 'utf8')) as { host_permissions?: string[] })
+        .host_permissions ?? []
+    );
   } catch {
     return [];
   }
@@ -310,10 +351,16 @@ export default async function main(args: string[]): Promise<number> {
         // Headed: the page follows the window size, like a normal browser.
         ...(o.headless ? {} : { viewport: null }),
         // Our own signal handling closes the browser after the state file and the mock services.
-        handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
-        args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`, `--remote-debugging-port=${o.port}`,
+        handleSIGINT: false,
+        handleSIGTERM: false,
+        handleSIGHUP: false,
+        args: [
+          `--disable-extensions-except=${extPath}`,
+          `--load-extension=${extPath}`,
+          `--remote-debugging-port=${o.port}`,
           // The demo's pages are answered by routes: never let a navigation reach the real GitHub or Jira.
-          ...(o.demo ? ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] : [])],
+          ...(o.demo ? ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] : []),
+        ],
       });
     } catch (e) {
       throw new Error(`Chromium did not start: ${(e as Error).message}`);
@@ -342,8 +389,14 @@ export default async function main(args: string[]): Promise<number> {
         await ui.bringToFront();
       }
       return {
-        cdpEndpoint: endpoint, extensionId, extensionPath: extPath, userDataDir: profile, urls,
-        ...(mock ? { mockOrigin: mock.origin } : {}), pid: process.pid, headless: o.headless,
+        cdpEndpoint: endpoint,
+        extensionId,
+        extensionPath: extPath,
+        userDataDir: profile,
+        urls,
+        ...(mock ? { mockOrigin: mock.origin } : {}),
+        pid: process.pid,
+        headless: o.headless,
       };
     })();
     setup = ready.catch(() => {});
@@ -359,20 +412,22 @@ export default async function main(args: string[]): Promise<number> {
     const tmp = `${o.state}.${process.pid}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`);
     renameSync(tmp, o.state);
-    console.log([
-      `e2e:open: Tabchef ${state.extensionId} in Chromium (${o.headless ? 'headless' : 'headed'}${o.demo ? ', demo' : ''})`,
-      `  CDP         ${state.cdpEndpoint}`,
-      `  options     ${state.urls.options}`,
-      `  popup       ${state.urls.popup}`,
-      `  side panel  ${state.urls.sidePanel}`,
-      ...(mock ? [`  mock        ${mock.origin}`] : []),
-      `  extension   ${relative(ROOT, extPath) || extPath}`,
-      `  state       ${relative(ROOT, o.state) || o.state}`,
-      'Attach:',
-      `  npx @playwright/mcp --cdp-endpoint ${state.cdpEndpoint}`,
-      `  npx chrome-devtools-mcp --browserUrl ${state.cdpEndpoint}`,
-      'Ctrl-C to close.',
-    ].join('\n'));
+    console.log(
+      [
+        `e2e:open: Tabchef ${state.extensionId} in Chromium (${o.headless ? 'headless' : 'headed'}${o.demo ? ', demo' : ''})`,
+        `  CDP         ${state.cdpEndpoint}`,
+        `  options     ${state.urls.options}`,
+        `  popup       ${state.urls.popup}`,
+        `  side panel  ${state.urls.sidePanel}`,
+        ...(mock ? [`  mock        ${mock.origin}`] : []),
+        `  extension   ${relative(ROOT, extPath) || extPath}`,
+        `  state       ${relative(ROOT, o.state) || o.state}`,
+        'Attach:',
+        `  npx @playwright/mcp --cdp-endpoint ${state.cdpEndpoint}`,
+        `  npx chrome-devtools-mcp --browserUrl ${state.cdpEndpoint}`,
+        'Ctrl-C to close.',
+      ].join('\n'),
+    );
     console.log(`e2e:open: closing (${await closed})`);
     return 0;
   } catch (e) {
@@ -381,7 +436,10 @@ export default async function main(args: string[]): Promise<number> {
   } finally {
     removeState();
     // Bounded: a browser that does not close in time goes away with this process (its pipe closes).
-    await bounded(context?.close().catch(() => {}), CLOSE_TIMEOUT_MS);
+    await bounded(
+      context?.close().catch(() => {}),
+      CLOSE_TIMEOUT_MS,
+    );
     // An interrupted setup fails fast once the browser is gone; it may have started the mock services meanwhile.
     await bounded(setup, CLOSE_TIMEOUT_MS);
     await mock?.close();

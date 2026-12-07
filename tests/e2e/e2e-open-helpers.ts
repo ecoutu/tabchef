@@ -16,9 +16,14 @@ export const EXIT_WAIT_MS = 15_000;
 export const READY_WAIT_MS = 45_000;
 /** Bounds each request to the CDP port, so a port that accepts but never answers fails the test, not hangs it. */
 const FETCH_TIMEOUT_MS = 5_000;
-export const cdp = (endpoint: string) => fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+export const cdp = (endpoint: string) =>
+  fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 
-export interface Exit { code: number | null; signal: NodeJS.Signals | null; error?: Error }
+export interface Exit {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  error?: Error;
+}
 
 export interface Run {
   child: ChildProcess;
@@ -33,7 +38,9 @@ export interface Run {
 /** Rejects with `what` when `p` takes longer than `ms`. */
 export async function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error(what)), ms); });
+  const timeout = new Promise<never>((_, fail) => {
+    timer = setTimeout(() => fail(new Error(what)), ms);
+  });
   try {
     return await Promise.race([p, timeout]);
   } finally {
@@ -61,15 +68,25 @@ export async function stopRun(): Promise<void> {
 }
 
 /** Starts e2e:open headless on a free port, writing its state into a temp dir, and registers its teardown. */
-export function start(command: string, args: string[], options: { detached?: boolean; env?: NodeJS.ProcessEnv } = {}): Run {
+export function start(
+  command: string,
+  args: string[],
+  options: { detached?: boolean; env?: NodeJS.ProcessEnv } = {},
+): Run {
   const dir = mkdtempSync(join(tmpdir(), 'tabchef-e2e-open-spec-'));
   const stateFile = join(dir, 'state.json');
   const child = spawn(command, [...args, '--headless', '--port', '0', '--ext', EXT_PATH, '--state', stateFile], {
-    cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], ...options,
+    cwd: ROOT,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...options,
   });
   let output = '';
-  child.stdout!.on('data', (d) => { output += String(d); });
-  child.stderr!.on('data', (d) => { output += String(d); });
+  child.stdout!.on('data', (d) => {
+    output += String(d);
+  });
+  child.stderr!.on('data', (d) => {
+    output += String(d);
+  });
   const exited = new Promise<Exit>((r) => {
     child.on('exit', (code, signal) => r({ code, signal }));
     child.on('error', (error) => r({ code: null, signal: null, error }));
@@ -103,7 +120,10 @@ export function start(command: string, args: string[], options: { detached?: boo
     if (userDataDir && exists(userDataDir)) {
       // Chromium exits on its own once the pipe to the killed script closes, but writes to the profile on the way out:
       // wait for its SingletonLock to go first.
-      await expect.poll(() => exists(join(userDataDir, 'SingletonLock')), { timeout: EXIT_WAIT_MS }).toBe(false).catch(() => {});
+      await expect
+        .poll(() => exists(join(userDataDir, 'SingletonLock')), { timeout: EXIT_WAIT_MS })
+        .toBe(false)
+        .catch(() => {});
       rmSync(userDataDir, { recursive: true, force: true });
     }
     rmSync(dir, { recursive: true, force: true });
@@ -114,7 +134,11 @@ export function start(command: string, args: string[], options: { detached?: boo
 
 /** The state file, once the script has written it within `ms` (it exits early on a failure). */
 export async function ready(run: Run, ms = READY_WAIT_MS): Promise<State> {
-  await expect.poll(() => existsSync(run.stateFile) || run.child.exitCode !== null || run.child.pid === undefined, { timeout: ms }).toBe(true);
+  await expect
+    .poll(() => existsSync(run.stateFile) || run.child.exitCode !== null || run.child.pid === undefined, {
+      timeout: ms,
+    })
+    .toBe(true);
   expect(existsSync(run.stateFile), `e2e:open exited early:\n${run.output()}`).toBe(true);
   const state = JSON.parse(readFileSync(run.stateFile, 'utf8')) as State;
   run.userDataDir = state.userDataDir;
@@ -123,10 +147,15 @@ export async function ready(run: Run, ms = READY_WAIT_MS): Promise<State> {
 
 /** Waits for the script to exit, then checks it left nothing behind: state file, profile, CDP port, mock services. */
 export async function expectCleanExit(run: Run, state: State): Promise<Exit> {
-  const exit = await within(run.exited, EXIT_WAIT_MS, `e2e:open did not exit within ${EXIT_WAIT_MS / 1000} s:\n${run.output()}`);
+  const exit = await within(
+    run.exited,
+    EXIT_WAIT_MS,
+    `e2e:open did not exit within ${EXIT_WAIT_MS / 1000} s:\n${run.output()}`,
+  );
   expect(existsSync(run.stateFile), run.output()).toBe(false);
   expect(existsSync(state.userDataDir), run.output()).toBe(false);
   await expect(cdp(state.cdpEndpoint)).rejects.toThrow();
-  if (state.mockOrigin) await expect(fetch(state.mockOrigin, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })).rejects.toThrow();
+  if (state.mockOrigin)
+    await expect(fetch(state.mockOrigin, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })).rejects.toThrow();
   return exit;
 }

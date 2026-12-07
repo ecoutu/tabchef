@@ -10,7 +10,10 @@ import { askable, cacheKey, heldAfterError, issueId, KEY_RE } from './helpers';
 
 /** What one call reads, as of `now`: the service's cache, the Jira connection's site (none: not set up) and status. */
 export interface HierarchyHooks {
-  cache: SourceCache; site: string | undefined; status: ConnectionStatus | undefined; now: number;
+  cache: SourceCache;
+  site: string | undefined;
+  status: ConnectionStatus | undefined;
+  now: number;
   /** Whether an answer at `at` is still young (the service's freshness window for jira.issue). */
   young(e: CacheEntry, at: number): boolean;
 }
@@ -20,7 +23,7 @@ const PENDING: Lookup<JiraIssue> = { state: 'pending' };
 
 /** The entry's issue when it carries hierarchy data, stale or not. */
 const hierarchyOf = (e: CacheEntry | undefined): JiraIssue | undefined =>
-  (hasData(e) && (e!.data as JiraIssue).hierarchyKnown ? e!.data as JiraIssue : undefined);
+  hasData(e) && (e!.data as JiraIssue).hierarchyKnown ? (e!.data as JiraIssue) : undefined;
 
 /** The connection can be asked now: `askable`, and not held right after a network error (as `due()`). */
 const canAsk = (h: HierarchyHooks) => askable(h.status?.state) && !heldAfterError(h.status, h.now);
@@ -42,24 +45,30 @@ const keyOf = (site: string, k: string) => cacheKey('jira', 'jira.issue', issueI
 export function hierarchyData(h: HierarchyHooks): Hierarchy {
   const { site } = h;
   const ask = canAsk(h);
-  return hierarchyView({
-    jiraIssue(key) {
-      if (!site || !KEY_RE.test(key)) return FAILED;
-      const e = h.cache.get(keyOf(site, key));
-      const data = hierarchyOf(e) ?? (e?.error === 'not-found' ? { key, url: `https://${site}/browse/${key}`, hierarchyKnown: true } : undefined);
-      if (data) {
-        const due = ask && !waiting(h, e!) && (e!.via !== 'api' || e!.stale || !h.young(e!, e!.fetchedAt));
-        return due ? { state: 'answered', data, refresh: true } : { state: 'answered', data };
-      }
-      return !h.status || h.status.state === 'not-configured' ? FAILED : PENDING;
+  return hierarchyView(
+    {
+      jiraIssue(key) {
+        if (!site || !KEY_RE.test(key)) return FAILED;
+        const e = h.cache.get(keyOf(site, key));
+        const data =
+          hierarchyOf(e) ??
+          (e?.error === 'not-found' ? { key, url: `https://${site}/browse/${key}`, hierarchyKnown: true } : undefined);
+        if (data) {
+          const due = ask && !waiting(h, e!) && (e!.via !== 'api' || e!.stale || !h.young(e!, e!.fetchedAt));
+          return due ? { state: 'answered', data, refresh: true } : { state: 'answered', data };
+        }
+        return !h.status || h.status.state === 'not-configured' ? FAILED : PENDING;
+      },
+      // EG-R93: an entry with hierarchy data is Jira's answer for that key (never a not-found or a page reading).
+      *answeredPrefixes() {
+        if (!site) return;
+        const from = keyOf(site, '');
+        for (const [k, e] of h.cache.startingWith(from))
+          if (hierarchyOf(e)) yield k.slice(from.length, k.lastIndexOf('-'));
+      },
     },
-    // EG-R93: an entry with hierarchy data is Jira's answer for that key (never a not-found or a page reading).
-    *answeredPrefixes() {
-      if (!site) return;
-      const from = keyOf(site, '');
-      for (const [k, e] of h.cache.startingWith(from)) if (hierarchyOf(e)) yield k.slice(from.length, k.lastIndexOf('-'));
-    },
-  }, site);
+    site,
+  );
 }
 
 /**
@@ -67,8 +76,11 @@ export function hierarchyData(h: HierarchyHooks): Hierarchy {
  * an older build's, a page reading, even a fresh one) or is no longer fresh, unless waiting; nothing without a site
  * or while the connection cannot be asked.
  */
-export async function fetchHierarchy(keys: readonly string[], h: HierarchyHooks,
-  fetch: (site: string, keys: string[]) => Promise<void>): Promise<void> {
+export async function fetchHierarchy(
+  keys: readonly string[],
+  h: HierarchyHooks,
+  fetch: (site: string, keys: string[]) => Promise<void>,
+): Promise<void> {
   const { site } = h;
   if (!site || !canAsk(h)) return;
   const due = [...new Set(keys)].filter((k) => {

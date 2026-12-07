@@ -16,8 +16,20 @@ import type { Menu, Projects } from './projects';
  */
 export function registerWorkerEvents(deps: Core & SafetyAndCloses & Menu & Connections & Projects) {
   const { warn, permissions, reconciler, askController, syncAgeTick, safety, closeExecutor } = deps;
-  const { refreshMenu, refreshActiveMenu, connections, sources, startSourcesAlarm, errorRetry, projectMenu, projects, projectSync } = deps;
-  const openOptions = async (hash: string) => { await browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}${hash}` }); };
+  const {
+    refreshMenu,
+    refreshActiveMenu,
+    connections,
+    sources,
+    startSourcesAlarm,
+    errorRetry,
+    projectMenu,
+    projects,
+    projectSync,
+  } = deps;
+  const openOptions = async (hash: string) => {
+    await browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}${hash}` });
+  };
   // Alarms are routed by name prefix: `close:<tabId>` to the CloseExecutor, `age.tick` re-evaluates age conditions
   // (M3-R5), `sources.refresh` refreshes source data (M3 T11), `sources.retry` retries it after a connection error (#297),
   // the rest (resume) to SafetyService.
@@ -42,7 +54,9 @@ export function registerWorkerEvents(deps: Core & SafetyAndCloses & Menu & Conne
       else askController.onNotificationButton(id, i).catch(onErr);
       void browser.notifications.clear(id);
     });
-    browser.notifications.onClosed.addListener((id) => { askController.onNotificationClosed(id).catch(onErr); });
+    browser.notifications.onClosed.addListener((id) => {
+      askController.onNotificationClosed(id).catch(onErr);
+    });
   };
   wireNotifications();
   browser.permissions.onAdded.addListener(wireNotifications);

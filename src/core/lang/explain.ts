@@ -69,7 +69,8 @@ const winnerOf = (e: EvalResult, k: ExclusiveKind): string | undefined => e[k]?.
  * `paused` maps rule keys and/or recipe ids to their pause reason.
  */
 export function explainTab(p: Program, f: TabFacts, now: number, paused: Record<string, string> = {}): ExplainEntry[] {
-  const own = (k: string | undefined): string | undefined => (k !== undefined && Object.hasOwn(paused, k) ? paused[k] : undefined);
+  const own = (k: string | undefined): string | undefined =>
+    k !== undefined && Object.hasOwn(paused, k) ? paused[k] : undefined;
   const reasonOf = (key: string, recipeId: string | undefined) => own(key) ?? own(recipeId);
   const running: Program = { ...p, rules: p.rules.filter((r) => reasonOf(r.key, r.recipeId) === undefined) };
   const live = evaluateTab(liveProgram(running), f, now);
@@ -91,7 +92,10 @@ export function explainTab(p: Program, f: TabFacts, now: number, paused: Record<
     if (c.ok && reason === undefined) {
       const outcome = r.dryRun ? full : live;
       for (const k of actions) {
-        if (k === 'showInView' || k === 'assignProject') { e.won.push(k); continue; }
+        if (k === 'showInView' || k === 'assignProject') {
+          e.won.push(k);
+          continue;
+        }
         const w = winnerOf(outcome, k);
         if (w === r.key) e.won.push(k);
         else if (w !== undefined) e.lostTo[k] = w;
@@ -165,7 +169,17 @@ function hasUnsure(c: Cond): boolean {
 }
 
 const sampleTab = (url: string): TabSnap => ({
-  id: -1, windowId: -1, index: 0, url, title: '', pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false,
+  id: -1,
+  windowId: -1,
+  index: 0,
+  url,
+  title: '',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
 });
 
 /**
@@ -180,7 +194,9 @@ export function findShadowed(p: Program): { key: string; shadowedBy: string; pro
     // Its view would still apply.
     if (b.rule.actions.some((a) => 'showInView' in a)) continue;
     const project = b.rule.actions.some((a) => 'assignProject' in a);
-    const kinds: ExclusiveKind[] = project ? ['group'] : actionKinds(b.rule).filter((k): k is ExclusiveKind => k !== 'showInView' && k !== 'assignProject');
+    const kinds: ExclusiveKind[] = project
+      ? ['group']
+      : actionKinds(b.rule).filter((k): k is ExclusiveKind => k !== 'showInView' && k !== 'assignProject');
     if (!kinds.length) continue;
     const samples = samplesOf(b.rule.match);
     if (!samples) continue;

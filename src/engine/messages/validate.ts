@@ -10,13 +10,22 @@ const CONNECTION_IDS = new Set<unknown>(['github', 'jira']);
 const isJiraFields = (v: unknown): v is JiraTokenFields => {
   if (typeof v !== 'object' || v === null) return false;
   const j = v as Record<string, unknown>;
-  return str(j.site) && str(j.email) && (j.tokenKind === 'scoped' || j.tokenKind === 'classic') && (j.expiresAt === undefined || num(j.expiresAt));
+  return (
+    str(j.site) &&
+    str(j.email) &&
+    (j.tokenKind === 'scoped' || j.tokenKind === 'classic') &&
+    (j.expiresAt === undefined || num(j.expiresAt))
+  );
 };
 const isImportSource = (v: unknown): v is ImportSource => v === 'auto-group-tabs' || v === 'tab-deduper';
-const isCollapse = (v: unknown): boolean => v === undefined || (Array.isArray(v) && v.every((i) => Number.isInteger(i) && (i as number) >= 0));
+const isCollapse = (v: unknown): boolean =>
+  v === undefined || (Array.isArray(v) && v.every((i) => Number.isInteger(i) && (i as number) >= 0));
 
-const isViewTab = (t: unknown): boolean => typeof t === 'object' && t !== null && num((t as Record<string, unknown>).tabId)
-  && ((t as Record<string, unknown>).url === undefined || str((t as Record<string, unknown>).url));
+const isViewTab = (t: unknown): boolean =>
+  typeof t === 'object' &&
+  t !== null &&
+  num((t as Record<string, unknown>).tabId) &&
+  ((t as Record<string, unknown>).url === undefined || str((t as Record<string, unknown>).url));
 
 type Fields = Record<string, unknown>;
 const none = (): boolean => true;
@@ -61,12 +70,14 @@ const VALIDATORS: { [T in Request['type']]: (x: Fields) => boolean } = {
   'rules.shadowed': (x) => x.config === undefined || isObject(x.config),
   'views.list': none,
   'view.data': (x) => str(x.viewId),
-  'view.close': (x) => str(x.viewId) && (Array.isArray(x.tabs) ? x.tabs.length > 0 && x.tabs.every(isViewTab) : isViewTab(x)),
+  'view.close': (x) =>
+    str(x.viewId) && (Array.isArray(x.tabs) ? x.tabs.length > 0 && x.tabs.every(isViewTab) : isViewTab(x)),
   'view.keep': (x) => str(x.viewId) && isViewTab(x),
   'connections.list': none,
   'connections.github.start': none,
   'connections.github.poll': none,
-  'connections.setToken': (x) => str(x.token) && ((x.id === 'github' && x.jira === undefined) || (x.id === 'jira' && isJiraFields(x.jira))),
+  'connections.setToken': (x) =>
+    str(x.token) && ((x.id === 'github' && x.jira === undefined) || (x.id === 'jira' && isJiraFields(x.jira))),
   'connections.setSession': (x) => str(x.site),
   'connections.test': connectionId,
   'connections.disconnect': connectionId,
@@ -76,7 +87,8 @@ const VALIDATORS: { [T in Request['type']]: (x: Fields) => boolean } = {
   'projects.openLinked': (x) => str(x.projectId) && str(x.url),
   'projects.closeGroup': projectId,
   'projects.home': (x) => str(x.id),
-  'projects.create': (x) => str(x.recipeId) && str(x.name) && (x.tabIds === undefined || (Array.isArray(x.tabIds) && x.tabIds.every(num))),
+  'projects.create': (x) =>
+    str(x.recipeId) && str(x.name) && (x.tabIds === undefined || (Array.isArray(x.tabIds) && x.tabIds.every(num))),
   'projects.start': (x) => str(x.recipeId) && str(x.key),
   'projects.closeAndSave': projectId,
   'projects.reopen': projectId,
@@ -90,8 +102,11 @@ const VALIDATORS: { [T in Request['type']]: (x: Fields) => boolean } = {
   'projects.delete': projectId,
   'projects.savedLists': none,
   'projects.export': none,
-  'projects.import': (x) => Array.isArray(x.projects) && Array.isArray(x.overwrite) && x.overwrite.every(str)
-    && (x.dryRun === undefined || typeof x.dryRun === 'boolean'),
+  'projects.import': (x) =>
+    Array.isArray(x.projects) &&
+    Array.isArray(x.overwrite) &&
+    x.overwrite.every(str) &&
+    (x.dryRun === undefined || typeof x.dryRun === 'boolean'),
   'projects.sync.status': none,
   'projects.sync.set': (x) => typeof x.enabled === 'boolean',
   'projects.sync.dismiss': (x) => num(x.upTo),

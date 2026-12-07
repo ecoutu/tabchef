@@ -13,9 +13,19 @@ const key = (u: string, s = base) => normalizeUrl(u, s)?.key;
 
 describe('isExemptUrl', () => {
   it.each([
-    '', undefined, 'not a url', 'chrome://newtab', 'chrome-extension://x/a.html', 'about:blank',
-    'devtools://x', 'view-source:http://a.com', 'file:///a', 'edge://x', 'data:text/plain,a',
-    'blob:http://a.com/x', 'javascript:void(0)',
+    '',
+    undefined,
+    'not a url',
+    'chrome://newtab',
+    'chrome-extension://x/a.html',
+    'about:blank',
+    'devtools://x',
+    'view-source:http://a.com',
+    'file:///a',
+    'edge://x',
+    'data:text/plain,a',
+    'blob:http://a.com/x',
+    'javascript:void(0)',
   ])('exempt %s', (u) => expect(isExemptUrl(u)).toBe(true));
   it('not exempt', () => {
     expect(isExemptUrl('https://a.com')).toBe(false);
@@ -33,10 +43,18 @@ describe('normalizeUrl', () => {
     expect(normalizeUrl('https://github.com/o/r/pull/123#discussion_r456', base)?.fragment).toBe('discussion_r456');
   });
   it('the M1 githubPr id is ignored like any unknown id', () => {
-    expect(key('https://github.com/o/r/pull/123/files', { ...base, canonicalizers: ['githubPr'] })).toBe('https://github.com/o/r/pull/123/files');
+    expect(key('https://github.com/o/r/pull/123/files', { ...base, canonicalizers: ['githubPr'] })).toBe(
+      'https://github.com/o/r/pull/123/files',
+    );
   });
   it('fragmentOverrides (T18): the first matching pattern decides keep/strip for that URL, over stripFragment', () => {
-    const s = { ...base, fragmentOverrides: [{ pattern: 'app.example.com/*', keepFragment: true }, { pattern: 'app.example.com/x*', keepFragment: false }] };
+    const s = {
+      ...base,
+      fragmentOverrides: [
+        { pattern: 'app.example.com/*', keepFragment: true },
+        { pattern: 'app.example.com/x*', keepFragment: false },
+      ],
+    };
     expect(key('https://app.example.com/#/a', s)).toBe('https://app.example.com/#/a');
     expect(key('https://app.example.com/x#/a', s)).toBe('https://app.example.com/x#/a'); // first match wins
     expect(key('https://other.com/x#a', s)).toBe('https://other.com/x');
@@ -52,18 +70,30 @@ describe('normalizeUrl', () => {
   });
   it('fragmentOverrides match the ORIGINAL URL (before canonicalizers, params and urlTransforms)', () => {
     const s = {
-      ...base, stripFragment: true,
+      ...base,
+      stripFragment: true,
       urlTransforms: [{ pattern: '^https://old\\.com/', replacement: 'https://new.com/' }],
-      fragmentOverrides: [{ pattern: 'old.com/*', keepFragment: true }, { pattern: 'https://new.com/*', keepFragment: false }],
+      fragmentOverrides: [
+        { pattern: 'old.com/*', keepFragment: true },
+        { pattern: 'https://new.com/*', keepFragment: false },
+      ],
     };
     expect(key('https://old.com/p?utm_source=x#f', s)).toBe('https://new.com/p#f');
   });
   it('an invalid fragmentOverrides pattern is skipped', () => {
-    expect(key('https://a.com/x#f', { ...base, fragmentOverrides: [{ pattern: '/(/', keepFragment: true }] })).toBe('https://a.com/x');
+    expect(key('https://a.com/x#f', { ...base, fragmentOverrides: [{ pattern: '/(/', keepFragment: true }] })).toBe(
+      'https://a.com/x',
+    );
   });
   it('per-rule override: keepFragment wins over stripFragment (R25)', () => {
-    expect(normalizeUrl('https://a.com/x#f', base, { keepFragment: true })).toEqual({ key: 'https://a.com/x#f', fragment: 'f' });
-    expect(normalizeUrl('https://a.com/x#f', { ...base, stripFragment: false }, { keepFragment: false })).toEqual({ key: 'https://a.com/x', fragment: 'f' });
+    expect(normalizeUrl('https://a.com/x#f', base, { keepFragment: true })).toEqual({
+      key: 'https://a.com/x#f',
+      fragment: 'f',
+    });
+    expect(normalizeUrl('https://a.com/x#f', { ...base, stripFragment: false }, { keepFragment: false })).toEqual({
+      key: 'https://a.com/x',
+      fragment: 'f',
+    });
     expect(normalizeUrl('https://a.com/x#f', base, {})).toEqual({ key: 'https://a.com/x', fragment: 'f' });
   });
   it('unknown canonicalizer ids ignored', () => {
@@ -94,11 +124,20 @@ describe('normalizeUrl', () => {
   it('urlTransforms', () => {
     const s = { ...base, stripParams: [], urlTransforms: [{ pattern: '\\?.*$', replacement: '' }] };
     expect(key('https://a.com/x?y=1', s)).toBe(key('https://a.com/x', s));
-    const bad = { ...base, urlTransforms: [{ pattern: '(', replacement: '' }, { pattern: 'A', replacement: 'b', flags: 'i' }] };
+    const bad = {
+      ...base,
+      urlTransforms: [
+        { pattern: '(', replacement: '' },
+        { pattern: 'A', replacement: 'b', flags: 'i' },
+      ],
+    };
     expect(key('https://a.com/x', bad)).toBe('https://b.com/x');
   });
   it('a urlTransform replacement lower-cases what follows \\L, up to \\E', () => {
-    const s = (replacement: string) => ({ ...base, urlTransforms: [{ pattern: '^(https://a\\.com/)([^/]+)/([^/]+)$', replacement }] });
+    const s = (replacement: string) => ({
+      ...base,
+      urlTransforms: [{ pattern: '^(https://a\\.com/)([^/]+)/([^/]+)$', replacement }],
+    });
     expect(key('https://a.com/AbC/DeF', s('\\L$1$2/$3'))).toBe('https://a.com/abc/def');
     expect(key('https://a.com/AbC/DeF', s('$1\\L$2\\E/$3'))).toBe('https://a.com/abc/DeF');
     expect(key('https://a.com/AbC/DeF', s('$1$2/$3'))).toBe('https://a.com/AbC/DeF');

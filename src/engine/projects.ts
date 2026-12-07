@@ -11,7 +11,14 @@
 // state and the queue every method that reads or writes the store runs in.
 import type { GroupTarget } from '../core/group/evaluate';
 import type { Program } from '../core/lang/types';
-import type { DoneProject, Project, ProjectCardData, ProjectHomeData, ProjectImportResult, SavedProjectData } from '../core/projects/types';
+import type {
+  DoneProject,
+  Project,
+  ProjectCardData,
+  ProjectHomeData,
+  ProjectImportResult,
+  SavedProjectData,
+} from '../core/projects/types';
 import type { GroupColor, Snapshot } from '../core/types';
 import * as actions from './projects/actions';
 import * as cards from './projects/cards';

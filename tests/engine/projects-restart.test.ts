@@ -21,48 +21,100 @@ const B = 'https://b.example/';
 const DOCS = 'https://docs.example/page';
 
 const recipe: Recipe = {
-  recipe: RID, version: 1, name: 'Jira ticket (title)', description: 'x',
+  recipe: RID,
+  version: 1,
+  name: 'Jira ticket (title)',
+  description: 'x',
   params: {},
   project: { key: '{key}', title: '{key}', color: 'blue', container: 'group', join: ['rules', 'manual'] },
-  rules: [{
-    id: 'ticket', name: 'Jira ticket (title)', enabled: true, match: { url: '*.atlassian.net/browse/*' },
-    extract: { key: { from: 'url', jiraKey: {} } },
-    actions: [{ assignProject: { key: '{key}', create: true } }],
-  }],
+  rules: [
+    {
+      id: 'ticket',
+      name: 'Jira ticket (title)',
+      enabled: true,
+      match: { url: '*.atlassian.net/browse/*' },
+      extract: { key: { from: 'url', jiraKey: {} } },
+      actions: [{ assignProject: { key: '{key}', create: true } }],
+    },
+  ],
 };
-const docsRule = { id: 'docs', name: 'docs', enabled: true, match: { url: 'docs.example/*' }, actions: [{ group: { title: 'Docs', color: 'green' as const } }] };
+const docsRule = {
+  id: 'docs',
+  name: 'docs',
+  enabled: true,
+  match: { url: 'docs.example/*' },
+  actions: [{ group: { title: 'Docs', color: 'green' as const } }],
+};
 function program(over: Partial<Config> = {}): Program {
   const base = defaultConfig();
-  const c: Config = { ...base, rules: [docsRule], recipes: [...base.recipes, { id: RID, enabled: true, params: {}, source: 'builtin' }], ...over };
+  const c: Config = {
+    ...base,
+    rules: [docsRule],
+    recipes: [...base.recipes, { id: RID, enabled: true, params: {}, source: 'builtin' }],
+    ...over,
+  };
   const { program: p, errors } = compileProgram(c, { ...builtinRecipes(), [RID]: recipe });
   expect(errors).toEqual([]);
   return p;
 }
 const tab = (id: number, url: string, o: Partial<TabSnap> = {}) => ({
-  id, windowId: 1, url, title: `T ${url}`, pinned: false, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `T ${url}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 const memoryArea = () => {
   const data = new Map<string, unknown>();
   return {
     data,
-    get: vi.fn(async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]))),
-    set: vi.fn(async (items: Record<string, unknown>) => { for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v)); }),
+    get: vi.fn(async (k: string | string[]) =>
+      Object.fromEntries(
+        (Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]),
+      ),
+    ),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v));
+    }),
   };
 };
 
 /** The engine's storage.session seam (background.ts): get returns the value. */
 const sessionArea = () => {
   const data = new Map<string, unknown>();
-  return { data, get: async (k: string) => structuredClone(data.get(k)), set: async (k: string, v: unknown) => { data.set(k, structuredClone(v)); } };
+  return {
+    data,
+    get: async (k: string) => structuredClone(data.get(k)),
+    set: async (k: string, v: unknown) => {
+      data.set(k, structuredClone(v));
+    },
+  };
 };
 /** `get`: a Program that can change between passes (dry run, recipes); `started`: runtime.onStartup fired. */
-function harness(o: {
-  program?: Program; local?: ReturnType<typeof memoryArea>; port?: FakeBrowserPort; session?: ReturnType<typeof sessionArea>;
-  get?: () => Promise<Program>; started?: boolean;
-} = {}) {
+function harness(
+  o: {
+    program?: Program;
+    local?: ReturnType<typeof memoryArea>;
+    port?: FakeBrowserPort;
+    session?: ReturnType<typeof sessionArea>;
+    get?: () => Promise<Program>;
+    started?: boolean;
+  } = {},
+) {
   const p0 = o.program ?? program();
   const get = o.get ?? (async () => p0);
-  const f = o.port ?? (() => { const x = new FakeBrowserPort(); x.addWindow(1, { focused: true }); return x; })();
+  const f =
+    o.port ??
+    (() => {
+      const x = new FakeBrowserPort();
+      x.addWindow(1, { focused: true });
+      return x;
+    })();
   const local = o.local ?? memoryArea();
   const clock = { now: NOW };
   const closed: { url: string; reason: string }[] = [];
@@ -71,16 +123,38 @@ function harness(o: {
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
   let r: Reconciler;
   const svc = new ProjectService({
-    store, port: f, getProgram: get, session: o.session ?? sessionArea(),
-    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(), hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }), queueHierarchy: async () => true },
-    facts: { get: () => undefined }, log: { add: () => {} },
-    recentlyClosed: { add: (e) => { closed.push(e); return `rc${closed.length}`; } },
-    safety: { isProtected: (t) => t.pinned }, state: () => r.liveState(), schedule: vi.fn(), now: () => clock.now,
-    onProjectsChanged: (ps) => menus.push(ps), recipeName: async (id) => builtinRecipes()[id]?.name ?? (id === RID ? recipe.name : undefined),
+    store,
+    port: f,
+    getProgram: get,
+    session: o.session ?? sessionArea(),
+    sources: {
+      factsFor: () => undefined,
+      issues: async () => new Map(),
+      linkedFor: async () => new Map(),
+      jiraSite: async () => undefined,
+      githubIssues: async () => new Map(),
+      hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }),
+      queueHierarchy: async () => true,
+    },
+    facts: { get: () => undefined },
+    log: { add: () => {} },
+    recentlyClosed: {
+      add: (e) => {
+        closed.push(e);
+        return `rc${closed.length}`;
+      },
+    },
+    safety: { isProtected: (t) => t.pinned },
+    state: () => r.liveState(),
+    schedule: vi.fn(),
+    now: () => clock.now,
+    onProjectsChanged: (ps) => menus.push(ps),
+    recipeName: async (id) => builtinRecipes()[id]?.name ?? (id === RID ? recipe.name : undefined),
   });
   if (o.started) void svc.browserStarted(); // runtime.onStartup
   r = new Reconciler(f, get, { projects: svc, now: () => clock.now, log: { add: () => {} } });
-  const groupOf = (id: number) => f.state.groups.find((g) => g.id === f.state.tabs.find((t) => t.id === id)?.groupId)?.title;
+  const groupOf = (id: number) =>
+    f.state.groups.find((g) => g.id === f.state.tabs.find((t) => t.id === id)?.groupId)?.title;
   const stored = async (id: string) => (await store.list()).find((x) => x.id === id);
   return { f, local, clock, closed, menus, store, svc, r, groupOf, stored };
 }
@@ -101,14 +175,18 @@ function restarted(o: { tab1Url?: string; tab1Group?: number } = {}): FakeBrowse
   const port = new FakeBrowserPort();
   port.addWindow(7, { focused: true });
   port.addGroup({ id: 70, windowId: 7, title: 'Taxes', color: 'grey', collapsed: false });
-  port.addTab(tab(1, o.tab1Url ?? UNRELATED, { windowId: 7, ...(o.tab1Group !== undefined && { groupId: o.tab1Group }) }));
+  port.addTab(
+    tab(1, o.tab1Url ?? UNRELATED, { windowId: 7, ...(o.tab1Group !== undefined && { groupId: o.tab1Group }) }),
+  );
   port.addTab(tab(5, A, { windowId: 7, groupId: 70 }));
   port.addTab(tab(6, B, { windowId: 7, groupId: 70 }));
   return port;
 }
 
 describe('#150: tab ids Chrome reuses after a browser restart', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('S1 the entry whose old id is reused by an unrelated tab rebinds to its restored tab', async () => {
     const local = memoryArea();
@@ -142,8 +220,12 @@ describe('#150: tab ids Chrome reuses after a browser restart', () => {
     await h.r.flush();
     await h.r.flush();
     const p = (await h.stored(id))!;
-    expect({ manual: p.manual.map((m) => m.url), updatedAt: p.updatedAt, saved: p.saved?.tabs.map((t) => t.url), group5: h.groupOf(5) })
-      .toEqual({ manual: [A, B], updatedAt: updatedBefore, saved: savedBefore, group5: 'Taxes' });
+    expect({
+      manual: p.manual.map((m) => m.url),
+      updatedAt: p.updatedAt,
+      saved: p.saved?.tabs.map((t) => t.url),
+      group5: h.groupOf(5),
+    }).toEqual({ manual: [A, B], updatedAt: updatedBefore, saved: savedBefore, group5: 'Taxes' });
   });
 
   it('S3 an unrelated tab at the entry URL that reuses its old id is not taken into the project', async () => {
@@ -250,13 +332,19 @@ describe('#150: tab ids Chrome reuses after a browser restart', () => {
     h.f.addTab(tab(20, A, { windowId: 7 })); // SafetyService.undo's createTab
     await h.svc.bindUndone(1, 20, A);
     await h.r.flush();
-    expect({ ids: (await h.stored(id))!.manual.map((m) => m.tabId), undone: h.groupOf(20), unrelated: h.groupOf(1) })
-      .toEqual({ ids: [undefined, 6], undone: undefined, unrelated: undefined });
+    expect({
+      ids: (await h.stored(id))!.manual.map((m) => m.tabId),
+      undone: h.groupOf(20),
+      unrelated: h.groupOf(1),
+    }).toEqual({ ids: [undefined, 6], undone: undefined, unrelated: undefined });
   });
 });
 
-const nav = (h: { f: FakeBrowserPort }, id: number, url: string): void => { h.f.state.tabs.find((t) => t.id === id)!.url = url; };
-const noProjects = (): Config['recipes'] => defaultConfig().recipes.map((r) => (r.id === MANUAL ? { ...r, enabled: false } : r));
+const nav = (h: { f: FakeBrowserPort }, id: number, url: string): void => {
+  h.f.state.tabs.find((t) => t.id === id)!.url = url;
+};
+const noProjects = (): Config['recipes'] =>
+  defaultConfig().recipes.map((r) => (r.id === MANUAL ? { ...r, enabled: false } : r));
 const ids = async (h: ReturnType<typeof harness>, id: string) => (await h.stored(id))!.manual.map((m) => m.tabId);
 
 /**
@@ -279,7 +367,9 @@ async function draggedAndAway(h: ReturnType<typeof harness>): Promise<string> {
 }
 
 describe('#150 (M4-R59): only a browser start drops tab ids; an own tab on another page keeps its id', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('control: back at A the tab is a member again', async () => {
     const h = harness();
@@ -354,7 +444,7 @@ describe('#150 (M4-R59): only a browser start drops tab ids; an own tab on anoth
     expect({ ids: await ids(h, id), g: h.groupOf(1) }).toEqual({ ids: [1, 2], g: 'Taxes' });
   });
 
-  it('T-c0 a browser start with no projects recipe on still drops the previous session\'s ids', async () => {
+  it("T-c0 a browser start with no projects recipe on still drops the previous session's ids", async () => {
     const local = memoryArea();
     const first = harness({ local });
     const id = await draggedAndAway(first);
@@ -380,7 +470,10 @@ describe('#150 (M4-R59): only a browser start drops tab ids; an own tab on anoth
     await h.r.flush();
     await h.f.ungroup([5, 6]);
     await h.r.flush();
-    expect({ ids: await ids(h, id), g: [1, 5, 6].map(h.groupOf) }).toEqual({ ids: [5, 6], g: [undefined, 'Taxes', 'Taxes'] });
+    expect({ ids: await ids(h, id), g: [1, 5, 6].map(h.groupOf) }).toEqual({
+      ids: [5, 6],
+      g: [undefined, 'Taxes', 'Taxes'],
+    });
   });
 
   it('P2 onStartup before Chrome restored the tabs: every old id is dropped, and the restored tabs rebind in their group', async () => {
@@ -411,7 +504,7 @@ describe('#150 (M4-R59): only a browser start drops tab ids; an own tab on anoth
     expect(await ids(h, id)).toEqual([5, 6]);
   });
 
-  it('P4 a browser start under global dry run drops the ids too, so turning dry run off later keeps this session\'s ids', async () => {
+  it("P4 a browser start under global dry run drops the ids too, so turning dry run off later keeps this session's ids", async () => {
     const local = memoryArea();
     const id = await session1(local);
     let dry = true;
@@ -470,7 +563,11 @@ describe('#150 (M4-R59): only a browser start drops tab ids; an own tab on anoth
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('stale tab id check failed'), expect.any(Error));
     h.r.schedule('test');
     await h.r.flush();
-    expect({ ids: await ids(h, id), flag: session.data.get(IDS_STALE_KEY), g1: h.groupOf(1) }).toEqual({ ids: [5, 6], flag: false, g1: undefined });
+    expect({ ids: await ids(h, id), flag: session.data.get(IDS_STALE_KEY), g1: h.groupOf(1) }).toEqual({
+      ids: [5, 6],
+      flag: false,
+      g1: undefined,
+    });
     get.mockRestore();
     warn.mockRestore();
   });
@@ -483,14 +580,20 @@ describe('#150 (M4-R59): only a browser start drops tab ids; an own tab on anoth
     const realSet = session.set;
     let fail = true;
     session.set = async (k: string, v: unknown) => {
-      if (k === IDS_STALE_KEY && v === false && fail) { fail = false; throw new Error('session gone'); }
+      if (k === IDS_STALE_KEY && v === false && fail) {
+        fail = false;
+        throw new Error('session gone');
+      }
       return realSet(k, v);
     };
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const h = harness({ local, session, port: restarted() });
     await h.r.flush();
     const mid = { ids: await ids(h, id), flag: session.data.get(IDS_STALE_KEY) };
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('clearing the stale tab id flag failed'), expect.any(Error));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('clearing the stale tab id flag failed'),
+      expect.any(Error),
+    );
     // Tab 5 (A's restored tab) goes to another page: a second sweep would drop its id.
     h.f.state.tabs.find((t) => t.id === 5)!.url = UNRELATED;
     h.r.schedule('test');
@@ -498,18 +601,25 @@ describe('#150 (M4-R59): only a browser start drops tab ids; an own tab on anoth
     // A new worker in the same browser session reads the cleared flag and does not sweep either.
     const again = harness({ local, session, port: h.f });
     await again.r.flush();
-    expect({ mid, ids: await ids(again, id), flag: session.data.get(IDS_STALE_KEY) })
-      .toEqual({ mid: { ids: [5, 6], flag: true }, ids: [5, 6], flag: false });
+    expect({ mid, ids: await ids(again, id), flag: session.data.get(IDS_STALE_KEY) }).toEqual({
+      mid: { ids: [5, 6], flag: true },
+      ids: [5, 6],
+      flag: false,
+    });
     warn.mockRestore();
   });
 });
 
 describe('#150: a tab replaced by an id a stale entry still holds', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
-  it('the replace wins: the new id moves to the replaced tab\'s entry, the stale entry keeps its URL, and nothing is bumped', async () => {
+  it("the replace wins: the new id moves to the replaced tab's entry, the stale entry keeps its URL, and nothing is bumped", async () => {
     const h = harness();
-    h.f.addTab(tab(1, A)); h.f.addTab(tab(2, B)); h.f.addTab(tab(3, B));
+    h.f.addTab(tab(1, A));
+    h.f.addTab(tab(2, B));
+    h.f.addTab(tab(3, B));
     const taxes = await h.svc.create(MANUAL, 'Taxes', [1, 2]);
     const zed = await h.svc.create(MANUAL, 'Zed', [3]);
     await h.r.flush();
@@ -520,7 +630,10 @@ describe('#150: a tab replaced by an id a stale entry still holds', () => {
     await h.r.flush();
     const before = (await h.store.list()).map((p) => [p.id, p.updatedAt]);
     h.clock.now += 60_000;
-    Object.assign(h.f.state.tabs.find((x) => x.id === 1)!, { id: 30 }); // Chrome swaps tab 1 for 30 (discard, prerender)
+    Object.assign(
+      h.f.state.tabs.find((x) => x.id === 1)!,
+      { id: 30 },
+    ); // Chrome swaps tab 1 for 30 (discard, prerender)
     await h.svc.onReplaced(30, 1);
     await h.r.flush();
     await h.f.ungroup([30]); // dragged out again: a member only if Taxes holds id 30
@@ -535,14 +648,18 @@ describe('#150: a tab replaced by an id a stale entry still holds', () => {
 });
 
 describe('#150: a browser start while the first pass reads the stale-ids flag', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
-  it('still drops the old session\'s ids (R4 m-1: the read does not overwrite browserStarted\'s flag)', async () => {
+  it("still drops the old session's ids (R4 m-1: the read does not overwrite browserStarted's flag)", async () => {
     const local = memoryArea();
     const taxes = await session1(local);
     const session = sessionArea();
     let release!: () => void;
-    const gate = new Promise<void>((res) => { release = res; });
+    const gate = new Promise<void>((res) => {
+      release = res;
+    });
     const realGet = session.get;
     let reading = false;
     session.get = async (k: string) => {
@@ -562,7 +679,10 @@ describe('#150: a browser start while the first pass reads the stale-ids flag', 
     await pass;
     await started;
     await h.r.flush();
-    expect({ ids: (await h.stored(taxes))!.manual.map((m) => m.tabId), flag: session.data.get(IDS_STALE_KEY), g1: h.groupOf(1) })
-      .toEqual({ ids: [5, 6], flag: false, g1: undefined });
+    expect({
+      ids: (await h.stored(taxes))!.manual.map((m) => m.tabId),
+      flag: session.data.get(IDS_STALE_KEY),
+      g1: h.groupOf(1),
+    }).toEqual({ ids: [5, 6], flag: false, g1: undefined });
   });
 });

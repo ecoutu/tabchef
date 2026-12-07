@@ -9,8 +9,16 @@ import { withGroupRules, programOf } from '../helpers/config';
 type NewTab = Omit<TabSnap, 'index' | 'groupId'> & Partial<Pick<TabSnap, 'index' | 'groupId'>>;
 const PR = 'https://github.com/acme/api/pull/1';
 const tab = (id: number, url: string, o: Partial<NewTab> = {}): NewTab => ({
-  id, windowId: 1, url, title: `t${id}`, pinned: false, incognito: false, discarded: false,
-  active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `t${id}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 
 function setup(cfg: Config = defaultConfig(), over: Partial<DedupeDeps> = {}) {
@@ -18,13 +26,27 @@ function setup(cfg: Config = defaultConfig(), over: Partial<DedupeDeps> = {}) {
   port.addWindow(1);
   port.addWindow(2);
   let t = 1_000_000;
-  const clock = { now: () => t, advance: (ms: number) => { t += ms; } };
+  const clock = {
+    now: () => t,
+    advance: (ms: number) => {
+      t += ms;
+    },
+  };
   const closed: Parameters<DedupeDeps['recentlyClosed']['add']>[0][] = [];
   const logs: Parameters<DedupeDeps['log']['add']>[0][] = [];
   const ask = vi.fn(async () => {});
   const deps: DedupeDeps = {
-    recentlyClosed: { add: (e) => { closed.push(e); return `rc${closed.length}`; } },
-    log: { add: (e) => { logs.push(e); } },
+    recentlyClosed: {
+      add: (e) => {
+        closed.push(e);
+        return `rc${closed.length}`;
+      },
+    },
+    log: {
+      add: (e) => {
+        logs.push(e);
+      },
+    },
     ask,
     isPaused: () => false,
     isLocked: () => false,
@@ -46,13 +68,17 @@ describe('DedupeHandler', () => {
     expect(w.calls('closeTab')).toEqual([[2]]);
     expect(w.calls('focusTab')).toEqual([[1, 2, undefined]]);
     expect(w.port.state.tabs.map((x) => x.id)).toEqual([1]);
-    expect(w.closed).toEqual([expect.objectContaining({ url: `${PR}/files`, title: 't2', windowId: 1, reason: 'duplicate', tabId: 2 })]);
+    expect(w.closed).toEqual([
+      expect.objectContaining({ url: `${PR}/files`, title: 't2', windowId: 1, reason: 'duplicate', tabId: 2 }),
+    ]);
     expect(w.logs[0]!.detail).toBe('Closed duplicate of tab 1 (t1)');
     expect(w.logs[0]!.tabId).toBe(2);
   });
 
   it('records the new tab group title and rule id', async () => {
-    const cfg: Config = withGroupRules([{ id: 'gh', name: 'gh', enabled: true, match: { url: 'github.com/**' }, group: { title: 'GH', color: 'blue' } }]);
+    const cfg: Config = withGroupRules([
+      { id: 'gh', name: 'gh', enabled: true, match: { url: 'github.com/**' }, group: { title: 'GH', color: 'blue' } },
+    ]);
     const w = setup(cfg);
     w.port.addTab(tab(1, PR));
     w.port.addGroup({ id: 50, windowId: 1, title: 'GH', color: 'blue', collapsed: false });
@@ -146,7 +172,16 @@ describe('DedupeHandler', () => {
   });
 
   it('rule dedupe override (off) wins over global always-switch', async () => {
-    const cfg: Config = withGroupRules([{ id: 'gh', name: 'gh', enabled: true, match: { url: 'github.com/**' }, group: { title: 'GH', color: 'blue' }, dedupe: 'off' }]);
+    const cfg: Config = withGroupRules([
+      {
+        id: 'gh',
+        name: 'gh',
+        enabled: true,
+        match: { url: 'github.com/**' },
+        group: { title: 'GH', color: 'blue' },
+        dedupe: 'off',
+      },
+    ]);
     const w = setup(cfg);
     w.port.addTab(tab(1, PR));
     w.port.addTab(tab(2, PR));
@@ -268,8 +303,10 @@ describe('DedupeHandler', () => {
     w.h.recordCreated(5);
     w.h.recordCreated(6);
     await Promise.all([
-      w.h.onCandidate(6, PR, 'pending'), w.h.onCandidate(5, PR, 'pending'),
-      w.h.onCandidate(6, PR, 'committed'), w.h.onCandidate(5, PR, 'committed'),
+      w.h.onCandidate(6, PR, 'pending'),
+      w.h.onCandidate(5, PR, 'pending'),
+      w.h.onCandidate(6, PR, 'committed'),
+      w.h.onCandidate(5, PR, 'committed'),
     ]);
     expect(w.calls('closeTab')).toEqual([[6]]);
     expect(w.port.state.tabs.map((x) => x.id)).toEqual([5]);
@@ -316,12 +353,20 @@ describe('DedupeHandler', () => {
     const store = (initial: Record<string, unknown> = {}) => {
       const data = { ...initial };
       let release!: () => void;
-      const gate = new Promise<void>((r) => { release = r; });
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
       return {
-        data, release,
+        data,
+        release,
         session: {
-          get: async (k: string) => { await gate; return data[k]; },
-          set: async (k: string, v: unknown) => { data[k] = v; },
+          get: async (k: string) => {
+            await gate;
+            return data[k];
+          },
+          set: async (k: string, v: unknown) => {
+            data[k] = v;
+          },
         },
       };
     };
@@ -384,7 +429,12 @@ describe('DedupeHandler', () => {
 
     it('a failing session read is treated as a fresh start (grace)', async () => {
       const w = setup(defaultConfig(), {
-        session: { get: async () => { throw new Error('no session'); }, set: async () => {} },
+        session: {
+          get: async () => {
+            throw new Error('no session');
+          },
+          set: async () => {},
+        },
       });
       w.port.addTab(tab(1, PR));
       w.port.addTab(tab(2, PR));
@@ -421,15 +471,18 @@ describe('DedupeHandler', () => {
     expect(w.calls('closeTab')).toEqual([]);
   });
 
-  it.each(['', 'not a url', 'chrome://settings/', 'about:srcdoc'])('seed does not treat %j as a new-tab page', async (u) => {
-    const w = setup();
-    w.port.addTab(tab(1, PR));
-    w.port.addTab(tab(2, u));
-    w.h.seed(w.port.state.tabs);
-    w.port.state.tabs.find((x) => x.id === 2)!.url = PR;
-    await w.h.onCandidate(2, PR, 'committed');
-    expect(w.calls('closeTab')).toEqual([]);
-  });
+  it.each(['', 'not a url', 'chrome://settings/', 'about:srcdoc'])(
+    'seed does not treat %j as a new-tab page',
+    async (u) => {
+      const w = setup();
+      w.port.addTab(tab(1, PR));
+      w.port.addTab(tab(2, u));
+      w.h.seed(w.port.state.tabs);
+      w.port.state.tabs.find((x) => x.id === 2)!.url = PR;
+      await w.h.onCandidate(2, PR, 'committed');
+      expect(w.calls('closeTab')).toEqual([]);
+    },
+  );
 
   it.each(['chrome://newtab/', 'chrome://new-tab-page/', 'about:blank'])('seed treats %s as fresh', async (u) => {
     const w = setup();
@@ -685,7 +738,11 @@ describe('DedupeHandler onClosed / exemptOnce', () => {
     w.port.addTab(tab(2, `${PR}/files`, { active: true }));
     w.h.recordCreated(2);
     await w.h.onCandidate(2, `${PR}/files`, 'pending');
-    expect(onClosed).toHaveBeenCalledWith('rc1', expect.objectContaining({ url: `${PR}/files` }), expect.objectContaining({ id: 1 }));
+    expect(onClosed).toHaveBeenCalledWith(
+      'rc1',
+      expect.objectContaining({ url: `${PR}/files` }),
+      expect.objectContaining({ id: 1 }),
+    );
   });
 
   it('exemptOnce skips the restored tab until its URL changes', async () => {
@@ -706,7 +763,13 @@ describe('DedupeHandler onClosed / exemptOnce', () => {
 
 describe('DedupeHandler: compiled program (M2 T6)', () => {
   const v2 = (rules: Rule[], o: Partial<Config> = {}): Config => ({ ...defaultConfig(), rules, ...o });
-  const dd = (dedupe: Rule['actions'][number] & { dedupe: object }): Rule => ({ id: 'd', name: 'D', enabled: true, match: { url: 'github.com/**' }, actions: [dedupe] });
+  const dd = (dedupe: Rule['actions'][number] & { dedupe: object }): Rule => ({
+    id: 'd',
+    name: 'D',
+    enabled: true,
+    match: { url: 'github.com/**' },
+    actions: [dedupe],
+  });
 
   it('without the github-prs recipe, /pull/1/files is not a duplicate of /pull/1', async () => {
     const c = defaultConfig();
@@ -742,7 +805,13 @@ describe('DedupeHandler: compiled program (M2 T6)', () => {
   });
 
   it('mode override from a rule matched only through its opener', async () => {
-    const r: Rule = { id: 'o', name: 'o', enabled: true, match: { opener: { url: 'a.com/*' } }, actions: [{ dedupe: { mode: 'off' } }] };
+    const r: Rule = {
+      id: 'o',
+      name: 'o',
+      enabled: true,
+      match: { opener: { url: 'a.com/*' } },
+      actions: [{ dedupe: { mode: 'off' } }],
+    };
     const w = setup(v2([r]));
     w.port.addTab(tab(9, 'https://a.com/x'));
     w.port.addTab(tab(1, PR));
@@ -755,7 +824,14 @@ describe('DedupeHandler: compiled program (M2 T6)', () => {
 
 describe('DedupeHandler: dry-run dedupe actions', () => {
   it('a dry-run rule with dedupe mode off has no live effect: the global always-switch applies', async () => {
-    const r: Rule = { id: 'd', name: 'D', enabled: true, dryRun: true, match: { url: 'github.com/**' }, actions: [{ dedupe: { mode: 'off' } }] };
+    const r: Rule = {
+      id: 'd',
+      name: 'D',
+      enabled: true,
+      dryRun: true,
+      match: { url: 'github.com/**' },
+      actions: [{ dedupe: { mode: 'off' } }],
+    };
     const w = setup({ ...defaultConfig(), rules: [r] });
     w.port.addTab(tab(1, PR));
     w.port.addTab(tab(2, PR));
@@ -773,7 +849,7 @@ describe('DedupeHandler: title-aware dedupe (T18, R18 amended)', () => {
     w.port.state.tabs.find((x) => x.id === id)!.title = title;
   };
 
-  it('a new tab with no title yet does not block another tab\'s dedupe; when its title arrives and matches it is closed', async () => {
+  it("a new tab with no title yet does not block another tab's dedupe; when its title arrives and matches it is closed", async () => {
     const w = setup(titled());
     w.port.addTab(tab(1, U, { title: 'Doc' }));
     w.port.addTab(tab(2, U, { title: '' }));
@@ -853,7 +929,11 @@ describe('DedupeHandler: title-aware dedupe (T18, R18 amended)', () => {
   it('the awaiting-title map is pruned by age and cleared on removal', async () => {
     const w = setup(titled());
     w.port.addTab(tab(1, U, { title: 'Doc' }));
-    for (const id of [2, 3]) { w.port.addTab(tab(id, U, { title: '' })); w.h.recordCreated(id); await w.h.onCandidate(id, U, 'committed'); }
+    for (const id of [2, 3]) {
+      w.port.addTab(tab(id, U, { title: '' }));
+      w.h.recordCreated(id);
+      await w.h.onCandidate(id, U, 'committed');
+    }
     expect(w.h.awaitingTitleSize).toBe(2);
     w.h.onRemoved(3);
     expect(w.h.awaitingTitleSize).toBe(1);
@@ -864,7 +944,7 @@ describe('DedupeHandler: title-aware dedupe (T18, R18 amended)', () => {
     expect(w.h.awaitingTitleSize).toBe(1);
   });
 
-  it('R63: a pending navigation never matches on the previous page\'s title; it waits for the new title', async () => {
+  it("R63: a pending navigation never matches on the previous page's title; it waits for the new title", async () => {
     const w = setup(titled());
     w.port.addTab(tab(1, U, { title: 'Doc' }));
     // Young tab still showing its previous page (also titled "Doc") while navigating to U.
@@ -875,7 +955,8 @@ describe('DedupeHandler: title-aware dedupe (T18, R18 amended)', () => {
     expect(w.h.awaitingTitleSize).toBe(1);
     // The new page's title arrives and matches: closed.
     const t2 = w.port.state.tabs.find((x) => x.id === 2)!;
-    t2.url = U; delete t2.pendingUrl;
+    t2.url = U;
+    delete t2.pendingUrl;
     await w.h.onTitleChanged(2, U);
     expect(w.calls('closeTab')).toEqual([[2]]);
   });
@@ -887,7 +968,9 @@ describe('DedupeHandler: title-aware dedupe (T18, R18 amended)', () => {
     w.h.recordCreated(2);
     await w.h.onCandidate(2, U, 'pending');
     const t2 = w.port.state.tabs.find((x) => x.id === 2)!;
-    t2.url = U; delete t2.pendingUrl; t2.title = 'Another doc';
+    t2.url = U;
+    delete t2.pendingUrl;
+    t2.title = 'Another doc';
     await w.h.onTitleChanged(2, U);
     expect(w.calls('closeTab')).toEqual([]);
   });
@@ -908,7 +991,11 @@ describe('DedupeHandler: title-aware dedupe (T18, R18 amended)', () => {
     w.h.recordCreated(2);
     const snap = w.port.snapshot.bind(w.port);
     let n = 0;
-    w.port.snapshot = async () => { const s = await snap(); if (++n === 2) s.tabs.find((x) => x.id === 1)!.title = 'Renamed'; return s; };
+    w.port.snapshot = async () => {
+      const s = await snap();
+      if (++n === 2) s.tabs.find((x) => x.id === 1)!.title = 'Renamed';
+      return s;
+    };
     await w.h.onCandidate(2, U, 'committed');
     expect(w.calls('closeTab')).toEqual([]);
   });

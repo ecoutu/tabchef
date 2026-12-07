@@ -4,10 +4,36 @@ import { slowRegexProblem } from '../match/regex-safety';
 
 export const DEFAULT_KEY_PATTERN = '[A-Z][A-Z0-9]+-\\d+';
 /** Prefixes that look like keys but are not (UTF-8, SHA-256, ...); a recipe param the user can edit. */
-export const DEFAULT_IGNORED_PREFIXES = ['UTF', 'ISO', 'SHA', 'RFC', 'CVE', 'GPT', 'COVID', 'HTTP', 'TLS', 'SSL', 'MD', 'AES', 'RSA', 'ES', 'PEP', 'WCAG', 'IPV', 'X86', 'ARM', 'CP', 'KB', 'JSR'];
+export const DEFAULT_IGNORED_PREFIXES = [
+  'UTF',
+  'ISO',
+  'SHA',
+  'RFC',
+  'CVE',
+  'GPT',
+  'COVID',
+  'HTTP',
+  'TLS',
+  'SSL',
+  'MD',
+  'AES',
+  'RSA',
+  'ES',
+  'PEP',
+  'WCAG',
+  'IPV',
+  'X86',
+  'ARM',
+  'CP',
+  'KB',
+  'JSR',
+];
 
 export interface JiraKeyOptions {
-  pattern?: string; allow?: string[]; ignore?: string[]; prefer?: Set<string>;
+  pattern?: string;
+  allow?: string[];
+  ignore?: string[];
+  prefer?: Set<string>;
   /** The text is a branch name (headRefName): case-insensitive, keys uppercased, `_` separates (M3-R23), a key may follow `-` (M3-R105). */
   branch?: boolean;
 }
@@ -25,8 +51,13 @@ function matcher(pattern: string, branch: boolean): RegExp | null {
         // M3-R105: in a branch name `-`, `/` and `_` separate words, so a key may follow any of them
         // (`feature-abc-12-login`); in a title a key never follows `-` or `_`.
         const before = branch ? '(?<![A-Za-z0-9])' : '(?<![A-Za-z0-9_-])';
-        re = new RegExp(`${before}(?:${pattern})${branch ? '(?![A-Za-z0-9])' : '(?![A-Za-z0-9_])'}`, branch ? 'gi' : 'g');
-      } catch { /* uncompilable: no keys */ }
+        re = new RegExp(
+          `${before}(?:${pattern})${branch ? '(?![A-Za-z0-9])' : '(?![A-Za-z0-9_])'}`,
+          branch ? 'gi' : 'g',
+        );
+      } catch {
+        /* uncompilable: no keys */
+      }
     }
     cache.set(id, re);
   }

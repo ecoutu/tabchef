@@ -2,7 +2,10 @@
 import { browser } from 'wxt/browser';
 
 /** Either id can be missing (a tab Chrome reports without one), as tabs.Tab has them. */
-export interface ActiveTab { tabId?: number; windowId?: number }
+export interface ActiveTab {
+  tabId?: number;
+  windowId?: number;
+}
 
 /** The active tab of the current window; undefined when there is none (e.g. devtools) or the query fails. */
 export async function currentTab(): Promise<ActiveTab | undefined> {
@@ -43,7 +46,10 @@ export function followActiveTab(onChange: (tabId: number) => void): ActiveTabFol
   };
   const onActivated = (info: { tabId: number; windowId: number }): void => {
     n++;
-    if (windowId === undefined) { early.set(info.windowId, { tabId: info.tabId, at: n }); return; }
+    if (windowId === undefined) {
+      early.set(info.windowId, { tabId: info.tabId, at: n });
+      return;
+    }
     if (info.windowId !== windowId) return;
     switched = n;
     report(info.tabId);

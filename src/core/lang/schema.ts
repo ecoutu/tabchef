@@ -9,7 +9,14 @@
 import recipeSchema from './recipe.schema.json';
 import ruleSchema from './rule.schema.json';
 import { validateRecipe as recipeShape, validateRule as ruleShape } from '../config/validate-config.generated.js';
-import { COLORS, regexProblem, ruleProblems, schemaProblem, templateProblem, type Problem } from '../config/rule-problems';
+import {
+  COLORS,
+  regexProblem,
+  ruleProblems,
+  schemaProblem,
+  templateProblem,
+  type Problem,
+} from '../config/rule-problems';
 import { templateVars } from '../match/template';
 import { boundProblem, ParamError, paramProblem, placeholderNames, stringParams, substitute } from './compile';
 import { altKind, kindRank, LEVEL_KINDS, type NeedsKind } from './needs';
@@ -47,7 +54,12 @@ function pruneOneOf(errors: SchemaError[]): SchemaError[] {
     if (!m) return undefined;
     let best: SchemaError | undefined;
     for (const s of summaries) {
-      if (s.schemaPath === m[1] && under(e.instancePath, s.instancePath) && (!best || s.instancePath.length > best.instancePath.length)) best = s;
+      if (
+        s.schemaPath === m[1] &&
+        under(e.instancePath, s.instancePath) &&
+        (!best || s.instancePath.length > best.instancePath.length)
+      )
+        best = s;
     }
     return best && { summary: best, branch: m[2] as string };
   };
@@ -55,13 +67,26 @@ function pruneOneOf(errors: SchemaError[]): SchemaError[] {
   const drop = new Set<SchemaError>();
   for (const s of summaries) {
     const members = info.filter((x) => x.g?.summary === s);
-    const dead = new Set(members.filter((x) => x.e.keyword === 'required' && x.e.instancePath === s.instancePath).map((x) => x.g?.branch));
-    const meant = members.some((x) => !dead.has(x.g?.branch))
-      || errors.some((e) => e.instancePath !== s.instancePath && under(e.instancePath, s.instancePath) && !members.some((x) => x.e === e));
+    const dead = new Set(
+      members.filter((x) => x.e.keyword === 'required' && x.e.instancePath === s.instancePath).map((x) => x.g?.branch),
+    );
+    const meant =
+      members.some((x) => !dead.has(x.g?.branch)) ||
+      errors.some(
+        (e) =>
+          e.instancePath !== s.instancePath && under(e.instancePath, s.instancePath) && !members.some((x) => x.e === e),
+      );
     for (const x of members) if (dead.has(x.g?.branch) && (meant || x.e.keyword === 'required')) drop.add(x.e);
   }
   const kept = errors.filter((e) => !drop.has(e));
-  const specific = (e: SchemaError) => kept.some((o) => o !== e && o.keyword !== 'oneOf' && !o.schemaPath.includes('$defs/placeholder') && under(o.instancePath, e.instancePath));
+  const specific = (e: SchemaError) =>
+    kept.some(
+      (o) =>
+        o !== e &&
+        o.keyword !== 'oneOf' &&
+        !o.schemaPath.includes('$defs/placeholder') &&
+        under(o.instancePath, e.instancePath),
+    );
   return kept.filter((e) => !((e.keyword === 'oneOf' || e.schemaPath.includes('$defs/placeholder')) && specific(e)));
 }
 
@@ -72,7 +97,10 @@ function shapeProblems(errors: SchemaError[] | null): Problem[] {
   for (const e of pruneOneOf(errors ?? [])) {
     const p = schemaProblem(e);
     const key = `${p.path}\n${p.message}`;
-    if (!seen.has(key)) { seen.add(key); out.push(p); }
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(p);
+    }
   }
   return out;
 }
@@ -80,7 +108,8 @@ function shapeProblems(errors: SchemaError[] | null): Problem[] {
 // Chrome match patterns (needs.hosts): <scheme>://<host><path> with scheme `*`, http or https; host `*`, `*.<name>`
 // or a literal name (an optional `:port` or `:*`); the path starts with `/`.
 const MATCH_PATTERN = /^(\*|https?):\/\/(\*|(?:\*\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)(?::(\*|\d{1,5}))?(\/\S*)$/;
-const MATCH_MSG = 'must be a Chrome match pattern: scheme *, http or https; host *, *.example.com or example.com (optional :port); then a path, e.g. https://example.com/*';
+const MATCH_MSG =
+  'must be a Chrome match pattern: scheme *, http or https; host *, *.example.com or example.com (optional :port); then a path, e.g. https://example.com/*';
 
 /** Why `p` is not a Chrome match pattern Tabchef accepts in `needs.hosts`, or undefined. */
 export function matchPatternProblem(p: string): string | undefined {
@@ -103,7 +132,8 @@ export function validateRule(x: unknown, params?: ReadonlySet<string>): RuleResu
 /** Placeholders anywhere in `x` that name no declared param. */
 function unknownPlaceholders(x: unknown, declared: Set<string>, path: string, out: Problem[]): void {
   if (typeof x === 'string') {
-    for (const n of placeholderNames(x)) if (!declared.has(n)) out.push({ path, message: `unknown param: {params.${n}}` });
+    for (const n of placeholderNames(x))
+      if (!declared.has(n)) out.push({ path, message: `unknown param: {params.${n}}` });
   } else if (Array.isArray(x)) x.forEach((v, i) => unknownPlaceholders(v, declared, `${path}/${i}`, out));
   else if (isObj(x)) for (const [k, v] of Object.entries(x)) unknownPlaceholders(v, declared, `${path}/${esc(k)}`, out);
 }
@@ -122,7 +152,13 @@ function showProblems(s: Show, path: string, out: Problem[]): void {
   }
 }
 
-const duplicates = <T>(items: T[], key: (t: T) => string, path: (i: number) => string, what: string, out: Problem[]) => {
+const duplicates = <T>(
+  items: T[],
+  key: (t: T) => string,
+  path: (i: number) => string,
+  what: string,
+  out: Problem[],
+) => {
   const seen = new Set<string>();
   items.forEach((t, i) => {
     const k = key(t);
@@ -159,7 +195,10 @@ export function validateRecipe(x: unknown): RecipeResult {
   for (const [name, def] of Object.entries(params)) {
     const base = `/params/${esc(name)}`;
     const { enum: allowed, ...plain } = def;
-    allowed?.forEach((v, i) => { const m = paramProblem(plain, v); if (m) out.push({ path: `${base}/enum/${i}`, message: m }); });
+    allowed?.forEach((v, i) => {
+      const m = paramProblem(plain, v);
+      if (m) out.push({ path: `${base}/enum/${i}`, message: m });
+    });
     const bad = (['min', 'max'] as const).filter((k) => {
       const b = boundProblem(def, k);
       if (b) out.push({ path: `${base}/${k}`, message: b });
@@ -178,7 +217,10 @@ export function validateRecipe(x: unknown): RecipeResult {
 
   const hosts = (list: unknown, base: string) => {
     if (!Array.isArray(list)) return; // a {params.x} placeholder: checked after substitution, below
-    list.forEach((h, i) => { const m = typeof h === 'string' ? matchPatternProblem(h) : undefined; if (m) out.push({ path: `${base}/${i}`, message: m }); });
+    list.forEach((h, i) => {
+      const m = typeof h === 'string' ? matchPatternProblem(h) : undefined;
+      if (m) out.push({ path: `${base}/${i}`, message: m });
+    });
   };
   const needsHosts = (n: RecipeNeeds | undefined, base: string): void => {
     hosts(n?.hosts, `${base}/hosts`);
@@ -189,7 +231,11 @@ export function validateRecipe(x: unknown): RecipeResult {
   if (r.project) {
     // Checked with the param defaults substituted (`color: '{params.color}'`), as compileProgram renders it.
     let project = r.project;
-    try { project = substitute(r.project, defaults) as Recipe['project'] & object; } catch { /* a placeholder problem: reported above */ }
+    try {
+      project = substitute(r.project, defaults) as Recipe['project'] & object;
+    } catch {
+      /* a placeholder problem: reported above */
+    }
     for (const k of ['key', 'title', 'color'] as const) {
       const m = templateProblem(project[k]);
       if (m) out.push({ path: `/project/${k}`, message: m });
@@ -198,39 +244,84 @@ export function validateRecipe(x: unknown): RecipeResult {
       out.push({ path: '/project/color', message: `must be one of ${[...COLORS].join(', ')}, or a {template}` });
     }
   }
-  r.conflicts?.forEach((id, i) => { if (id === r.recipe) out.push({ path: `/conflicts/${i}`, message: 'a recipe cannot conflict with itself' }); });
+  r.conflicts?.forEach((id, i) => {
+    if (id === r.recipe) out.push({ path: `/conflicts/${i}`, message: 'a recipe cannot conflict with itself' });
+  });
   // Levels are positional (M3-R69): levels[i] means LEVEL_KINDS[i], so at most 3, and each listed rule needs an
   // alternative of that kind (a rule's needs without anyOf are its one alternative; no needs = titles).
-  if ((r.levels?.length ?? 0) > LEVEL_KINDS.length) out.push({ path: '/levels', message: `at most ${LEVEL_KINDS.length} levels (titles, page, connection by position)` });
+  if ((r.levels?.length ?? 0) > LEVEL_KINDS.length)
+    out.push({
+      path: '/levels',
+      message: `at most ${LEVEL_KINDS.length} levels (titles, page, connection by position)`,
+    });
   const ruleById = new Map(r.rules.map((x) => [x.id, x]));
-  r.levels?.forEach((l, i) => l.rules.forEach((id, j) => {
-    const rule = ruleById.get(id);
-    if (!rule) { out.push({ path: `/levels/${i}/rules/${j}`, message: `unknown rule id: ${id}` }); return; }
-    const kind = LEVEL_KINDS[i];
-    if (kind && !needsKinds(rule.needs).includes(kind)) {
-      out.push({ path: `/levels/${i}/rules/${j}`, message: `rule ${id} has no ${kind} alternative (level ${i} means ${kind})` });
-    }
-  }));
-  duplicates(r.levels ?? [], (l) => l.id, (i) => `/levels/${i}/id`, 'level id', out);
+  r.levels?.forEach((l, i) =>
+    l.rules.forEach((id, j) => {
+      const rule = ruleById.get(id);
+      if (!rule) {
+        out.push({ path: `/levels/${i}/rules/${j}`, message: `unknown rule id: ${id}` });
+        return;
+      }
+      const kind = LEVEL_KINDS[i];
+      if (kind && !needsKinds(rule.needs).includes(kind)) {
+        out.push({
+          path: `/levels/${i}/rules/${j}`,
+          message: `rule ${id} has no ${kind} alternative (level ${i} means ${kind})`,
+        });
+      }
+    }),
+  );
+  duplicates(
+    r.levels ?? [],
+    (l) => l.id,
+    (i) => `/levels/${i}/id`,
+    'level id',
+    out,
+  );
   if (!r.project) {
-    r.rules.forEach((x, i) => x.actions.forEach((a, j) => {
-      if ('assignProject' in a) out.push({ path: `/rules/${i}/actions/${j}/assignProject`, message: 'the recipe declares no project' });
-    }));
+    r.rules.forEach((x, i) =>
+      x.actions.forEach((a, j) => {
+        if ('assignProject' in a)
+          out.push({ path: `/rules/${i}/actions/${j}/assignProject`, message: 'the recipe declares no project' });
+      }),
+    );
   }
   r.dedupe?.urlTransforms?.forEach((t, i) => {
     // Checked as compileProgram renders it with the param defaults: a string param right after `://` is a host glob,
     // any other placeholder interpolates plainly (#179). A transform the defaults drop is not checked; one whose
     // placeholders fail to substitute (reported above) is checked as written.
     let rendered: unknown[] | undefined;
-    try { rendered = substitute([t], defaults, ['dedupe', 'urlTransforms'], stringParams(r.params)) as unknown[]; } catch { /* a placeholder problem: reported above */ }
+    try {
+      rendered = substitute([t], defaults, ['dedupe', 'urlTransforms'], stringParams(r.params)) as unknown[];
+    } catch {
+      /* a placeholder problem: reported above */
+    }
     if (rendered?.length === 0) return; // dropped, as compileProgram drops it
     const first = rendered?.[0];
-    const m = regexProblem(isObj(first) && typeof first.pattern === 'string' ? first.pattern : t.pattern, t.flags, true);
+    const m = regexProblem(
+      isObj(first) && typeof first.pattern === 'string' ? first.pattern : t.pattern,
+      t.flags,
+      true,
+    );
     if (m) out.push({ path: `/dedupe/urlTransforms/${i}/pattern`, message: m });
   });
-  r.views?.forEach((v, i) => { if (v.show) showProblems(v.show, `/views/${i}/show`, out); });
-  duplicates(r.views ?? [], (v) => v.id, (i) => `/views/${i}/id`, 'view id', out);
-  duplicates(r.rules, (x) => x.id, (i) => `/rules/${i}/id`, 'rule id', out);
+  r.views?.forEach((v, i) => {
+    if (v.show) showProblems(v.show, `/views/${i}/show`, out);
+  });
+  duplicates(
+    r.views ?? [],
+    (v) => v.id,
+    (i) => `/views/${i}/id`,
+    'view id',
+    out,
+  );
+  duplicates(
+    r.rules,
+    (x) => x.id,
+    (i) => `/rules/${i}/id`,
+    'rule id',
+    out,
+  );
 
   // Rules with the defaults substituted; skipped when a placeholder or a default is already reported.
   if (!unknown.length && Object.keys(defaults).length === Object.keys(params).length) {
@@ -244,7 +335,9 @@ export function validateRecipe(x: unknown): RecipeResult {
         return;
       }
       const res = validateRule(sub, new Set(Object.keys(params)));
-      if (!res.ok) for (const p of res.errors) out.push({ path: `/rules/${i}${p.path === '/' ? '' : p.path}`, message: p.message });
+      if (!res.ok)
+        for (const p of res.errors)
+          out.push({ path: `/rules/${i}${p.path === '/' ? '' : p.path}`, message: p.message });
       else needsHosts(res.rule.needs, `/rules/${i}/needs`);
     });
   }

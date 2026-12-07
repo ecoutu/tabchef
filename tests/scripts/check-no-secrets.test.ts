@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const SCRIPT = 'scripts/check-no-secrets.mjs';
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 /** Writes `files` (relative path -> content) into a fresh temp dir, runs the guard on it, returns the exit code. */
 function run(files: Record<string, string>): number {
@@ -61,7 +63,13 @@ describe('check-no-secrets', () => {
     expect(run({ 'background.js': 'x({allowLocalhost:!1})', 'tests/a.js': `"${GH}"` })).toBe(1);
   });
   it('excludes tests and fixtures', () => {
-    expect(run({ 'tests/fixtures/a.json': `{"t":"${GH}"}`, 'x/a.test.ts': `"${GH}"`, 'fixtures/m3/b.json': 'client_secret' })).toBe(0);
+    expect(
+      run({
+        'tests/fixtures/a.json': `{"t":"${GH}"}`,
+        'x/a.test.ts': `"${GH}"`,
+        'fixtures/m3/b.json': 'client_secret',
+      }),
+    ).toBe(0);
   });
   it('the repo source tree is clean', () => {
     execFileSync('node', [SCRIPT, 'src'], { stdio: 'pipe' });

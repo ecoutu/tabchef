@@ -19,18 +19,31 @@ export const LAST_MEMBERS_KEY = 'projects.lastMembers';
 export const IDS_STALE_KEY = 'projects.idsStale';
 
 export const urlOf = (t: TabSnap): string => (t.pendingUrl ? t.pendingUrl : t.url);
-export const hostOf = (url: string): string | undefined => { try { return new URL(url).host; } catch { return undefined; } };
+export const hostOf = (url: string): string | undefined => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return undefined;
+  }
+};
 /**
  * projectId → the host of its ticket tab (M3-R110): a tab joined by a `jira.issue` rule at its ticket page, the lowest
  * tab id first, so the site never depends on the order of the assignments.
  */
-export function ticketSites(program: Program, snap: Snapshot, assignments: Map<number, ProjectAssignment>): Map<string, string> {
+export function ticketSites(
+  program: Program,
+  snap: Snapshot,
+  assignments: Map<number, ProjectAssignment>,
+): Map<string, string> {
   const jira = new Set(program.rules.filter((r) => r.rule.source?.query === 'jira.issue').map((r) => r.key));
   const tabs = new Map(snap.tabs.map((t) => [t.id, t]));
   const out = new Map<string, string>();
   for (const [id, a] of [...assignments].sort(([x], [y]) => x - y)) {
     const t = tabs.get(id);
-    const host = t && a.ruleKey !== undefined && jira.has(a.ruleKey) && isJiraTicketPage(urlOf(t), a.key) ? hostOf(urlOf(t)) : undefined;
+    const host =
+      t && a.ruleKey !== undefined && jira.has(a.ruleKey) && isJiraTicketPage(urlOf(t), a.key)
+        ? hostOf(urlOf(t))
+        : undefined;
     if (host !== undefined && !out.has(a.projectId)) out.set(a.projectId, host);
   }
   return out;
@@ -44,7 +57,10 @@ export function tabBarOrder(snap: Snapshot, tabs: TabSnap[]): TabSnap[] {
 }
 /** Closed by Close group (M3-R84): kept for undo, out of membership and the UI. */
 export const isTomb = (p: Project): boolean => p.closedAt !== undefined;
-export const revive = (p: Project): void => { delete p.closedAt; delete p.closedIds; };
+export const revive = (p: Project): void => {
+  delete p.closedAt;
+  delete p.closedIds;
+};
 /** Archived by the user (M4 T9): takes no tab, and a rule assigning its key does not bring it back. */
 export const isArchived = (p: Project): boolean => p.archivedAt !== undefined;
 /**
@@ -75,7 +91,8 @@ export function listedAs(p: Project, open: Set<string>): 'Open' | 'Saved' | 'Arc
   if (open.has(p.id)) return 'Open';
   return p.keep ? 'Saved' : undefined;
 }
-export const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+export const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 
 export function norm(program: Program, url: string): string {
   return normalizeUrl(url, program.dedupe)?.key ?? url;

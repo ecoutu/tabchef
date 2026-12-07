@@ -76,9 +76,7 @@ const SAMPLES: { [T in Request['type']]: Extract<Request, { type: T }> } = {
 };
 
 /** The other form of a type that has two: close-all sends `tabs` in place of one `tabId`. */
-const MORE_SAMPLES: Request[] = [
-  { type: 'view.close', viewId: 'merged-prs/merged', tabs: [{ tabId: 1 }] },
-];
+const MORE_SAMPLES: Request[] = [{ type: 'view.close', viewId: 'merged-prs/merged', tabs: [{ tabId: 1 }] }];
 
 describe('isRequest covers every request type (#277)', () => {
   const samples = [...(Object.values(SAMPLES) as Request[]), ...MORE_SAMPLES];
@@ -90,7 +88,11 @@ describe('isRequest covers every request type (#277)', () => {
 
   // Every key of a sample is required, so the message without any one of them is invalid: a case that checks only
   // some of its fields, or a type with arguments listed as taking none, fails here.
-  const pairs = samples.flatMap((s) => Object.keys(s).filter((k) => k !== 'type').map((k) => [label(s), k, s] as const));
+  const pairs = samples.flatMap((s) =>
+    Object.keys(s)
+      .filter((k) => k !== 'type')
+      .map((k) => [label(s), k, s] as const),
+  );
   it.each(pairs)('rejects %s without %s', (_label, key, sample) => {
     expect(isRequest(Object.fromEntries(Object.entries(sample).filter(([k]) => k !== key)))).toBe(false);
   });

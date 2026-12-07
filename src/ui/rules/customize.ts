@@ -13,7 +13,11 @@ import { fullOrder } from './shared';
  * " (custom)", which is what customizeRule writes. An unrelated user rule that happens to have that id is not a copy,
  * and neither is a copy the user renamed (Customize then makes another).
  */
-export function customizedCopy(c: Config, key: string, builtins: Record<string, Recipe> = builtinRecipes()): Rule | undefined {
+export function customizedCopy(
+  c: Config,
+  key: string,
+  builtins: Record<string, Recipe> = builtinRecipes(),
+): Rule | undefined {
   const slash = key.indexOf('/');
   if (slash <= 0 || key.startsWith('user/')) return undefined;
   const row = ruleRows(c, builtins).find((r) => r.key === key);
@@ -42,7 +46,10 @@ export function customizeRule(c: Config, key: string, builtins: Record<string, R
   for (const a of copy.actions) if ('assignProject' in a) delete a.assignProject.rollUp;
   const id = sanitizeRuleId(`${row.recipeId}-${row.rule.id}`, new Set(c.rules.map((r) => r.id)));
   const rule: Rule = { ...copy, id, name: `${row.rule.name} (custom)`, enabled: row.on };
-  const full = fullOrder(c, rows.map((r) => r.key));
+  const full = fullOrder(
+    c,
+    rows.map((r) => r.key),
+  );
   const at = full.indexOf(key);
   const order = [...full.slice(0, at), userKey(id), ...full.slice(at)];
   return { ...c, rules: [...c.rules, rule], order };
@@ -53,7 +60,12 @@ export function customizeRule(c: Config, key: string, builtins: Record<string, R
  * `enabled` in either direction. Going back to the body default deletes the entry (and an empty map), so the config
  * stays minimal. Unknown recipes or rules → `c`.
  */
-export function setRecipeRuleOn(c: Config, key: string, on: boolean, builtins: Record<string, Recipe> = builtinRecipes()): Config {
+export function setRecipeRuleOn(
+  c: Config,
+  key: string,
+  on: boolean,
+  builtins: Record<string, Recipe> = builtinRecipes(),
+): Config {
   const slash = key.indexOf('/');
   const recipeId = key.slice(0, slash);
   const ruleId = key.slice(slash + 1);
@@ -61,7 +73,8 @@ export function setRecipeRuleOn(c: Config, key: string, on: boolean, builtins: R
   const raw = ref ? recipeBody(ref, builtins)?.rules.find((r) => r.id === ruleId) : undefined;
   if (!ref || !raw) return c;
   const map = { ...ref.ruleEnabled };
-  if (on === ruleOn({}, raw)) delete map[ruleId]; // back to the body default
+  if (on === ruleOn({}, raw))
+    delete map[ruleId]; // back to the body default
   else map[ruleId] = on;
   const next: RecipeRef = { ...ref };
   delete next.ruleEnabled;

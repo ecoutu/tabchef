@@ -14,16 +14,18 @@ const h = vi.hoisted(() => {
   /** `lastError`: what browser.runtime.lastError reads (undefined: no error). */
   const flags: { notificationsAbsent: boolean; lastError?: { message: string } } = { notificationsAbsent: false };
   // A class whose instances record their constructor args; any method not given in `extra` is an async vi.fn.
-  const fake = (name: string, extra: () => object = () => ({})) => class {
-    constructor(...args: unknown[]) {
-      Object.assign(this, { args }, extra());
-      const proxy = new Proxy(this as Record<string | symbol, unknown>, {
-        get: (t, p) => (p in t || typeof p === 'symbol' || p === 'then' ? t[p] : (t[p] = vi.fn(async () => undefined))),
-      });
-      instances[name] = proxy as unknown as Fake;
-      return proxy;
-    }
-  };
+  const fake = (name: string, extra: () => object = () => ({})) =>
+    class {
+      constructor(...args: unknown[]) {
+        Object.assign(this, { args }, extra());
+        const proxy = new Proxy(this as Record<string | symbol, unknown>, {
+          get: (t, p) =>
+            p in t || typeof p === 'symbol' || p === 'then' ? t[p] : (t[p] = vi.fn(async () => undefined)),
+        });
+        instances[name] = proxy as unknown as Fake;
+        return proxy;
+      }
+    };
   // `browser.a.b.addListener(fn)` records fn under 'a.b'; every other call resolves (special cases in `returns`).
   const returns: Record<string, (...a: never[]) => unknown> = {
     'runtime.getURL': (p: string) => `chrome-extension://ext-id${p}`,
@@ -33,26 +35,31 @@ const h = vi.hoisted(() => {
     'notifications.getAll': () => Promise.resolve({}),
   };
   const calls: [string, unknown[]][] = [];
-  const node = (path: string[]): unknown => new Proxy(() => {}, {
-    get: (_t, p) => {
-      if (p === 'then' || typeof p === 'symbol') return undefined;
-      if (path.join('.') === 'runtime' && p === 'id') return 'ext-id';
-      if (path.join('.') === 'runtime' && p === 'lastError') return flags.lastError;
-      if (path.length === 0 && p === 'notifications' && flags.notificationsAbsent) return undefined;
-      if (p === 'addListener') return (fn: Fn) => { (listeners[path.join('.')] ??= []).push(fn); };
-      if (p === 'removeListener') return () => {};
-      return node([...path, p]);
-    },
-    apply: (_t, _this, a: never[]) => {
-      calls.push([path.join('.'), a]);
-      return (returns[path.join('.')] ?? (() => Promise.resolve(undefined)))(...a);
-    },
-  });
+  const node = (path: string[]): unknown =>
+    new Proxy(() => {}, {
+      get: (_t, p) => {
+        if (p === 'then' || typeof p === 'symbol') return undefined;
+        if (path.join('.') === 'runtime' && p === 'id') return 'ext-id';
+        if (path.join('.') === 'runtime' && p === 'lastError') return flags.lastError;
+        if (path.length === 0 && p === 'notifications' && flags.notificationsAbsent) return undefined;
+        if (p === 'addListener')
+          return (fn: Fn) => {
+            (listeners[path.join('.')] ??= []).push(fn);
+          };
+        if (p === 'removeListener') return () => {};
+        return node([...path, p]);
+      },
+      apply: (_t, _this, a: never[]) => {
+        calls.push([path.join('.'), a]);
+        return (returns[path.join('.')] ?? (() => Promise.resolve(undefined)))(...a);
+      },
+    });
   /** What ProgramCache.get resolves to (the age.tick gate reads it). */
   const state: { program: unknown } = { program: { rules: [] } };
   /** createProjectMenu's result (the project submenu). */
   const projectMenu = {
-    sync: vi.fn<(ps: unknown) => Promise<boolean>>(async () => false), install: vi.fn(async () => {}),
+    sync: vi.fn<(ps: unknown) => Promise<boolean>>(async () => false),
+    install: vi.fn(async () => {}),
     repair: vi.fn<() => Promise<boolean>>(async () => false),
   };
   return { instances, listeners, flags, fake, returns, calls, state, projectMenu, browser: node([]) };
@@ -68,15 +75,26 @@ vi.mock('../../src/engine/project-sync', async (orig) => ({
   ...(await orig<typeof import('../../src/engine/project-sync')>()),
   ProjectSync: h.fake('projectSync', () => ({ schedule: vi.fn() })),
 }));
-vi.mock('../../src/engine/program-cache', () => ({ ProgramCache: h.fake('programs', () => ({ get: vi.fn(async () => h.state.program) })) }));
-vi.mock('../../src/engine/permissions', () => ({ PermissionsManager: h.fake('permissions', () => ({ ready: Promise.resolve() })) }));
-vi.mock('../../src/engine/page-facts', () => ({ PageFacts: h.fake('pageFacts', () => ({ ready: Promise.resolve() })) }));
+vi.mock('../../src/engine/program-cache', () => ({
+  ProgramCache: h.fake('programs', () => ({ get: vi.fn(async () => h.state.program) })),
+}));
+vi.mock('../../src/engine/permissions', () => ({
+  PermissionsManager: h.fake('permissions', () => ({ ready: Promise.resolve() })),
+}));
+vi.mock('../../src/engine/page-facts', () => ({
+  PageFacts: h.fake('pageFacts', () => ({ ready: Promise.resolve() })),
+}));
 vi.mock('../../src/engine/reconciler', () => ({ Reconciler: h.fake('reconciler') }));
 vi.mock('../../src/engine/anchors', () => ({ AnchorService: h.fake('anchors', () => ({ ready: Promise.resolve() })) }));
-vi.mock('../../src/engine/dedupe-handler', () => ({ DedupeHandler: h.fake('dedupe', () => ({ ready: Promise.resolve(), inStartupGrace: vi.fn(() => true) })) }));
+vi.mock('../../src/engine/dedupe-handler', () => ({
+  DedupeHandler: h.fake('dedupe', () => ({ ready: Promise.resolve(), inStartupGrace: vi.fn(() => true) })),
+}));
 vi.mock('../../src/engine/tab-ages', async (orig) => ({
   ...(await orig<typeof import('../../src/engine/tab-ages')>()),
-  TabAges: h.fake('tabAges', () => ({ ready: Promise.resolve(), annotate: vi.fn(async (s: unknown) => ({ annotated: s })) })),
+  TabAges: h.fake('tabAges', () => ({
+    ready: Promise.resolve(),
+    annotate: vi.fn(async (s: unknown) => ({ annotated: s })),
+  })),
 }));
 vi.mock('../../src/engine/safety', () => ({
   SafetyService: h.fake('safety', () => ({ ready: Promise.resolve(), isLocked: vi.fn(() => false) })),
@@ -89,8 +107,12 @@ vi.mock('../../src/engine/close-executor', async (orig) => ({
 vi.mock('../../src/engine/ask', async (orig) => ({
   ...(await orig<typeof import('../../src/engine/ask')>()),
   createAskController: vi.fn(() => ({
-    ask: vi.fn(), onTabRemoved: vi.fn(async () => {}), handleChoice: vi.fn(async () => {}),
-    onNotificationButton: vi.fn(async () => {}), onNotificationClosed: vi.fn(async () => {}), resolvePending: vi.fn(async () => {}),
+    ask: vi.fn(),
+    onTabRemoved: vi.fn(async () => {}),
+    handleChoice: vi.fn(async () => {}),
+    onNotificationButton: vi.fn(async () => {}),
+    onNotificationClosed: vi.fn(async () => {}),
+    resolvePending: vi.fn(async () => {}),
   })),
 }));
 vi.mock('../../src/engine/messages/badge', async (orig) => ({
@@ -199,20 +221,38 @@ const deps = (name: string, i: number) => I(name).args[i] as Record<string, () =
 /** Whether `p` settles within one macrotask. */
 const settled = async (p: Promise<unknown>) => {
   let done = false;
-  void p.then(() => { done = true; });
+  void p.then(() => {
+    done = true;
+  });
   await vi.advanceTimersByTimeAsync(0);
   return done;
 };
 const deferred = () => {
   let resolve!: () => void;
-  const promise = new Promise<void>((r) => { resolve = r; });
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
   return { promise, resolve };
 };
 
 /** A compiled-Program stand-in: only `rules[].rule.match` is read by the age.tick gate. */
-const programWith = (...matches: unknown[]) => ({ rules: matches.map((match, i) => ({ key: `user/r${i}`, rule: { id: `r${i}`, match, actions: [] } })) });
+const programWith = (...matches: unknown[]) => ({
+  rules: matches.map((match, i) => ({ key: `user/r${i}`, rule: { id: `r${i}`, match, actions: [] } })),
+});
 /** A Program with one rule that has a `source` (the only thing that makes sources.refresh requests). */
-const withSource = () => ({ rules: [{ key: 'rec/pr', rule: { id: 'pr', match: { url: 'github.com/*' }, actions: [], source: { connection: 'github', query: 'github.pull_request', args: {}, fields: {} } } }] });
+const withSource = () => ({
+  rules: [
+    {
+      key: 'rec/pr',
+      rule: {
+        id: 'pr',
+        match: { url: 'github.com/*' },
+        actions: [],
+        source: { connection: 'github', query: 'github.pull_request', args: {}, fields: {} },
+      },
+    },
+  ],
+});
 const alarmCalls = () => h.calls.filter(([p]) => p.startsWith('alarms.'));
 /** Alarm calls about one alarm name. */
 const alarmCallsOf = (name: string) => alarmCalls().filter(([, a]) => (a as unknown[])[0] === name);
@@ -234,16 +274,21 @@ afterEach(() => {
   ran++;
   vi.useRealTimers();
 });
-interface TaskTree { type: string; mode: string; tasks?: readonly TaskTree[] }
+interface TaskTree {
+  type: string;
+  mode: string;
+  tasks?: readonly TaskTree[];
+}
 /** The tests declared under a suite (vitest's task tree) and not it.todo, whether or not they ran. */
 const testsIn = (t: TaskTree): number =>
-  (t.tasks ? t.tasks.reduce((n, x) => n + testsIn(x), 0) : t.type === 'suite' || t.mode === 'todo' ? 0 : 1);
+  t.tasks ? t.tasks.reduce((n, x) => n + testsIn(x), 0) : t.type === 'suite' || t.mode === 'todo' ? 0 : 1;
 /**
  * `it.skip` / `test.skip` declarations in this file. vitest gives a test that a -t / .only filter left out the same
  * 'skip' mode as an explicit skip, so explicit ones are counted in the source: each is one declared test that never
  * runs, and must not switch the guard off. (`it.skip.each` would declare several: not used here.)
  */
-const explicitSkips = readFileSync(fileURLToPath(import.meta.url), 'utf8').match(/^\s*(?:it|test)\.skip\(/gm)?.length ?? 0;
+const explicitSkips =
+  readFileSync(fileURLToPath(import.meta.url), 'utf8').match(/^\s*(?:it|test)\.skip\(/gm)?.length ?? 0;
 
 describe('background wiring', () => {
   it('a config change schedules the reconciler and runs afterConfigChange (needs → close re-evaluation → badge)', async () => {
@@ -260,12 +305,29 @@ describe('background wiring', () => {
 
   it('registers exactly these listeners (per event: a second one needs a test too)', () => {
     expect(Object.fromEntries(Object.entries(h.listeners).map(([e, fns]) => [e, fns.length]))).toEqual({
-      'alarms.onAlarm': 1, 'contextMenus.onClicked': 1, 'notifications.onButtonClicked': 1, 'notifications.onClosed': 1,
-      'permissions.onAdded': 2, 'permissions.onRemoved': 1, 'runtime.onInstalled': 1, 'runtime.onMessage': 1,
-      'runtime.onStartup': 1, 'runtime.onSuspend': 1, 'storage.onChanged': 1, 'tabGroups.onRemoved': 1,
-      'tabGroups.onUpdated': 1, 'tabs.onActivated': 1, 'tabs.onAttached': 2, 'tabs.onCreated': 2, 'tabs.onMoved': 1,
-      'tabs.onRemoved': 2, 'tabs.onReplaced': 2, 'tabs.onUpdated': 2, 'webNavigation.onCommitted': 1,
-      'windows.onCreated': 1, 'windows.onFocusChanged': 1,
+      'alarms.onAlarm': 1,
+      'contextMenus.onClicked': 1,
+      'notifications.onButtonClicked': 1,
+      'notifications.onClosed': 1,
+      'permissions.onAdded': 2,
+      'permissions.onRemoved': 1,
+      'runtime.onInstalled': 1,
+      'runtime.onMessage': 1,
+      'runtime.onStartup': 1,
+      'runtime.onSuspend': 1,
+      'storage.onChanged': 1,
+      'tabGroups.onRemoved': 1,
+      'tabGroups.onUpdated': 1,
+      'tabs.onActivated': 1,
+      'tabs.onAttached': 2,
+      'tabs.onCreated': 2,
+      'tabs.onMoved': 1,
+      'tabs.onRemoved': 2,
+      'tabs.onReplaced': 2,
+      'tabs.onUpdated': 2,
+      'webNavigation.onCommitted': 1,
+      'windows.onCreated': 1,
+      'windows.onFocusChanged': 1,
     });
   });
 
@@ -302,15 +364,17 @@ describe('background wiring', () => {
     expect(ask().onNotificationClosed).toHaveBeenCalledWith('dedupe:5');
   });
 
-  it.each([['Reconciler', 'reconciler', 2], ['CloseExecutor', 'closeExecutor', 2]])(
-    '%s beforeRun waits for permissions.ready (the paused set)', async (_label, name, depsIndex) => {
-      const gate = deferred();
-      Object.assign(I('permissions'), { ready: gate.promise });
-      const run = deps(name, depsIndex).beforeRun!();
-      expect(await settled(run)).toBe(false);
-      gate.resolve();
-      expect(await settled(run)).toBe(true);
-    });
+  it.each([
+    ['Reconciler', 'reconciler', 2],
+    ['CloseExecutor', 'closeExecutor', 2],
+  ])('%s beforeRun waits for permissions.ready (the paused set)', async (_label, name, depsIndex) => {
+    const gate = deferred();
+    Object.assign(I('permissions'), { ready: gate.promise });
+    const run = deps(name, depsIndex).beforeRun!();
+    expect(await settled(run)).toBe(false);
+    gate.resolve();
+    expect(await settled(run)).toBe(true);
+  });
 
   it('DedupeHandler beforeDecide waits for permissions.ready', async () => {
     const gate = deferred();
@@ -335,7 +399,11 @@ describe('background wiring', () => {
   it('activating a tab tells the close executor and refreshes the context menu for that tab', async () => {
     await fire('tabs.onActivated', { tabId: 7, windowId: 1 });
     expect(I('closeExecutor').onActivated).toHaveBeenCalledWith(7);
-    expect(refreshMenus).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 7 }), expect.any(Function));
+    expect(refreshMenus).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: 7 }),
+      expect.any(Function),
+    );
   });
 
   it('only top-frame commits reach page facts, dedupe and the close executor', async () => {
@@ -346,7 +414,7 @@ describe('background wiring', () => {
     expect(I('closeExecutor').evaluate).toHaveBeenCalledWith(2);
   });
 
-  it('a report adopted by its document\'s commit (PageFacts onAdopt) marks form edits and re-plans like an accepted one', () => {
+  it("a report adopted by its document's commit (PageFacts onAdopt) marks form edits and re-plans like an accepted one", () => {
     const onAdopt = (I('pageFacts').args[0] as { onAdopt: (id: number, r: unknown) => void }).onAdopt;
     onAdopt(7, { facts: { texts: [], extracts: {}, formEdited: true }, formEdited: true, url: 'https://a.test/' });
     expect(I('safety').markFormEdited).toHaveBeenCalledWith(7, 'https://a.test/');
@@ -358,7 +426,11 @@ describe('background wiring', () => {
     const annotate = I('port').args[2] as (s: unknown) => Promise<unknown>;
     expect(await annotate({ tabs: [] })).toEqual({ annotated: { tabs: [] } });
     expect(I('tabAges').annotate).toHaveBeenCalledWith({ tabs: [] });
-    const d = I('tabAges').args[0] as { session: unknown; inStartupGrace: (at: number) => boolean; graceReady: unknown };
+    const d = I('tabAges').args[0] as {
+      session: unknown;
+      inStartupGrace: (at: number) => boolean;
+      graceReady: unknown;
+    };
     expect(d.inStartupGrace(42)).toBe(true);
     expect(I('dedupe').inStartupGrace).toHaveBeenCalledWith(42);
     expect(d.graceReady).toBe(I('dedupe').ready);
@@ -382,10 +454,16 @@ describe('background wiring', () => {
     await vi.advanceTimersByTimeAsync(0);
     const onChange = I('store').onChange!.mock.calls[0]![0] as (c: unknown) => void;
     h.calls.length = 0;
-    h.state.program = programWith({ url: 'a.com/*' }, { all: [{ url: 'b.com/*' }, { opener: { not: { age: { lt: '1h' } } } }] });
+    h.state.program = programWith(
+      { url: 'a.com/*' },
+      { all: [{ url: 'b.com/*' }, { opener: { not: { age: { lt: '1h' } } } }] },
+    );
     onChange({ version: 2, rules: [] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(alarmCallsOf('age.tick')).toEqual([['alarms.get', ['age.tick']], ['alarms.create', ['age.tick', { periodInMinutes: 1 }]]]);
+    expect(alarmCallsOf('age.tick')).toEqual([
+      ['alarms.get', ['age.tick']],
+      ['alarms.create', ['age.tick', { periodInMinutes: 1 }]],
+    ]);
     // Already running: left alone, so frequent config changes never postpone its next tick.
     h.calls.length = 0;
     h.returns['alarms.get'] = () => Promise.resolve({ name: 'age.tick', periodInMinutes: 1 });
@@ -403,10 +481,15 @@ describe('background wiring', () => {
     await vi.advanceTimersByTimeAsync(0);
     const onChange = I('store').onChange!.mock.calls[0]![0] as (c: unknown) => void;
     h.calls.length = 0;
-    h.state.program = programWith({ all: [{ url: 'github.com/*' }, { field: { field: 'source.mergedAt', op: '<', value: { ago: '24h' } } }] });
+    h.state.program = programWith({
+      all: [{ url: 'github.com/*' }, { field: { field: 'source.mergedAt', op: '<', value: { ago: '24h' } } }],
+    });
     onChange({ version: 2, rules: [] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(alarmCallsOf('age.tick')).toEqual([['alarms.get', ['age.tick']], ['alarms.create', ['age.tick', { periodInMinutes: 1 }]]]);
+    expect(alarmCallsOf('age.tick')).toEqual([
+      ['alarms.get', ['age.tick']],
+      ['alarms.create', ['age.tick', { periodInMinutes: 1 }]],
+    ]);
   });
 
   it('a paused-set change (the Program changed) re-checks the age.tick alarm', async () => {
@@ -430,12 +513,17 @@ describe('background wiring', () => {
     const onChange = I('store').onChange!.mock.calls[0]![0] as (c: unknown) => void;
     h.calls.length = 0;
     h.state.program = { ...withSource(), refreshEvery: { a: '10m', b: '2m' } };
-    h.returns['alarms.get'] = (name: unknown) => Promise.resolve(name === 'sources.refresh' ? { name, periodInMinutes: 5 } : undefined);
+    h.returns['alarms.get'] = (name: unknown) =>
+      Promise.resolve(name === 'sources.refresh' ? { name, periodInMinutes: 5 } : undefined);
     onChange({ version: 2, rules: [] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(alarmCallsOf('sources.refresh')).toEqual([['alarms.get', ['sources.refresh']], ['alarms.create', ['sources.refresh', { periodInMinutes: 2 }]]]);
+    expect(alarmCallsOf('sources.refresh')).toEqual([
+      ['alarms.get', ['sources.refresh']],
+      ['alarms.create', ['sources.refresh', { periodInMinutes: 2 }]],
+    ]);
     h.calls.length = 0;
-    h.returns['alarms.get'] = (name: unknown) => Promise.resolve(name === 'sources.refresh' ? { name, periodInMinutes: 2 } : undefined);
+    h.returns['alarms.get'] = (name: unknown) =>
+      Promise.resolve(name === 'sources.refresh' ? { name, periodInMinutes: 2 } : undefined);
     onChange({ version: 2, rules: [] });
     await vi.advanceTimersByTimeAsync(0);
     expect(alarmCallsOf('sources.refresh')).toEqual([['alarms.get', ['sources.refresh']]]); // unchanged: left alone
@@ -452,7 +540,14 @@ describe('background wiring', () => {
 
   it('M3-R95c: with no source rule, install, startup and config changes clear sources.refresh instead of creating it', async () => {
     const onChange = I('store').onChange!.mock.calls[0]![0] as (c: unknown) => void;
-    for (const run of [() => fire('runtime.onInstalled', { reason: 'install' }), () => fire('runtime.onStartup'), async () => { onChange({ version: 2, rules: [] }); await vi.advanceTimersByTimeAsync(0); }]) {
+    for (const run of [
+      () => fire('runtime.onInstalled', { reason: 'install' }),
+      () => fire('runtime.onStartup'),
+      async () => {
+        onChange({ version: 2, rules: [] });
+        await vi.advanceTimersByTimeAsync(0);
+      },
+    ]) {
       h.calls.length = 0;
       await run();
       expect(alarmCallsOf('sources.refresh')).toEqual([['alarms.clear', ['sources.refresh']]]);
@@ -466,7 +561,10 @@ describe('background wiring', () => {
     const { onPausedChanged } = I('permissions').args[3] as { onPausedChanged: () => void };
     onPausedChanged();
     await vi.advanceTimersByTimeAsync(0);
-    expect(alarmCallsOf('sources.refresh')).toContainEqual(['alarms.create', ['sources.refresh', { periodInMinutes: 5 }]]);
+    expect(alarmCallsOf('sources.refresh')).toContainEqual([
+      'alarms.create',
+      ['sources.refresh', { periodInMinutes: 5 }],
+    ]);
     h.calls.length = 0;
     h.state.program = programWith({ url: 'a.com/*' });
     onPausedChanged();
@@ -493,7 +591,12 @@ describe('background wiring', () => {
   it('changed source data re-plans, re-evaluates closes of the changed tabs and recounts the badge', async () => {
     await vi.advanceTimersByTimeAsync(3000);
     vi.mocked(refreshBadge).mockClear();
-    const d = I('sources').args[0] as { onUpdated: (ids: number[]) => void; conn: unknown; limiter: unknown; facts: unknown };
+    const d = I('sources').args[0] as {
+      onUpdated: (ids: number[]) => void;
+      conn: unknown;
+      limiter: unknown;
+      facts: unknown;
+    };
     expect(d.conn).toBe(I('connManager'));
     expect(d.limiter).toBe(I('limiter'));
     expect(d.facts).toBe(I('pageFacts'));
@@ -505,36 +608,61 @@ describe('background wiring', () => {
     expect(refreshBadge).toHaveBeenCalledTimes(1);
   });
 
-  it('M3 T12: sources take their rules\' levels from the PermissionsManager; it reads connection labels and states', async () => {
+  it("M3 T12: sources take their rules' levels from the PermissionsManager; it reads connection labels and states", async () => {
     const d = I('sources').args[0] as { levelFor: (k: string) => Promise<unknown> };
     I('permissions').levelFor!.mockResolvedValue('page');
     await expect(d.levelFor('rec/pr')).resolves.toBe('page');
     expect(I('permissions').levelFor).toHaveBeenCalledWith('rec/pr');
     const { connections } = I('permissions').args[3] as { connections: () => Promise<unknown> };
     I('connManager').defs!.mockResolvedValue([{ id: 'github', label: 'GitHub' }]);
-    I('connManager').status!.mockResolvedValue([{ id: 'github', state: 'needs-reauth' }, { id: 'jira', state: 'ok' }]);
-    await expect(connections()).resolves.toEqual([{ id: 'github', label: 'GitHub', state: 'needs-reauth' }, { id: 'jira', label: 'jira', state: 'ok' }]);
+    I('connManager').status!.mockResolvedValue([
+      { id: 'github', state: 'needs-reauth' },
+      { id: 'jira', state: 'ok' },
+    ]);
+    await expect(connections()).resolves.toEqual([
+      { id: 'github', label: 'GitHub', state: 'needs-reauth' },
+      { id: 'jira', label: 'jira', state: 'ok' },
+    ]);
   });
 
   it('the planner, close rules and read-only views read source facts from the SourceService; runs wait for it', async () => {
     const src = { 'rec/pr': { data: { state: 'open' } } };
     I('sources').factsFor!.mockReturnValue(src);
     I('pageFacts').get!.mockReturnValue(undefined);
-    const r = I('reconciler').args[2] as { sources: { factsFor: (id: number, url?: string) => unknown }; beforeRun: () => Promise<void> };
+    const r = I('reconciler').args[2] as {
+      sources: { factsFor: (id: number, url?: string) => unknown };
+      beforeRun: () => Promise<void>;
+    };
     expect(r.sources.factsFor(3, 'https://x.test/')).toBe(src);
     expect(I('sources').factsFor).toHaveBeenCalledWith(3, 'https://x.test/');
     const c = I('closeExecutor').args[2] as { sources: { factsFor: (id: number, url?: string) => unknown } };
     expect(c.sources.factsFor(4, 'https://y.test/')).toBe(src);
     expect(await settled(r.beforeRun())).toBe(true);
-    const views = (vi.mocked(createHandler).mock.calls[0]![0] as unknown as { views: { facts: (id: number, url?: string) => unknown } }).views;
+    const views = (
+      vi.mocked(createHandler).mock.calls[0]![0] as unknown as {
+        views: { facts: (id: number, url?: string) => unknown };
+      }
+    ).views;
     expect(views.facts(5, 'https://z.test/')).toEqual({ source: src });
     // M3-R95b: the snapshot tab's URL reaches the URL guard (a just-navigated tab gets no previous-page data).
     expect(I('sources').factsFor).toHaveBeenLastCalledWith(5, 'https://z.test/');
   });
 
   it('a created tab, a URL change and new page facts look up sources (debounced, one refresh)', async () => {
-    await fireAt('tabs.onCreated', TAB, { id: 3, url: 'https://b.test/', windowId: 1, discarded: false, status: 'loading' });
-    await fireAt('tabs.onUpdated', TAB, 3, { url: 'https://c.test/' }, { id: 3, windowId: 1, url: 'https://c.test/', active: false });
+    await fireAt('tabs.onCreated', TAB, {
+      id: 3,
+      url: 'https://b.test/',
+      windowId: 1,
+      discarded: false,
+      status: 'loading',
+    });
+    await fireAt(
+      'tabs.onUpdated',
+      TAB,
+      3,
+      { url: 'https://c.test/' },
+      { id: 3, windowId: 1, url: 'https://c.test/', active: false },
+    );
     const onFacts = (vi.mocked(createContentHandler).mock.calls[0]![0] as { onFacts: (id: number) => void }).onFacts;
     onFacts(3);
     expect(I('sources').refresh).not.toHaveBeenCalled();
@@ -551,10 +679,19 @@ describe('background wiring', () => {
   });
 
   it('a created tab is seen by safety and dedupe (its pending URL is a candidate) and re-planned (badge: see below)', async () => {
-    await fireAt('tabs.onCreated', TAB, { id: 3, url: '', pendingUrl: 'https://b.test/', windowId: 1, discarded: false, status: 'loading' });
+    await fireAt('tabs.onCreated', TAB, {
+      id: 3,
+      url: '',
+      pendingUrl: 'https://b.test/',
+      windowId: 1,
+      discarded: false,
+      status: 'loading',
+    });
     expect(I('safety').onTabSeen).toHaveBeenCalledWith({ id: 3, url: 'https://b.test/', windowId: 1 });
     expect(I('dedupe').recordCreated).toHaveBeenCalledWith(3, { discarded: false, status: 'loading' });
-    expect(I('tabAges').onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 3, discarded: false, status: 'loading' }));
+    expect(I('tabAges').onCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 3, discarded: false, status: 'loading' }),
+    );
     expect(I('dedupe').onCandidate).toHaveBeenCalledWith(3, 'https://b.test/', 'pending');
     expect(I('reconciler').schedule).toHaveBeenCalledWith('tab-created');
   });
@@ -586,10 +723,15 @@ describe('background wiring', () => {
       await fireAt('tabs.onUpdated', TAB, 4, { title: `(${i}) inbox` }, t);
       await vi.advanceTimersByTimeAsync(500);
     }
-    expect(vi.mocked(I('reconciler').schedule!).mock.calls.filter(([r]) => r === 'tab-title').length).toBeGreaterThanOrEqual(1);
+    expect(
+      vi.mocked(I('reconciler').schedule!).mock.calls.filter(([r]) => r === 'tab-title').length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
-  it.each([['tabs.onMoved', 'tab-moved'], ['tabs.onAttached', 'tab-attached']])('%s re-plans the tab order (%s)', async (event, reason) => {
+  it.each([
+    ['tabs.onMoved', 'tab-moved'],
+    ['tabs.onAttached', 'tab-attached'],
+  ])('%s re-plans the tab order (%s)', async (event, reason) => {
     await fireAt(event, TAB, 1, {});
     expect(I('reconciler').onTabMovedOrAttached).toHaveBeenCalled();
     expect(I('reconciler').schedule).toHaveBeenCalledWith(reason);
@@ -606,7 +748,11 @@ describe('background wiring', () => {
   });
 
   it('M3 T15: the ProjectService feeds the planner, handles projects.* and the project menu items', async () => {
-    const d = I('projects').args[0] as Record<string, unknown> & { state: () => unknown; schedule: (r: string) => void; onProjectsChanged: (ps: unknown) => void };
+    const d = I('projects').args[0] as Record<string, unknown> & {
+      state: () => unknown;
+      schedule: (r: string) => void;
+      onProjectsChanged: (ps: unknown) => void;
+    };
     expect(d.store).toBe(I('projectStore'));
     expect(I('projectStore').args[0]).toBeDefined(); // storage.local
     expect(d.sources).toBe(I('sources'));
@@ -618,31 +764,48 @@ describe('background wiring', () => {
     expect(I('reconciler').schedule).toHaveBeenCalledWith('project');
     // Each pass (config and recipe changes re-plan) refreshes the submenu from ProjectService.menuItems, not from the
     // pass's open projects: a closed kept project or one created without tabs is listed too.
-    const items = [{ id: 'r:ABC-1', title: 'ABC-1' }, { id: 'manual-project:taxes', title: 'Taxes' }];
+    const items = [
+      { id: 'r:ABC-1', title: 'ABC-1' },
+      { id: 'manual-project:taxes', title: 'Taxes' },
+    ];
     I('projects').menuItems!.mockResolvedValue(items);
     d.onProjectsChanged([{ id: 'r:ABC-1', title: 'ABC-1' }]);
     await vi.advanceTimersByTimeAsync(0);
     expect(h.projectMenu.sync).toHaveBeenCalledWith(items);
-    const r = I('reconciler').args[2] as { projects: { targets: (s: unknown) => Promise<unknown>; previewTargets: (s: unknown, p: unknown) => Promise<unknown> } };
+    const r = I('reconciler').args[2] as {
+      projects: {
+        targets: (s: unknown) => Promise<unknown>;
+        previewTargets: (s: unknown, p: unknown) => Promise<unknown>;
+      };
+    };
     const snap = { tabs: [], groups: [], windows: [] };
     await r.projects.targets(snap);
     expect(I('projects').targets).toHaveBeenCalledWith(snap);
     await r.projects.previewTargets(snap, h.state.program);
     expect(I('projects').previewTargets).toHaveBeenCalledWith(snap, h.state.program);
-    const hd = vi.mocked(createHandler).mock.calls[0]![0] as unknown as { projects: unknown; preview: { projectOverrides: (s: unknown, p: unknown) => Promise<unknown> } };
+    const hd = vi.mocked(createHandler).mock.calls[0]![0] as unknown as {
+      projects: unknown;
+      preview: { projectOverrides: (s: unknown, p: unknown) => Promise<unknown> };
+    };
     expect(hd.projects).toBe(I('projects'));
     expect((vi.mocked(createHandler).mock.calls[0]![0] as unknown as { sources: unknown }).sources).toBe(I('sources')); // sources.refresh (T17)
     await hd.preview.projectOverrides(snap, h.state.program); // previews plan each side with its own overrides (N1)
     expect(I('reconciler').previewOverrides).toHaveBeenCalledWith(snap, h.state.program);
     expect(d.session).toEqual({ get: expect.any(Function), set: expect.any(Function) }); // the closed-time clock (N2)
     // M3-R84: Close group offers M1's group undo; an undo revives the closed project before recreating the tab.
-    (d as unknown as { toast: (ids: string[], text: string, f: unknown) => void }).toast(['rc1', 'rc2'], 'Closed 2 tabs', undefined);
+    (d as unknown as { toast: (ids: string[], text: string, f: unknown) => void }).toast(
+      ['rc1', 'rc2'],
+      'Closed 2 tabs',
+      undefined,
+    );
     expect(I('safety').toastGroup).toHaveBeenCalledWith(['rc1', 'rc2'], 'Closed 2 tabs', undefined);
     await (I('safety').args[1] as { beforeUndo: (id: string) => Promise<void> }).beforeUndo('rc1');
     expect(I('projects').onUndo).toHaveBeenCalledWith('rc1');
     // #150: the tab the undo opened takes the closed tab's manual entry, by the closed tab's id (and is exempt from
     // auto-close, D38). An entry without a closed tab id binds nothing.
-    const onUndone = (I('safety').args[1] as { onUndone: (tabId: number, url: string, closedTabId: number | undefined) => void }).onUndone;
+    const onUndone = (
+      I('safety').args[1] as { onUndone: (tabId: number, url: string, closedTabId: number | undefined) => void }
+    ).onUndone;
     onUndone(31, 'https://a.example/', 4);
     expect(I('projects').bindUndone).toHaveBeenCalledWith(4, 31, 'https://a.example/');
     expect(I('closeExecutor').exempt).toHaveBeenCalledWith(31, 'https://a.example/');
@@ -650,7 +813,11 @@ describe('background wiring', () => {
     expect(I('projects').bindUndone).toHaveBeenCalledTimes(1);
     expect(I('closeExecutor').exempt).toHaveBeenCalledWith(32, 'https://b.example/');
     await fire('contextMenus.onClicked', { menuItemId: 'tc-project:r:ABC-1' }, { id: 8 });
-    expect(onMenuClick).toHaveBeenCalledWith({ menuItemId: 'tc-project:r:ABC-1' }, { id: 8 }, expect.objectContaining({ projects: I('projects') }));
+    expect(onMenuClick).toHaveBeenCalledWith(
+      { menuItemId: 'tc-project:r:ABC-1' },
+      { id: 8 },
+      expect.objectContaining({ projects: I('projects') }),
+    );
   });
 
   it('group and window events re-plan; a removed group drops its anchors', async () => {
@@ -728,7 +895,7 @@ describe('background wiring', () => {
     expect(refreshMenus).toHaveBeenCalledTimes(1);
   });
 
-  it('#223: every worker start repairs the context menu, with no pass needed; a repair refreshes the active tab\'s items', async () => {
+  it("#223: every worker start repairs the context menu, with no pass needed; a repair refreshes the active tab's items", async () => {
     // beforeEach started a worker: repair (through the project menu queue) found nothing missing.
     expect(h.projectMenu.repair).toHaveBeenCalledTimes(1);
     expect(h.projectMenu.sync).not.toHaveBeenCalled(); // no pass, no sync: the repair does not wait for one
@@ -750,7 +917,10 @@ describe('background wiring', () => {
       for (const k of Object.keys(h.listeners)) delete h.listeners[k];
       background.main();
       await vi.advanceTimersByTimeAsync(0);
-      expect(warn).toHaveBeenCalledWith('[tabchef] context menu repair failed', expect.objectContaining({ message: 'removeAll failed' }));
+      expect(warn).toHaveBeenCalledWith(
+        '[tabchef] context menu repair failed',
+        expect.objectContaining({ message: 'removeAll failed' }),
+      );
     } finally {
       warn.mockRestore();
     }
@@ -758,7 +928,12 @@ describe('background wiring', () => {
 
   it('#223: the menu calls use callbacks and reject on runtime.lastError, so the probe works before Chrome 123', async () => {
     // Before Chrome 123, contextMenus.update / remove / removeAll return no promise: only the callback reports.
-    const cbCall = (cbAt: number) => (...a: unknown[]) => { (a[cbAt] as () => void)(); return undefined; };
+    const cbCall =
+      (cbAt: number) =>
+      (...a: unknown[]) => {
+        (a[cbAt] as () => void)();
+        return undefined;
+      };
     h.returns['contextMenus.update'] = cbCall(2);
     h.returns['contextMenus.remove'] = cbCall(1);
     h.returns['contextMenus.removeAll'] = cbCall(0);
@@ -774,7 +949,9 @@ describe('background wiring', () => {
 
   it('a menu item Chrome refuses to create is logged, not swallowed', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    h.returns['contextMenus.create'] = (_p: unknown, cb: () => void) => { cb(); };
+    h.returns['contextMenus.create'] = (_p: unknown, cb: () => void) => {
+      cb();
+    };
     const menuApi = vi.mocked(createProjectMenu).mock.calls[0]![0];
     menuApi.create({ id: 'tc-lock', title: 'Lock this tab', contexts: ['page'] });
     expect(warn).not.toHaveBeenCalled();
@@ -788,11 +965,16 @@ describe('background wiring', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     I('projects').menuItems!.mockResolvedValue([]);
     h.projectMenu.sync.mockResolvedValueOnce(true);
-    h.returns['tabs.query'] = () => { throw new Error('tabs.query threw'); };
+    h.returns['tabs.query'] = () => {
+      throw new Error('tabs.query threw');
+    };
     try {
       await fire('storage.onChanged', { projects: {} }, 'local');
       await vi.advanceTimersByTimeAsync(0);
-      expect(warn).toHaveBeenCalledWith('[tabchef] project menu failed', expect.objectContaining({ message: 'tabs.query threw' }));
+      expect(warn).toHaveBeenCalledWith(
+        '[tabchef] project menu failed',
+        expect.objectContaining({ message: 'tabs.query threw' }),
+      );
     } finally {
       h.returns['tabs.query'] = () => Promise.resolve([]);
       warn.mockRestore();
@@ -815,7 +997,10 @@ describe('background wiring', () => {
     expect(deps.projects === I('projects')).toBe(true);
     expect(deps.bookmarks === I('bookmarks')).toBe(true);
     expect(deps.local).toBeDefined(); // storage.local (a fresh proxy node per read here)
-    expect((vi.mocked(createHandler).mock.calls[0]![0] as unknown as { projectSync: unknown }).projectSync === I('projectSync')).toBe(true);
+    expect(
+      (vi.mocked(createHandler).mock.calls[0]![0] as unknown as { projectSync: unknown }).projectSync ===
+        I('projectSync'),
+    ).toBe(true);
   });
 
   it('runtime messages go to createOnMessage; banner choices reach the ask controller and undo reaches safety', async () => {
@@ -863,12 +1048,21 @@ describe('background wiring', () => {
 
   it('a context menu click waits for safety, then runs onMenuClick for the tab', async () => {
     await fire('contextMenus.onClicked', { menuItemId: 'tc-lock' }, { id: 8 });
-    expect(onMenuClick).toHaveBeenCalledWith({ menuItemId: 'tc-lock' }, { id: 8 }, expect.objectContaining({ openPage: expect.any(Function) }));
+    expect(onMenuClick).toHaveBeenCalledWith(
+      { menuItemId: 'tc-lock' },
+      { id: 8 },
+      expect.objectContaining({ openPage: expect.any(Function) }),
+    );
   });
 
   describe('connections (M3 T7)', () => {
     const mgrDeps = () => I('connManager').args[0] as Record<string, unknown>;
-    const handlerConnections = () => (vi.mocked(createHandler).mock.calls[0]![0] as unknown as { connections: Record<string, (...a: unknown[]) => unknown> }).connections;
+    const handlerConnections = () =>
+      (
+        vi.mocked(createHandler).mock.calls[0]![0] as unknown as {
+          connections: Record<string, (...a: unknown[]) => unknown>;
+        }
+      ).connections;
 
     it('one ConnectionManager over the shared secret store, limiter, port and fetch; auth map device-code → GitHubDeviceAuth, token → TokenAuth', () => {
       const d = mgrDeps();
@@ -913,21 +1107,33 @@ describe('background wiring', () => {
       expect(c.manager).toBe(I('connManager'));
       expect(c.github).toBe(I('githubAuth'));
       await c.setGitHubToken!('tok');
-      expect(setGitHubToken).toHaveBeenCalledWith({ manager: I('connManager'), secrets: I('secrets'), port: I('port'), fetch: mgrDeps().fetch, allowLocalhost: false }, 'tok');
+      expect(setGitHubToken).toHaveBeenCalledWith(
+        {
+          manager: I('connManager'),
+          secrets: I('secrets'),
+          port: I('port'),
+          fetch: mgrDeps().fetch,
+          allowLocalhost: false,
+        },
+        'tok',
+      );
       await c.knownSecrets!();
       expect(I('secrets').knownSecrets).toHaveBeenCalled();
     });
 
     it('a status change broadcasts connections.changed (id only) to extension pages; "no receiver" is expected', async () => {
       const cb = I('connManager').onStatusChange!.mock.calls[0]![0] as (s: unknown) => void;
-      h.returns['runtime.sendMessage'] = () => Promise.reject(new Error('Could not establish connection. Receiving end does not exist.'));
+      h.returns['runtime.sendMessage'] = () =>
+        Promise.reject(new Error('Could not establish connection. Receiving end does not exist.'));
       try {
         cb({ id: 'github', state: 'ok', lastError: 'x', ssoRequired: [], scopes: [] });
         await vi.advanceTimersByTimeAsync(0);
       } finally {
         delete h.returns['runtime.sendMessage'];
       }
-      expect(h.calls.filter(([p]) => p === 'runtime.sendMessage').map(([, a]) => a[0])).toEqual([{ type: 'connections.changed', id: 'github' }]);
+      expect(h.calls.filter(([p]) => p === 'runtime.sendMessage').map(([, a]) => a[0])).toEqual([
+        { type: 'connections.changed', id: 'github' },
+      ]);
     });
 
     it('M3 T12: a status change re-syncs the permissions (capability levels; a pause change recompiles)', async () => {

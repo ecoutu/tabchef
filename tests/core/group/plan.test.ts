@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { managedGroupIds, planGroups, planTargets, syncCreationOrder, type PlanContext } from '../../../src/core/group/plan';
+import {
+  managedGroupIds,
+  planGroups,
+  planTargets,
+  syncCreationOrder,
+  type PlanContext,
+} from '../../../src/core/group/plan';
 import { liveProgram } from '../../../src/core/lang/dry-run';
 import { FakeBrowserPort } from '../../../src/platform/fake-port';
 import type { Config, GroupColor, GroupRule, Op, Snapshot, TabSnap } from '../../../src/core/types';
@@ -15,13 +21,27 @@ const B = 'https://b.com/x';
 const C = 'https://c.com/x';
 const OTHER = 'https://other.com/';
 
-const rule = (id: string, url: string, title: string, o: Partial<GroupRule> = {}, color: GroupColor = 'blue'): GroupRule => ({
-  id, name: id, enabled: true, match: { url }, group: { title, color }, ...o,
+const rule = (
+  id: string,
+  url: string,
+  title: string,
+  o: Partial<GroupRule> = {},
+  color: GroupColor = 'blue',
+): GroupRule => ({
+  id,
+  name: id,
+  enabled: true,
+  match: { url },
+  group: { title, color },
+  ...o,
 });
 /** The M1 rules as the engine now sees them: a v1 config migrated (migrateConfig) and compiled (compileProgram). */
 const cfg = (...groupRules: GroupRule[]): Program => programFromGroupRules(groupRules);
 const ctx = (o: Partial<PlanContext> = {}): PlanContext => ({
-  leaveAlone: new Set(), managedTitles: new Set(), creationOrder: new Map(), ...o,
+  leaveAlone: new Set(),
+  managedTitles: new Set(),
+  creationOrder: new Map(),
+  ...o,
 });
 
 function world(windows: number[] = [1]): FakeBrowserPort {
@@ -30,13 +50,24 @@ function world(windows: number[] = [1]): FakeBrowserPort {
   return f;
 }
 const tab = (id: number, url: string, o: Partial<NewTab> = {}): NewTab => ({
-  id, windowId: 1, url, title: `t${id}`, pinned: false, incognito: false, discarded: false,
-  active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `t${id}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 const snap = (f: FakeBrowserPort): Snapshot => structuredClone(f.state);
 const order = (f: FakeBrowserPort, w = 1): number[] => {
   f.assertInvariants();
-  return f.state.tabs.filter((t) => t.windowId === w).sort((a, b) => a.index - b.index).map((t) => t.id);
+  return f.state.tabs
+    .filter((t) => t.windowId === w)
+    .sort((a, b) => a.index - b.index)
+    .map((t) => t.id);
 };
 const groupOrder = (f: FakeBrowserPort, w = 1): string[] => {
   const ids: number[] = [];
@@ -45,8 +76,7 @@ const groupOrder = (f: FakeBrowserPort, w = 1): string[] => {
   }
   return ids.map((id) => f.state.groups.find((g) => g.id === id)?.title ?? '?');
 };
-const touched = (ops: Op[]): number[] =>
-  ops.flatMap((o) => ('tabIds' in o ? o.tabIds : 'tabId' in o ? [o.tabId] : []));
+const touched = (ops: Op[]): number[] => ops.flatMap((o) => ('tabIds' in o ? o.tabIds : 'tabId' in o ? [o.tabId] : []));
 
 /** Applies ops the way the reconciler will (moveTabs then regroup; new groups get title/color/collapsed). */
 async function apply(f: FakeBrowserPort, ops: Op[]): Promise<void> {
@@ -61,12 +91,16 @@ async function apply(f: FakeBrowserPort, ops: Op[]): Promise<void> {
         }
         break;
       }
-      case 'ungroup': await f.ungroup(op.tabIds); break;
+      case 'ungroup':
+        await f.ungroup(op.tabIds);
+        break;
       case 'moveTabs':
         await f.moveTabs(op.tabIds, op.windowId, -1);
         await f.group(op.tabIds, { groupId: op.groupId, windowId: op.windowId });
         break;
-      case 'moveGroup': await f.moveGroup(op.groupId, op.index); break;
+      case 'moveGroup':
+        await f.moveGroup(op.groupId, op.index);
+        break;
       case 'updateGroup': {
         const p: { title?: string; color?: GroupColor; collapsed?: boolean } = {};
         if (op.title !== undefined) p.title = op.title;
@@ -75,7 +109,8 @@ async function apply(f: FakeBrowserPort, ops: Op[]): Promise<void> {
         await f.updateGroup(op.groupId, p);
         break;
       }
-      default: throw new Error(`unexpected op ${op.kind}`);
+      default:
+        throw new Error(`unexpected op ${op.kind}`);
     }
     f.assertInvariants();
   }
@@ -190,7 +225,17 @@ describe('planGroups: adoption by title + window', () => {
     f.addTab(tab(2, A));
     f.addGroup({ id: 999, windowId: 1, title: 'api', color: 'blue', collapsed: false });
     const ops = planGroups(snap(f), API, ctx());
-    expect(ops).toEqual([{ kind: 'group', tabIds: [2], windowId: 1, title: 'api', color: 'blue', existingGroupId: 999, ruleId: 'user/api' }]);
+    expect(ops).toEqual([
+      {
+        kind: 'group',
+        tabIds: [2],
+        windowId: 1,
+        title: 'api',
+        color: 'blue',
+        existingGroupId: 999,
+        ruleId: 'user/api',
+      },
+    ]);
     expect(ops.some((o) => o.kind === 'group' && o.existingGroupId === undefined)).toBe(false);
   });
 
@@ -208,7 +253,9 @@ describe('planGroups: adoption by title + window', () => {
     f.addGroup({ id: 5, windowId: 1, title: 'api', color: 'blue', collapsed: false });
     f.addGroup({ id: 3, windowId: 1, title: 'api', color: 'blue', collapsed: false });
     const ops = planGroups(snap(f), API, ctx());
-    expect(ops).toEqual([{ kind: 'group', tabIds: [1], windowId: 1, title: 'api', color: 'blue', existingGroupId: 3, ruleId: 'user/api' }]);
+    expect(ops).toEqual([
+      { kind: 'group', tabIds: [1], windowId: 1, title: 'api', color: 'blue', existingGroupId: 3, ruleId: 'user/api' },
+    ]);
     await apply(f, ops);
     expect(f.state.groups.filter((g) => g.title === 'api').map((g) => g.id)).toEqual([3]);
     expect(f.state.tabs.map((t) => t.groupId)).toEqual([3, 3]);
@@ -267,7 +314,12 @@ describe('planGroups: hands off', () => {
     expect(touched(ops)).toEqual([]);
     await apply(f, ops);
     expect(groupOrder(f)).toEqual(['A', 'misc']);
-    expect(f.state.tabs.filter((t) => t.groupId === 50).map((t) => t.id).sort()).toEqual([1, 2]);
+    expect(
+      f.state.tabs
+        .filter((t) => t.groupId === 50)
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual([1, 2]);
     expect(planGroups(snap(f), AB, c)).toEqual([]);
   });
 
@@ -300,7 +352,10 @@ describe('planGroups: templated rules and sortGroups', () => {
     f.addGroup({ id: 21, windowId: 1, title: 'web', color: 'blue', collapsed: false });
     return f;
   };
-  const created = new Map([['1|web', 1], ['1|api', 2]]);
+  const created = new Map([
+    ['1|web', 1],
+    ['1|api', 2],
+  ]);
 
   it('creation order: "web" created before "api" → web, api', async () => {
     const f = twoGroups();
@@ -323,8 +378,9 @@ describe('planGroups: templated rules and sortGroups', () => {
     f.addTab(tab(2, GH('api'), { groupId: 20 }));
     f.addGroup({ id: 20, windowId: 1, title: 'api', color: 'blue', collapsed: false });
     f.addGroup({ id: 21, windowId: 1, title: 'web', color: 'blue', collapsed: false });
-    expect(planGroups(snap(f), repo({ sortGroups: 'alphabetical' }), ctx({ creationOrder: created })))
-      .toEqual([{ kind: 'moveGroup', groupId: 20, index: 0 }]);
+    expect(planGroups(snap(f), repo({ sortGroups: 'alphabetical' }), ctx({ creationOrder: created }))).toEqual([
+      { kind: 'moveGroup', groupId: 20, index: 0 },
+    ]);
   });
 
   it('new templated groups are emitted in tab order (web opened first)', () => {
@@ -349,8 +405,9 @@ describe('planGroups: strict', () => {
   });
 
   it('strict unset → ungroup', () => {
-    expect(planGroups(snap(setup()), cfg(rule('api', 'a.com/*', 'api')), managed()))
-      .toEqual([{ kind: 'ungroup', tabIds: [1], ruleId: 'user/api' }]);
+    expect(planGroups(snap(setup()), cfg(rule('api', 'a.com/*', 'api')), managed())).toEqual([
+      { kind: 'ungroup', tabIds: [1], ruleId: 'user/api' },
+    ]);
   });
 
   it('strict-ungroup applies only to managed groups', () => {
@@ -360,8 +417,9 @@ describe('planGroups: strict', () => {
   it('a group is managed after restart if another tab targets its title', () => {
     const f = setup();
     f.addTab(tab(2, A, { groupId: 10 }));
-    expect(planGroups(snap(f), cfg(rule('api', 'a.com/*', 'api')), ctx()))
-      .toEqual([{ kind: 'ungroup', tabIds: [1], ruleId: 'user/api' }]);
+    expect(planGroups(snap(f), cfg(rule('api', 'a.com/*', 'api')), ctx())).toEqual([
+      { kind: 'ungroup', tabIds: [1], ruleId: 'user/api' },
+    ]);
   });
 
   it('strict: false is taken from the rule of tabs still targeting the group', () => {
@@ -404,8 +462,9 @@ describe('planGroups: a managed title no rule or project produces (stale group t
   });
 
   it('a live rule that produces the title still makes the group strict', () => {
-    expect(planGroups(snap(userMedia()), MEDIA, ctx({ managedTitles: new Set(['Media']) })))
-      .toEqual([{ kind: 'ungroup', tabIds: [1, 2], ruleId: 'user/media' }]);
+    expect(planGroups(snap(userMedia()), MEDIA, ctx({ managedTitles: new Set(['Media']) }))).toEqual([
+      { kind: 'ungroup', tabIds: [1, 2], ruleId: 'user/media' },
+    ]);
   });
 });
 
@@ -452,7 +511,9 @@ describe('planGroups: merge', () => {
     f.addTab(tab(1, A, { windowId: 2 }));
     f.addTab(tab(2, A));
     const ops = planGroups(snap(f), merged, ctx());
-    expect(ops).toEqual([{ kind: 'group', tabIds: [2, 1], windowId: 1, title: 'api', color: 'blue', collapsed: false, ruleId: 'user/api' }]);
+    expect(ops).toEqual([
+      { kind: 'group', tabIds: [2, 1], windowId: 1, title: 'api', color: 'blue', collapsed: false, ruleId: 'user/api' },
+    ]);
     const passes = await converge(f, merged);
     expect(passes.length).toBeLessThanOrEqual(3);
     expect(f.state.groups.filter((g) => g.title === 'api')).toHaveLength(1);
@@ -473,7 +534,11 @@ describe('planGroups: determinism', () => {
     const s = snap(f);
     const first = planGroups(s, AB, c);
     expect(planGroups(structuredClone(s), AB, c)).toEqual(first);
-    const shuffled: Snapshot = { tabs: [...s.tabs].reverse(), groups: [...s.groups].reverse(), windows: [...s.windows].reverse() };
+    const shuffled: Snapshot = {
+      tabs: [...s.tabs].reverse(),
+      groups: [...s.groups].reverse(),
+      windows: [...s.windows].reverse(),
+    };
     expect(planGroups(shuffled, AB, c)).toEqual(first);
     expect(first.length).toBeGreaterThan(0);
   });
@@ -485,12 +550,17 @@ describe('planGroups: merge disagreement (T8)', () => {
   const M = 'https://a.com/m';
 
   it('a non-merge and a merge rule with the same title never create two groups in one window', async () => {
-    for (const [first, second] of [[N, M], [M, N]] as const) {
+    for (const [first, second] of [
+      [N, M],
+      [M, N],
+    ] as const) {
       const f = world();
       f.addTab(tab(1, first));
       f.addTab(tab(2, second));
       const ops = planGroups(snap(f), mixed, ctx());
-      expect(ops).toEqual([{ kind: 'group', tabIds: [1, 2], windowId: 1, title: 'api', color: 'blue', collapsed: false, ruleId: 'user/n' }]);
+      expect(ops).toEqual([
+        { kind: 'group', tabIds: [1, 2], windowId: 1, title: 'api', color: 'blue', collapsed: false, ruleId: 'user/n' },
+      ]);
       await converge(f, mixed);
       expect(f.state.groups.filter((g) => g.title === 'api')).toHaveLength(1);
     }
@@ -540,9 +610,16 @@ describe('syncCreationOrder (I3)', () => {
     f.addGroup({ id: 30, windowId: 1, title: 'z', color: 'blue', collapsed: false });
     f.addGroup({ id: 20, windowId: 1, title: 'y', color: 'blue', collapsed: false });
     f.addGroup({ id: 40, windowId: 2, title: 'x', color: 'blue', collapsed: false });
-    const order = new Map([['1|y', 7], ['1|gone', 3]]);
+    const order = new Map([
+      ['1|y', 7],
+      ['1|gone', 3],
+    ]);
     syncCreationOrder(snap(f), new Set([20, 30, 40]), order);
-    expect([...order]).toEqual([['1|y', 7], ['1|z', 8], ['2|x', 9]]);
+    expect([...order]).toEqual([
+      ['1|y', 7],
+      ['1|z', 8],
+      ['2|x', 9],
+    ]);
   });
 });
 
@@ -573,7 +650,8 @@ describe('syncCreationOrder: delayed deletion (CR#6)', () => {
     f.addGroup({ id: 10, windowId: 1, title: '', color: 'blue', collapsed: false });
     const order = new Map([['1|A', 1]]);
     const absent = new Map<string, number>();
-    for (let i = 0; i < 3; i++) syncCreationOrder(snap(f), new Set(), order, { pendingTitles: ['A'], absent, count: true });
+    for (let i = 0; i < 3; i++)
+      syncCreationOrder(snap(f), new Set(), order, { pendingTitles: ['A'], absent, count: true });
     expect([...order]).toEqual([['1|A', 1]]);
     expect([...absent]).toEqual([]);
   });
@@ -602,7 +680,10 @@ describe('planGroups: a title claimed by a merge rule is global (CR#9)', () => {
   const N = 'https://a.com/n';
   const M = 'https://a.com/m';
   it('merge rule in window 1, non-merge rule with the same title in window 2 → one group globally, ≤2 passes', async () => {
-    for (const [w1, w2] of [[M, N], [N, M]] as const) {
+    for (const [w1, w2] of [
+      [M, N],
+      [N, M],
+    ] as const) {
       const f = world([1, 2]);
       f.addTab(tab(1, w1));
       f.addTab(tab(2, w2, { windowId: 2 }));
@@ -626,8 +707,19 @@ describe('planGroups: a title claimed by a merge rule is global (CR#9)', () => {
 
 describe('planGroups: compiled-program inputs (M2 T6)', () => {
   const v2 = (rules: Rule[], o: Partial<Config> = {}) => programOf({ ...defaultConfig(), rules, ...o });
-  const gr = (id: string, url: string, title: string, extra: Partial<Rule> = {}, group: Partial<GroupAction> = {}): Rule => ({
-    id, name: id, enabled: true, match: { url }, actions: [{ group: { title, color: 'blue', ...group } }], ...extra,
+  const gr = (
+    id: string,
+    url: string,
+    title: string,
+    extra: Partial<Rule> = {},
+    group: Partial<GroupAction> = {},
+  ): Rule => ({
+    id,
+    name: id,
+    enabled: true,
+    match: { url },
+    actions: [{ group: { title, color: 'blue', ...group } }],
+    ...extra,
   });
 
   it('plans dry-run rules like live ones; liveProgram drops them (R48: the engine plans live ops with it, M2 T12)', () => {
@@ -636,8 +728,12 @@ describe('planGroups: compiled-program inputs (M2 T6)', () => {
     f.addTab(tab(2, B));
     const p = v2([gr('a', 'a.com/*', 'A', { dryRun: true }), gr('b', 'b.com/*', 'B')]);
     expect(planGroups(snap(f), p, ctx()).map((o) => (o.kind === 'group' ? o.title : o.kind))).toEqual(['A', 'B']);
-    expect(planGroups(snap(f), liveProgram(p), ctx())).toEqual(planGroups(snap(f), v2([gr('b', 'b.com/*', 'B')]), ctx()));
-    expect(planGroups(snap(f), liveProgram(p), ctx()).map((o) => (o.kind === 'group' ? o.title : o.kind))).toEqual(['B']);
+    expect(planGroups(snap(f), liveProgram(p), ctx())).toEqual(
+      planGroups(snap(f), v2([gr('b', 'b.com/*', 'B')]), ctx()),
+    );
+    expect(planGroups(snap(f), liveProgram(p), ctx()).map((o) => (o.kind === 'group' ? o.title : o.kind))).toEqual([
+      'B',
+    ]);
   });
 
   it('holds a tab whose group outcome waits on page facts that are on their way (T6 carry, M2 T7)', () => {
@@ -645,11 +741,13 @@ describe('planGroups: compiled-program inputs (M2 T6)', () => {
     f.addTab(tab(2, B, { groupId: 10 }));
     f.addTab(tab(1, A));
     f.addGroup({ id: 10, windowId: 1, title: 'PR feat/x', color: 'blue', collapsed: false });
-    const p = v2([
-      gr('pr', '*', 'PR {branch}', { extract: { branch: { selector: '.head-ref' } } }),
-    ]);
+    const p = v2([gr('pr', '*', 'PR {branch}', { extract: { branch: { selector: '.head-ref' } } })]);
     const awaiting = new Set([1, 2]);
-    const page = { get: (id: number) => (id === 2 ? { texts: [], extracts: { 'user/pr.branch': 'feat/x' }, formEdited: false } : undefined), awaiting: (id: number) => awaiting.has(id) };
+    const page = {
+      get: (id: number) =>
+        id === 2 ? { texts: [], extracts: { 'user/pr.branch': 'feat/x' }, formEdited: false } : undefined,
+      awaiting: (id: number) => awaiting.has(id),
+    };
     const c = ctx({ managedTitles: new Set(['PR feat/x']) });
     // Tab 1 has no facts yet and they are expected: held (no partial "PR " group). Tab 2 has facts: already right.
     expect(planGroups(snap(f), p, c, planTargets(snap(f), p, c, 0, page))).toEqual([]);
@@ -665,12 +763,20 @@ describe('planGroups: compiled-program inputs (M2 T6)', () => {
     f.addTab(tab(1, A, { groupId: 10 }));
     f.addGroup({ id: 10, windowId: 1, title: 'Done', color: 'blue', collapsed: false });
     const p = v2([
-      { id: 'done', name: 'done', enabled: true, match: { all: [{ url: 'a.com/*' }, { pageText: 'finished' }] }, actions: [{ group: { title: 'Done', color: 'blue' } }] },
+      {
+        id: 'done',
+        name: 'done',
+        enabled: true,
+        match: { all: [{ url: 'a.com/*' }, { pageText: 'finished' }] },
+        actions: [{ group: { title: 'Done', color: 'blue' } }],
+      },
     ]);
     const c = ctx({ managedTitles: new Set(['Done']) });
     const page = { get: () => undefined, awaiting: () => true };
     expect(planGroups(snap(f), p, c, planTargets(snap(f), p, c, 0, page))).toEqual([]);
-    expect(planGroups(snap(f), p, c, planTargets(snap(f), p, c, 0))).toEqual([{ kind: 'ungroup', tabIds: [1], ruleId: 'user/done' }]);
+    expect(planGroups(snap(f), p, c, planTargets(snap(f), p, c, 0))).toEqual([
+      { kind: 'ungroup', tabIds: [1], ruleId: 'user/done' },
+    ]);
   });
 
   it('strictness of a group no tab targets comes from the program rule whose title template produces it', () => {
@@ -680,7 +786,9 @@ describe('planGroups: compiled-program inputs (M2 T6)', () => {
     const loose = v2([gr('r', 'github.com/:repo/*', 'repo-{repo}', {}, { strict: false })]);
     expect(planGroups(snap(f), loose, ctx({ managedTitles: new Set(['repo-x']) }))).toEqual([]);
     const strict = v2([gr('r', 'github.com/:repo/*', 'repo-{repo}')]);
-    expect(planGroups(snap(f), strict, ctx({ managedTitles: new Set(['repo-x']) }))).toEqual([{ kind: 'ungroup', tabIds: [1], ruleId: 'user/r' }]);
+    expect(planGroups(snap(f), strict, ctx({ managedTitles: new Set(['repo-x']) }))).toEqual([
+      { kind: 'ungroup', tabIds: [1], ruleId: 'user/r' },
+    ]);
   });
 
   it('holds a tab whose page is still loading: neither grouped, moved nor strict-ungrouped until it loads', () => {
@@ -708,7 +816,15 @@ describe('planGroups: compiled-program inputs (M2 T6)', () => {
     const f = world();
     f.addTab(tab(1, A));
     f.addTab(tab(2, OTHER, { openerTabId: 1 }));
-    const p = v2([{ id: 'o', name: 'o', enabled: true, match: { opener: { url: 'a.com/*' } }, actions: [{ group: { title: 'From A', color: 'blue' } }] }]);
+    const p = v2([
+      {
+        id: 'o',
+        name: 'o',
+        enabled: true,
+        match: { opener: { url: 'a.com/*' } },
+        actions: [{ group: { title: 'From A', color: 'blue' } }],
+      },
+    ]);
     expect(planGroups(snap(f), p, ctx())).toEqual([
       { kind: 'group', tabIds: [2], windowId: 1, title: 'From A', color: 'blue', collapsed: false, ruleId: 'user/o' },
     ]);
@@ -719,8 +835,20 @@ describe('planGroups: overrides and titleMatches (M3 T14)', () => {
   const API = cfg(rule('api', 'a.com/*', 'api'));
   /** A project-like target: strict, own title, adopts groups titled `key` or `key · …`. */
   const target = (title: string, key: string, o: Partial<GroupTarget> = {}): GroupTarget => ({
-    key: 'p/r', ruleId: 'p/r', index: 5, ruleIndex: 5, title, color: 'blue', collapsed: false, sortGroups: 'creation',
-    strict: true, merge: false, dryRun: false, anchors: [], titleMatches: (t) => t === key || t.startsWith(`${key} · `), ...o,
+    key: 'p/r',
+    ruleId: 'p/r',
+    index: 5,
+    ruleIndex: 5,
+    title,
+    color: 'blue',
+    collapsed: false,
+    sortGroups: 'creation',
+    strict: true,
+    merge: false,
+    dryRun: false,
+    anchors: [],
+    titleMatches: (t) => t === key || t.startsWith(`${key} · `),
+    ...o,
   });
 
   it('an existing managed group "ABC-1" and target "ABC-1 · Login fails" → one updateGroup {title}, no new group', async () => {
@@ -729,9 +857,23 @@ describe('planGroups: overrides and titleMatches (M3 T14)', () => {
     f.addTab(tab(2, OTHER));
     f.addGroup({ id: 7, windowId: 1, title: 'ABC-1', color: 'blue', collapsed: false });
     const t = target('ABC-1 · Login fails', 'ABC-1');
-    const c = ctx({ managedTitles: new Set(['ABC-1']), overrides: new Map([[1, t], [2, t]]) });
+    const c = ctx({
+      managedTitles: new Set(['ABC-1']),
+      overrides: new Map([
+        [1, t],
+        [2, t],
+      ]),
+    });
     expect(planGroups(snap(f), cfg(), c)).toEqual([
-      { kind: 'group', tabIds: [2], windowId: 1, title: 'ABC-1 · Login fails', color: 'blue', existingGroupId: 7, ruleId: 'p/r' },
+      {
+        kind: 'group',
+        tabIds: [2],
+        windowId: 1,
+        title: 'ABC-1 · Login fails',
+        color: 'blue',
+        existingGroupId: 7,
+        ruleId: 'p/r',
+      },
       { kind: 'updateGroup', groupId: 7, title: 'ABC-1 · Login fails' },
     ]);
     const passes = await converge(f, cfg(), c);
@@ -746,8 +888,15 @@ describe('planGroups: overrides and titleMatches (M3 T14)', () => {
     f.addGroup({ id: 7, windowId: 1, title: 'ABC-1', color: 'blue', collapsed: false });
     f.addGroup({ id: 8, windowId: 1, title: 'ABC-2', color: 'blue', collapsed: false });
     const c = ctx({
-      managedTitles: new Set(['ABC-1', 'ABC-2']), creationOrder: new Map([['1|ABC-1', 1], ['1|ABC-2', 2]]),
-      overrides: new Map([[1, target('ABC-1 · Login', 'ABC-1')], [2, target('ABC-2', 'ABC-2')]]),
+      managedTitles: new Set(['ABC-1', 'ABC-2']),
+      creationOrder: new Map([
+        ['1|ABC-1', 1],
+        ['1|ABC-2', 2],
+      ]),
+      overrides: new Map([
+        [1, target('ABC-1 · Login', 'ABC-1')],
+        [2, target('ABC-2', 'ABC-2')],
+      ]),
     });
     expect(planGroups(snap(f), cfg(), c)).toEqual([{ kind: 'updateGroup', groupId: 7, title: 'ABC-1 · Login' }]);
   });
@@ -755,9 +904,18 @@ describe('planGroups: overrides and titleMatches (M3 T14)', () => {
   it('a winning override that no rule can beat is not held while page facts are on their way', () => {
     const f = world();
     f.addTab(tab(1, A));
-    const p = programOf({ ...defaultConfig(), rules: [
-      { id: 'done', name: 'done', enabled: true, match: { all: [{ url: 'a.com/*' }, { pageText: 'finished' }] }, actions: [{ group: { title: 'Done', color: 'blue' } }] },
-    ] });
+    const p = programOf({
+      ...defaultConfig(),
+      rules: [
+        {
+          id: 'done',
+          name: 'done',
+          enabled: true,
+          match: { all: [{ url: 'a.com/*' }, { pageText: 'finished' }] },
+          actions: [{ group: { title: 'Done', color: 'blue' } }],
+        },
+      ],
+    });
     const page = { get: () => undefined, awaiting: () => true };
     const manual = ctx({ overrides: new Map([[1, target('P', 'P', { ruleIndex: -1, index: -1 })]]) });
     const pre = planTargets(snap(f), p, manual, 0, page);
@@ -773,7 +931,9 @@ describe('planGroups: overrides and titleMatches (M3 T14)', () => {
     f.addTab(tab(1, OTHER, { groupId: 7 }));
     f.addGroup({ id: 7, windowId: 1, title: 'ABC-1', color: 'red', collapsed: false });
     const c = ctx({ managedTitles: new Set(['ABC-1']), overrides: new Map([[1, target('ABC-1 · X', 'ABC-1')]]) });
-    expect(planGroups(snap(f), cfg(), c)).toEqual([{ kind: 'updateGroup', groupId: 7, title: 'ABC-1 · X', color: 'blue' }]);
+    expect(planGroups(snap(f), cfg(), c)).toEqual([
+      { kind: 'updateGroup', groupId: 7, title: 'ABC-1 · X', color: 'blue' },
+    ]);
   });
 
   it('a group with the exact target title wins over a titleMatches one; an unmanaged match is never adopted', () => {
@@ -783,15 +943,29 @@ describe('planGroups: overrides and titleMatches (M3 T14)', () => {
     f.addGroup({ id: 7, windowId: 1, title: 'ABC-1', color: 'blue', collapsed: false });
     f.addGroup({ id: 8, windowId: 1, title: 'ABC-1 · X', color: 'blue', collapsed: false });
     const t = target('ABC-1 · X', 'ABC-1');
-    const managed = planGroups(snap(f), cfg(), ctx({ managedTitles: new Set(['ABC-1']), overrides: new Map([[1, t], [2, t]]) }));
-    expect(managed).toEqual([{ kind: 'group', tabIds: [1], windowId: 1, title: 'ABC-1 · X', color: 'blue', existingGroupId: 8, ruleId: 'p/r' }]);
+    const managed = planGroups(
+      snap(f),
+      cfg(),
+      ctx({
+        managedTitles: new Set(['ABC-1']),
+        overrides: new Map([
+          [1, t],
+          [2, t],
+        ]),
+      }),
+    );
+    expect(managed).toEqual([
+      { kind: 'group', tabIds: [1], windowId: 1, title: 'ABC-1 · X', color: 'blue', existingGroupId: 8, ruleId: 'p/r' },
+    ]);
 
     const g = world();
     g.addTab(tab(1, OTHER, { groupId: 7 }));
     g.addTab(tab(2, OTHER));
     g.addGroup({ id: 7, windowId: 1, title: 'ABC-1', color: 'blue', collapsed: false });
     const ops = planGroups(snap(g), cfg(), ctx({ overrides: new Map([[2, t]]) }));
-    expect(ops).toEqual([{ kind: 'group', tabIds: [2], windowId: 1, title: 'ABC-1 · X', color: 'blue', collapsed: false, ruleId: 'p/r' }]);
+    expect(ops).toEqual([
+      { kind: 'group', tabIds: [2], windowId: 1, title: 'ABC-1 · X', color: 'blue', collapsed: false, ruleId: 'p/r' },
+    ]);
   });
 
   it('an override null is no target (a strict group ungroups the tab); managed and the planner agree', () => {
@@ -800,9 +974,12 @@ describe('planGroups: overrides and titleMatches (M3 T14)', () => {
     f.addGroup({ id: 7, windowId: 1, title: 'api', color: 'blue', collapsed: false });
     const c = ctx({ overrides: new Map([[1, null]]) });
     expect(planTargets(snap(f), API, c).matches.has(1)).toBe(false);
-    expect(managedGroupIds(snap(f), API, ctx({ managedTitles: new Set(['api']), overrides: c.overrides }))).toEqual(new Set([7]));
-    expect(planGroups(snap(f), API, ctx({ managedTitles: new Set(['api']), overrides: c.overrides })))
-      .toEqual([{ kind: 'ungroup', tabIds: [1], ruleId: 'user/api' }]);
+    expect(managedGroupIds(snap(f), API, ctx({ managedTitles: new Set(['api']), overrides: c.overrides }))).toEqual(
+      new Set([7]),
+    );
+    expect(planGroups(snap(f), API, ctx({ managedTitles: new Set(['api']), overrides: c.overrides }))).toEqual([
+      { kind: 'ungroup', tabIds: [1], ruleId: 'user/api' },
+    ]);
   });
 
   it('an override target counts for managed (the group it targets is managed without managedTitles)', () => {

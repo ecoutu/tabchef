@@ -34,7 +34,11 @@ export function onUndo(ctx: ProjectContext, entryId: string): Promise<void> {
  */
 export function bindUndone(ctx: ProjectContext, closedTabId: number, tabId: number, url: string): Promise<void> {
   return ctx.serial(async () => {
-    const [program, stored, snap] = await Promise.all([ctx.deps.getProgram(), ctx.deps.store.list(), ctx.deps.port.snapshot()]);
+    const [program, stored, snap] = await Promise.all([
+      ctx.deps.getProgram(),
+      ctx.deps.store.list(),
+      ctx.deps.port.snapshot(),
+    ]);
     const live = new Set(snap.tabs.map((t) => t.id));
     const key = norm(program, url);
     const held = (m: Project['manual'][number]): boolean =>
@@ -77,7 +81,8 @@ export async function dropStaleIds(ctx: ProjectContext, snap: Snapshot, program:
     // Read here, not the pass's list: a failed put leaves the pass's projects untouched.
     const stored = await ctx.deps.store.list();
     const at = new Map(snap.tabs.map((t) => [t.id, norm(program, urlOf(t))]));
-    const stale = (m: Project['manual'][number]): boolean => m.tabId !== undefined && at.get(m.tabId) !== norm(program, m.url);
+    const stale = (m: Project['manual'][number]): boolean =>
+      m.tabId !== undefined && at.get(m.tabId) !== norm(program, m.url);
     const changed = stored.filter((p) => p.manual.some(stale));
     for (const p of changed) p.manual = p.manual.map((m) => (stale(m) ? { url: m.url, windowId: m.windowId } : m));
     if (changed.length) await ctx.deps.store.put(...changed);
@@ -109,7 +114,9 @@ export async function browserStarted(ctx: ProjectContext): Promise<void> {
   ctx.idsStale = true;
   ctx.idsClearUnwritten = false;
   await ctx.deps.session?.set(IDS_STALE_KEY, true);
-  return ctx.serial(async () => dropStaleIds(ctx, await ctx.deps.port.snapshot(), liveProgram(await ctx.deps.getProgram())));
+  return ctx.serial(async () =>
+    dropStaleIds(ctx, await ctx.deps.port.snapshot(), liveProgram(await ctx.deps.getProgram())),
+  );
 }
 
 /** tabs.onReplaced (discard / prerender swap): manual and sticky membership move to the new tab id. */
@@ -126,9 +133,17 @@ export function onReplaced(ctx: ProjectContext, added: number, removed: number):
     // `added` is new this browser session, so an entry holding it holds a stale id (not swept yet, M4-R59): it lets
     // go, keeping its URL, and the replace wins. Local state, so updatedAt is not bumped (M4-R31).
     const stale = stored.some((p) => p.manual.some((m) => m.tabId === removed))
-      ? stored.filter((p) => p.manual.some((m) => m.tabId === added)) : [];
-    for (const p of stale) p.manual = p.manual.map((m) => (m.tabId === added ? { url: m.url, windowId: m.windowId } : m));
-    const changed = new Set([...stale, ...setTabIds(stored, movesOf(stored, (m) => m.tabId === removed, added))]);
+      ? stored.filter((p) => p.manual.some((m) => m.tabId === added))
+      : [];
+    for (const p of stale)
+      p.manual = p.manual.map((m) => (m.tabId === added ? { url: m.url, windowId: m.windowId } : m));
+    const changed = new Set([
+      ...stale,
+      ...setTabIds(
+        stored,
+        movesOf(stored, (m) => m.tabId === removed, added),
+      ),
+    ]);
     if (changed.size) await ctx.deps.store.put(...changed);
   });
 }

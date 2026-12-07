@@ -36,8 +36,13 @@ export interface ProjectCard {
   unsearched?: number;
 }
 
-const TONES: Record<NonNullable<ProjectCardData['status']>['category'], StatusTone> = { new: 'todo', indeterminate: 'progress', done: 'done' };
-const shown = (s: PrState | undefined): ShownPrState | undefined => (s === undefined || s === 'unknown' ? undefined : s);
+const TONES: Record<NonNullable<ProjectCardData['status']>['category'], StatusTone> = {
+  new: 'todo',
+  indeterminate: 'progress',
+  done: 'done',
+};
+const shown = (s: PrState | undefined): ShownPrState | undefined =>
+  s === undefined || s === 'unknown' ? undefined : s;
 const lastActive = (c: ProjectCardData): number => Math.max(-1, ...c.tabs.map((t) => t.lastAccessed ?? -1));
 
 /** The stale dot's tooltip: the row shows the last known state because `label` could not be reached. */
@@ -50,7 +55,12 @@ const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * summary, else its first linked PR's title without the key it starts with (`ABC-123: Fix login`). None when the title
  * already shows it (a recipe title like `{key} · {summary}`), or for a manual project (a name, no summary, no prTitle).
  */
-export function projectSubtitle(p: { key: string; title: string; summary?: string; prTitle?: string }): string | undefined {
+export function projectSubtitle(p: {
+  key: string;
+  title: string;
+  summary?: string;
+  prTitle?: string;
+}): string | undefined {
   const lead = new RegExp(`^\\[?${escapeRe(p.key)}\\]?(?![\\w-])[\\s:|·–—-]*`, 'i');
   const s = p.summary?.trim() || p.prTitle?.trim().replace(lead, '').trim();
   return s && !p.title.includes(s) ? s : undefined;
@@ -62,36 +72,51 @@ export function projectSubtitle(p: { key: string; title: string; summary?: strin
  * while the page is open.
  */
 export function buildProjectCards(data: ProjectCardData[]): ProjectCard[] {
-  return [...data].sort((a, b) => lastActive(b) - lastActive(a)).map((c): ProjectCard => {
-    const open = new Set(c.tabs.map((t) => t.url));
-    const subtitle = projectSubtitle(c);
-    return {
-      id: c.id, title: c.title, ...(subtitle && { subtitle }),
-      ...(c.status && { status: { label: c.status.name, tone: TONES[c.status.category] } }),
-      tabCount: c.tabs.length,
-      tabs: c.tabs.map((t) => {
-        const pill = shown(t.pill);
-        return {
-          tabId: t.tabId, title: t.title, url: t.url, ...(t.favIconUrl !== undefined && { favIconUrl: t.favIconUrl }),
-          ...(pill && { pill }), ...(t.stale && { stale: true }),
-        };
-      }),
-      linked: c.linked.filter((l) => !open.has(l.url)).map((l) => {
-        const state = shown(l.state);
-        return { url: l.url, title: l.title, ...(state && { state }) };
-      }),
-      ...(parseIssueKey(c.key) && { issue: true as const }), ...(c.keep && { keep: true }), ...(c.unsearched && { unsearched: c.unsearched }),
-      // Fresh Done only (M3-R90): a stale or stored Done still shows as the status, without the prompt; nor once kept (#195).
-      showClose: c.done && !c.doneKept, done: c.done,
-    };
-  });
+  return [...data]
+    .sort((a, b) => lastActive(b) - lastActive(a))
+    .map((c): ProjectCard => {
+      const open = new Set(c.tabs.map((t) => t.url));
+      const subtitle = projectSubtitle(c);
+      return {
+        id: c.id,
+        title: c.title,
+        ...(subtitle && { subtitle }),
+        ...(c.status && { status: { label: c.status.name, tone: TONES[c.status.category] } }),
+        tabCount: c.tabs.length,
+        tabs: c.tabs.map((t) => {
+          const pill = shown(t.pill);
+          return {
+            tabId: t.tabId,
+            title: t.title,
+            url: t.url,
+            ...(t.favIconUrl !== undefined && { favIconUrl: t.favIconUrl }),
+            ...(pill && { pill }),
+            ...(t.stale && { stale: true }),
+          };
+        }),
+        linked: c.linked
+          .filter((l) => !open.has(l.url))
+          .map((l) => {
+            const state = shown(l.state);
+            return { url: l.url, title: l.title, ...(state && { state }) };
+          }),
+        ...(parseIssueKey(c.key) && { issue: true as const }),
+        ...(c.keep && { keep: true }),
+        ...(c.unsearched && { unsearched: c.unsearched }),
+        // Fresh Done only (M3-R90): a stale or stored Done still shows as the status, without the prompt; nor once kept (#195).
+        showClose: c.done && !c.doneKept,
+        done: c.done,
+      };
+    });
 }
 
 /**
  * A page's card order (#217, keepOrder): every project the page has shown, in place, listed or not; `ids` is undefined
  * until its first list. A plain holder, so the page around a Projects view can keep it across remounts.
  */
-export interface CardOrder { ids?: string[] }
+export interface CardOrder {
+  ids?: string[];
+}
 
 /**
  * `cards` in the order the page shows them (#217), and the page's order to pass with its next list. `order` is every
@@ -100,7 +125,10 @@ export interface CardOrder { ids?: string[] }
  * project never shown before goes to the end (in `cards`' order, most recent first). Only listed cards are returned.
  * No `order` (the page's first list): `cards` as they are. The order only grows, which is fine for one page's lifetime.
  */
-export function keepOrder<C extends { id: string }>(order: readonly string[] | undefined, cards: C[]): { cards: C[]; order: string[] } {
+export function keepOrder<C extends { id: string }>(
+  order: readonly string[] | undefined,
+  cards: C[],
+): { cards: C[]; order: string[] } {
   if (!order) return { cards, order: cards.map((c) => c.id) };
   const at = new Map(order.map((id, i) => [id, i]));
   const added = cards.filter((c) => !at.has(c.id));
@@ -116,9 +144,13 @@ export function buildDoneRows(done: DoneProject[]): DoneRow[] {
   return done.map((d) => {
     const subtitle = projectSubtitle(d);
     return {
-      id: d.id, title: d.title, ...(subtitle && { subtitle }),
+      id: d.id,
+      title: d.title,
+      ...(subtitle && { subtitle }),
       ...(d.status && { status: { label: d.status.name, tone: TONES[d.status.category] } }),
-      tabCount: d.tabCount, ...(parseIssueKey(d.key) && { issue: true as const }), ...(d.keep && { keep: true }),
+      tabCount: d.tabCount,
+      ...(parseIssueKey(d.key) && { issue: true as const }),
+      ...(d.keep && { keep: true }),
     };
   });
 }

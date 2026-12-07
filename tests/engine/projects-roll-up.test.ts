@@ -22,47 +22,119 @@ const P5 = `${RID}:SCRUM-5`;
 const P8 = `${RID}:SCRUM-8`;
 
 const ROLL = { when: '{params.groupByEpic}', via: ['jira.parent'] };
-const recipe = (rollUp: boolean): Recipe => ({
-  recipe: RID, version: 1, name: 'Jira ticket (title)', description: 'x',
-  params: {
-    githubOrgs: { type: 'string[]', default: [], label: 'orgs' },
-    projectPrefixes: { type: 'string[]', default: [], label: 'prefixes' },
-    groupByEpic: { type: 'boolean', default: false, label: 'Group by epic' },
-  },
-  project: { key: '{key}', title: '{key} · {summary}', color: 'blue', container: 'group', join: ['rules', 'manual'] },
-  rules: [{
-    id: 'ticket', name: 'Jira ticket (title)', enabled: true, match: { url: '*.atlassian.net/browse/*' },
-    extract: { key: { from: 'url', jiraKey: {} } },
-    actions: [{ assignProject: { key: '{key}', create: true, ...(rollUp && { rollUp: ROLL }) } }],
-  }],
-} as unknown as Recipe);
+const recipe = (rollUp: boolean): Recipe =>
+  ({
+    recipe: RID,
+    version: 1,
+    name: 'Jira ticket (title)',
+    description: 'x',
+    params: {
+      githubOrgs: { type: 'string[]', default: [], label: 'orgs' },
+      projectPrefixes: { type: 'string[]', default: [], label: 'prefixes' },
+      groupByEpic: { type: 'boolean', default: false, label: 'Group by epic' },
+    },
+    project: { key: '{key}', title: '{key} · {summary}', color: 'blue', container: 'group', join: ['rules', 'manual'] },
+    rules: [
+      {
+        id: 'ticket',
+        name: 'Jira ticket (title)',
+        enabled: true,
+        match: { url: '*.atlassian.net/browse/*' },
+        extract: { key: { from: 'url', jiraKey: {} } },
+        actions: [{ assignProject: { key: '{key}', create: true, ...(rollUp && { rollUp: ROLL }) } }],
+      },
+    ],
+  }) as unknown as Recipe;
 function program(groupByEpic: boolean, rollUp = true, siteRule?: 'before' | 'after'): Program {
   // `siteRule`: a user rule grouping every Jira page into "Jira", ranked before the recipe (where a new user rule goes) or after it.
-  const user = siteRule ? [groupRuleToRule({ id: 'jira-site', name: 'Jira', enabled: true, match: { url: '*.atlassian.net/*' }, group: { title: 'Jira', color: 'grey' } })] : [];
-  const c: Config = { ...defaultConfig(), rules: user, order: siteRule === 'before' ? [userKey('jira-site')] : siteRule === 'after' ? [`${RID}/ticket`, userKey('jira-site')] : [], recipes: [{ id: RID, enabled: true, params: { groupByEpic }, source: 'builtin' }] };
+  const user = siteRule
+    ? [
+        groupRuleToRule({
+          id: 'jira-site',
+          name: 'Jira',
+          enabled: true,
+          match: { url: '*.atlassian.net/*' },
+          group: { title: 'Jira', color: 'grey' },
+        }),
+      ]
+    : [];
+  const c: Config = {
+    ...defaultConfig(),
+    rules: user,
+    order:
+      siteRule === 'before'
+        ? [userKey('jira-site')]
+        : siteRule === 'after'
+          ? [`${RID}/ticket`, userKey('jira-site')]
+          : [],
+    recipes: [{ id: RID, enabled: true, params: { groupByEpic }, source: 'builtin' }],
+  };
   const { program: p, errors } = compileProgram(c, { [RID]: recipe(rollUp) });
   expect(errors).toEqual([]);
   return p;
 }
 const tab = (id: number, url: string, title: string, o: Partial<TabSnap> = {}) => ({
-  id, windowId: 1, url, title, pinned: false, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 const memoryArea = () => {
   const data = new Map<string, unknown>();
   return {
     data,
-    get: vi.fn(async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]))),
-    set: vi.fn(async (items: Record<string, unknown>) => { for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v)); }),
+    get: vi.fn(async (k: string | string[]) =>
+      Object.fromEntries(
+        (Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]),
+      ),
+    ),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v));
+    }),
   };
 };
 
 /** SCRUM-8 (subtask) → SCRUM-6 (story) → SCRUM-5 (epic), as the search answers them. */
 const ISSUES: Record<string, JiraIssue> = {
-  'SCRUM-8': { key: 'SCRUM-8', summary: 'Subtask eight', url: S8, hierarchyKnown: true, level: -1, parent: { key: 'SCRUM-6', summary: 'Story six', level: 0 } },
-  'SCRUM-6': { key: 'SCRUM-6', summary: 'Story six', url: 'x', hierarchyKnown: true, level: 0, parent: { key: 'SCRUM-5', summary: 'Epic five', level: 1 } },
+  'SCRUM-8': {
+    key: 'SCRUM-8',
+    summary: 'Subtask eight',
+    url: S8,
+    hierarchyKnown: true,
+    level: -1,
+    parent: { key: 'SCRUM-6', summary: 'Story six', level: 0 },
+  },
+  'SCRUM-6': {
+    key: 'SCRUM-6',
+    summary: 'Story six',
+    url: 'x',
+    hierarchyKnown: true,
+    level: 0,
+    parent: { key: 'SCRUM-5', summary: 'Epic five', level: 1 },
+  },
   // Stories in WEB, their epic in PLAT (EG-R93).
-  'WEB-12': { key: 'WEB-12', summary: 'Story twelve', url: 'x', hierarchyKnown: true, level: 0, parent: { key: 'PLAT-5', summary: 'Platform epic', level: 1 } },
-  'WEB-13': { key: 'WEB-13', summary: 'Story thirteen', url: 'x', hierarchyKnown: true, level: 0, parent: { key: 'PLAT-5', summary: 'Platform epic', level: 1 } },
+  'WEB-12': {
+    key: 'WEB-12',
+    summary: 'Story twelve',
+    url: 'x',
+    hierarchyKnown: true,
+    level: 0,
+    parent: { key: 'PLAT-5', summary: 'Platform epic', level: 1 },
+  },
+  'WEB-13': {
+    key: 'WEB-13',
+    summary: 'Story thirteen',
+    url: 'x',
+    hierarchyKnown: true,
+    level: 0,
+    parent: { key: 'PLAT-5', summary: 'Platform epic', level: 1 },
+  },
 };
 
 function harness(o: { program?: Program; cached?: string[] } = {}) {
@@ -74,27 +146,41 @@ function harness(o: { program?: Program; cached?: string[] } = {}) {
   /** The jira.issue cache the walk reads (when asked, like SourceService.hierarchy). */
   const cache = new Map((o.cached ?? []).map((k) => [k, ISSUES[k]!]));
   const data: HierarchyData = {
-    jiraIssue: (k): Lookup<JiraIssue> => (cache.has(k) ? { state: 'answered', data: cache.get(k)! } : { state: 'pending' }),
+    jiraIssue: (k): Lookup<JiraIssue> =>
+      cache.has(k) ? { state: 'answered', data: cache.get(k)! } : { state: 'pending' },
     answeredPrefixes: () => [...cache.keys()].map((k) => k.slice(0, k.lastIndexOf('-'))),
   };
   const sources = {
-    factsFor: vi.fn<(id: number, url?: string) => Record<string, SourceEntry<Record<string, unknown>>> | undefined>(() => undefined),
+    factsFor: vi.fn<(id: number, url?: string) => Record<string, SourceEntry<Record<string, unknown>>> | undefined>(
+      () => undefined,
+    ),
     issues: vi.fn<(keys: string[]) => Promise<Map<string, SourceEntry<JiraIssue>>>>(async () => new Map()),
     linkedFor: vi.fn<(keys: string[], orgs: string[]) => Promise<Map<string, PrInfo[]>>>(async () => new Map()),
     jiraSite: vi.fn<() => Promise<string | undefined>>(async () => 'acme.atlassian.net'),
     githubIssues: vi.fn<(keys: string[]) => Promise<Map<string, SourceEntry<GithubIssueInfo>>>>(async () => new Map()),
     hierarchy: vi.fn(async () => hierarchyView(data, SITE)),
     /** The fake Jira answers every queued key it knows. */
-    queueHierarchy: vi.fn(async (keys: readonly string[]) => { for (const k of keys) if (ISSUES[k]) cache.set(k, ISSUES[k]); return true; }),
+    queueHierarchy: vi.fn(async (keys: readonly string[]) => {
+      for (const k of keys) if (ISSUES[k]) cache.set(k, ISSUES[k]);
+      return true;
+    }),
   };
   const schedule = vi.fn();
   const store = new ProjectStore(local);
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
   let r: Reconciler;
   const svc = new ProjectService({
-    store, port: f, getProgram: async () => p, sources, facts: { get: () => undefined }, log: { add: () => {} },
-    recentlyClosed: { add: () => 'rc' }, safety: { isProtected: () => false },
-    state: () => r.liveState(), schedule, now: () => clock.now,
+    store,
+    port: f,
+    getProgram: async () => p,
+    sources,
+    facts: { get: () => undefined },
+    log: { add: () => {} },
+    recentlyClosed: { add: () => 'rc' },
+    safety: { isProtected: () => false },
+    state: () => r.liveState(),
+    schedule,
+    now: () => clock.now,
   });
   r = new Reconciler(f, async () => p, { projects: svc, now: () => clock.now, log: { add: () => {} } });
   const pass = async () => {
@@ -105,7 +191,9 @@ function harness(o: { program?: Program; cached?: string[] } = {}) {
   return { f, clock, cache, sources, schedule, store, svc, pass };
 }
 /** Lets the fire-and-forget queueHierarchy (afterPass) and its schedule run. */
-const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
 const ids = async (store: ProjectStore) => (await store.list()).map((p) => p.id).sort();
 
 describe('ProjectService: Jira epic roll-up (engine)', () => {
@@ -115,7 +203,7 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('cached SCRUM-8 → 6 → 5: an ungrouped SCRUM-8 tab joins SCRUM-5, summarized from SCRUM-6\'s parent fields', async () => {
+  it("cached SCRUM-8 → 6 → 5: an ungrouped SCRUM-8 tab joins SCRUM-5, summarized from SCRUM-6's parent fields", async () => {
     const h = harness({ cached: ['SCRUM-8', 'SCRUM-6'] });
     h.f.addTab(tab(1, S8, '[SCRUM-8] Subtask eight - Jira'));
     const t = await h.pass();
@@ -186,7 +274,7 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     expect(await ids(h.store)).toEqual([P8]);
   });
 
-  it('R3-GROUPEDHOLD: a ticket opened from inside its epic\'s group waits there for its root, then stays; SCRUM-8 is never created', async () => {
+  it("R3-GROUPEDHOLD: a ticket opened from inside its epic's group waits there for its root, then stays; SCRUM-8 is never created", async () => {
     // Chrome puts a tab opened from a grouped tab into the opener's group: no sticky membership, but in a group.
     const EPIC = 'SCRUM-5 · Epic five';
     const h = harness();
@@ -207,15 +295,27 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     const h = harness();
     const S6 = ISSUES['SCRUM-6']!;
     let story: Lookup<JiraIssue> = { state: 'answered', data: S6, refresh: true };
-    const epic = (key: string, summary: string): JiraIssue => ({ key, summary, url: 'x', hierarchyKnown: true, level: 1 });
-    const fresh: Record<string, JiraIssue> = { 'SCRUM-8': ISSUES['SCRUM-8']!, 'SCRUM-5': epic('SCRUM-5', 'Epic five'), 'SCRUM-7': epic('SCRUM-7', 'Epic seven') };
+    const epic = (key: string, summary: string): JiraIssue => ({
+      key,
+      summary,
+      url: 'x',
+      hierarchyKnown: true,
+      level: 1,
+    });
+    const fresh: Record<string, JiraIssue> = {
+      'SCRUM-8': ISSUES['SCRUM-8']!,
+      'SCRUM-5': epic('SCRUM-5', 'Epic five'),
+      'SCRUM-7': epic('SCRUM-7', 'Epic seven'),
+    };
     const data: HierarchyData = {
-      jiraIssue: (k): Lookup<JiraIssue> => (k === 'SCRUM-6' ? story : fresh[k] ? { state: 'answered', data: fresh[k] } : { state: 'pending' }),
+      jiraIssue: (k): Lookup<JiraIssue> =>
+        k === 'SCRUM-6' ? story : fresh[k] ? { state: 'answered', data: fresh[k] } : { state: 'pending' },
     };
     h.sources.hierarchy.mockImplementation(async () => hierarchyView(data, SITE));
     // The refetch answers: SCRUM-6 was moved to epic SCRUM-7 in Jira.
     h.sources.queueHierarchy.mockImplementation(async (keys) => {
-      if (keys.includes('SCRUM-6')) story = { state: 'answered', data: { ...S6, parent: { key: 'SCRUM-7', summary: 'Epic seven', level: 1 } } };
+      if (keys.includes('SCRUM-6'))
+        story = { state: 'answered', data: { ...S6, parent: { key: 'SCRUM-7', summary: 'Epic seven', level: 1 } } };
       return true;
     });
     h.f.addTab(tab(1, S8, '[SCRUM-8] Subtask eight - Jira'));
@@ -240,14 +340,30 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
   it('R8-BOARDSITE: a board on another Jira site with a ticket in its popup keeps its own key: nothing queued, no hold', async () => {
     // The built-in ticket rule with boardPopups on: a jira.issue source, ticket pages and boards with ?selectedIssue=.
     const board = { any: [{ url: '*.atlassian.net/browse/*' }, { url: '*.atlassian.net/*selectedIssue=*' }] };
-    const source = { connection: 'jira', query: 'jira.issue' as const, args: { key: '{key}' }, fields: { status: 'status' } };
+    const source = {
+      connection: 'jira',
+      query: 'jira.issue' as const,
+      args: { key: '{key}' },
+      fields: { status: 'status' },
+    };
     const r = recipe(true);
-    const c: Config = { ...defaultConfig(), recipes: [{ id: RID, enabled: true, params: { groupByEpic: true }, source: 'builtin' }] };
-    const { program: p, errors } = compileProgram(c, { [RID]: { ...r, rules: r.rules.map((x) => ({ ...x, match: board, source })) } as Recipe });
+    const c: Config = {
+      ...defaultConfig(),
+      recipes: [{ id: RID, enabled: true, params: { groupByEpic: true }, source: 'builtin' }],
+    };
+    const { program: p, errors } = compileProgram(c, {
+      [RID]: { ...r, rules: r.rules.map((x) => ({ ...x, match: board, source })) } as Recipe,
+    });
     expect(errors).toEqual([]);
     // The connection's site (acme) answers SCRUM-8 → 6 → 5; the board is on other.atlassian.net.
     const h = harness({ program: p, cached: ['SCRUM-8', 'SCRUM-6'] });
-    h.f.addTab(tab(1, 'https://other.atlassian.net/jira/software/projects/SCRUM/boards/1?selectedIssue=SCRUM-8', 'SCRUM board - Jira'));
+    h.f.addTab(
+      tab(
+        1,
+        'https://other.atlassian.net/jira/software/projects/SCRUM/boards/1?selectedIssue=SCRUM-8',
+        'SCRUM board - Jira',
+      ),
+    );
     expect((await h.pass()).get(1)?.title).toBe('SCRUM-8');
     expect(h.sources.queueHierarchy).not.toHaveBeenCalled();
     expect(h.svc.rollUpHeld(1)).toBeUndefined();
@@ -255,12 +371,28 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
 
   /** The ticket rule with a jira.issue source plus a PR rule that rolls up, with recipe params `params`. */
   const withPr = (params: Record<string, unknown>): Program => {
-    const source = { connection: 'jira', query: 'jira.issue' as const, args: { key: '{key}' }, fields: { status: 'status' } };
-    const pr = { id: 'pr', name: 'pr', enabled: true, match: { url: 'github.com/:owner/:repo/pull/*' },
-      extract: { key: { from: 'title', jiraKey: {} } }, actions: [{ assignProject: { key: '{key}', rollUp: ROLL } }] };
+    const source = {
+      connection: 'jira',
+      query: 'jira.issue' as const,
+      args: { key: '{key}' },
+      fields: { status: 'status' },
+    };
+    const pr = {
+      id: 'pr',
+      name: 'pr',
+      enabled: true,
+      match: { url: 'github.com/:owner/:repo/pull/*' },
+      extract: { key: { from: 'title', jiraKey: {} } },
+      actions: [{ assignProject: { key: '{key}', rollUp: ROLL } }],
+    };
     const r = recipe(true);
-    const c: Config = { ...defaultConfig(), recipes: [{ id: RID, enabled: true, params: { groupByEpic: true, ...params }, source: 'builtin' }] };
-    const { program: p, errors } = compileProgram(c, { [RID]: { ...r, rules: [...r.rules.map((x) => ({ ...x, source })), pr] } as Recipe });
+    const c: Config = {
+      ...defaultConfig(),
+      recipes: [{ id: RID, enabled: true, params: { groupByEpic: true, ...params }, source: 'builtin' }],
+    };
+    const { program: p, errors } = compileProgram(c, {
+      [RID]: { ...r, rules: [...r.rules.map((x) => ({ ...x, source })), pr] } as Recipe,
+    });
     expect(errors).toEqual([]);
     return p;
   };
@@ -327,7 +459,16 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
 
   it('a PR of an unconfirmed prefix with a stored SCRUM-8 project joins it at once, then moves once to the epic with its ticket', async () => {
     const h = harness({ program: withPr({}) });
-    await h.store.put({ id: P8, recipeId: RID, key: 'SCRUM-8', createdAt: 1, updatedAt: 1, manual: [], excluded: [], linked: [] });
+    await h.store.put({
+      id: P8,
+      recipeId: RID,
+      key: 'SCRUM-8',
+      createdAt: 1,
+      updatedAt: 1,
+      manual: [],
+      excluded: [],
+      linked: [],
+    });
     const prTitles: (string | undefined)[] = [];
     h.f.addTab(tab(2, 'https://github.com/acme/web/pull/7', 'SCRUM-8 fix'));
     let t = await h.pass();
@@ -358,21 +499,39 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     // what hierarchy() returns and the walk honours the given sources, not that a non-Jira source plugs in end to end.
     const answered = new Set<string>();
     const fake: HierarchySource = {
-      name: 'fake.parent', from: 'jira-key', to: 'jira-key', connectionKind: 'github', provides: 'parent',
-      step: (ref) => (!answered.has(ref.id) ? { pending: true }
-        : ref.id === 'CHILD-1' ? { next: { kind: 'jira-key', id: 'ROOT-1' }, summary: 'Root one', nextIsRoot: true } : { root: true }),
+      name: 'fake.parent',
+      from: 'jira-key',
+      to: 'jira-key',
+      connectionKind: 'github',
+      provides: 'parent',
+      step: (ref) =>
+        !answered.has(ref.id)
+          ? { pending: true }
+          : ref.id === 'CHILD-1'
+            ? { next: { kind: 'jira-key', id: 'ROOT-1' }, summary: 'Root one', nextIsRoot: true }
+            : { root: true },
     };
     // The ticket rule on example.com, rolling up through every given source (no `via`).
     const r = recipe(true);
-    const c: Config = { ...defaultConfig(), recipes: [{ id: RID, enabled: true, params: { groupByEpic: true }, source: 'builtin' }] };
-    const rules = r.rules.map((x) => ({ ...x, match: { url: 'example.com/items/*' }, extract: { key: { from: 'title', jiraKey: {} } },
-      actions: [{ assignProject: { key: '{key}', create: true, rollUp: { when: '{params.groupByEpic}' } } }] }));
+    const c: Config = {
+      ...defaultConfig(),
+      recipes: [{ id: RID, enabled: true, params: { groupByEpic: true }, source: 'builtin' }],
+    };
+    const rules = r.rules.map((x) => ({
+      ...x,
+      match: { url: 'example.com/items/*' },
+      extract: { key: { from: 'title', jiraKey: {} } },
+      actions: [{ assignProject: { key: '{key}', create: true, rollUp: { when: '{params.groupByEpic}' } } }],
+    }));
     const { program: p, errors } = compileProgram(c, { [RID]: { ...r, rules } as unknown as Recipe });
     expect(errors).toEqual([]);
     const g = harness({ program: p });
     const failed: HierarchyData = { jiraIssue: () => ({ state: 'failed' }) };
     g.sources.hierarchy.mockImplementation(async () => hierarchyView(failed, SITE, [fake]));
-    g.sources.queueHierarchy.mockImplementation(async (keys) => { for (const k of keys) answered.add(k); return true; });
+    g.sources.queueHierarchy.mockImplementation(async (keys) => {
+      for (const k of keys) answered.add(k);
+      return true;
+    });
     g.f.addTab(tab(1, 'https://example.com/items/CHILD-1', 'CHILD-1'));
     expect((await g.pass()).has(1)).toBe(false);
     expect(g.svc.rollUpHeld(1)).toBeDefined();
@@ -384,7 +543,7 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     expect(await ids(g.store)).toEqual([`${RID}:ROOT-1`]);
   });
 
-  it('Review Focus 1: toggle off: the cache is never read, nothing queued, and the assignments are today\'s', async () => {
+  it("Review Focus 1: toggle off: the cache is never read, nothing queued, and the assignments are today's", async () => {
     const off = harness({ program: program(false), cached: ['SCRUM-8', 'SCRUM-6'] });
     const today = harness({ program: program(false, false), cached: ['SCRUM-8', 'SCRUM-6'] });
     for (const h of [off, today]) h.f.addTab(tab(1, S8, '[SCRUM-8] Subtask eight - Jira'));
@@ -418,7 +577,14 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     h.f.addTab(tab(1, 'https://acme.atlassian.net/browse/SCRUM-5', '[SCRUM-5] Epic five - Jira'));
     h.f.addTab(tab(2, S8, '[SCRUM-8] Subtask eight - Jira'));
     await h.pass();
-    const pr8: PrInfo = { owner: 'acme', repo: 'web', number: 8, state: 'open', title: 'SCRUM-8 fix', url: 'https://github.com/acme/web/pull/8' };
+    const pr8: PrInfo = {
+      owner: 'acme',
+      repo: 'web',
+      number: 8,
+      state: 'open',
+      title: 'SCRUM-8 fix',
+      url: 'https://github.com/acme/web/pull/8',
+    };
     h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.map((k) => [k, k === 'SCRUM-8' ? [pr8] : []])));
     expect((await h.svc.cards())[0]!.linked.map((l) => l.url)).toEqual([pr8.url]);
     // The member's tab closes: its key is no longer searched, but a smaller set waits for the 15 minutes.
@@ -440,15 +606,28 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     expect((await h.store.list()).find((p) => p.id === P5)?.linkedKeys).toBeUndefined();
   });
 
-  it('a member ticket moved to another epic in Jira leaves the old epic\'s search with its tab', async () => {
+  it("a member ticket moved to another epic in Jira leaves the old epic's search with its tab", async () => {
     const h = harness({ cached: ['SCRUM-8', 'SCRUM-6'] });
-    const epic = (key: string, summary: string): JiraIssue => ({ key, summary, url: 'x', hierarchyKnown: true, level: 1 });
+    const epic = (key: string, summary: string): JiraIssue => ({
+      key,
+      summary,
+      url: 'x',
+      hierarchyKnown: true,
+      level: 1,
+    });
     h.cache.set('SCRUM-5', epic('SCRUM-5', 'Epic five'));
     h.cache.set('SCRUM-7', epic('SCRUM-7', 'Epic seven'));
     h.f.addTab(tab(1, 'https://acme.atlassian.net/browse/SCRUM-5', '[SCRUM-5] Epic five - Jira'));
     h.f.addTab(tab(2, S8, '[SCRUM-8] Subtask eight - Jira'));
     await h.pass();
-    const pr8: PrInfo = { owner: 'acme', repo: 'web', number: 8, state: 'open', title: 'SCRUM-8 fix', url: 'https://github.com/acme/web/pull/8' };
+    const pr8: PrInfo = {
+      owner: 'acme',
+      repo: 'web',
+      number: 8,
+      state: 'open',
+      title: 'SCRUM-8 fix',
+      url: 'https://github.com/acme/web/pull/8',
+    };
     h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.map((k) => [k, k === 'SCRUM-8' ? [pr8] : []])));
     expect((await h.svc.cards()).find((c) => c.id === P5)!.linked.map((l) => l.url)).toEqual([pr8.url]);
     expect((await h.store.list()).find((p) => p.id === P5)?.linkedKeys).toEqual(['SCRUM-5', 'SCRUM-8']);
@@ -465,13 +644,26 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
 
   it('a member kept in its epic by the fallback (target epic archived) is searched once per 15 min', async () => {
     const h = harness({ cached: ['SCRUM-8', 'SCRUM-6'] });
-    const epic = (key: string, summary: string): JiraIssue => ({ key, summary, url: 'x', hierarchyKnown: true, level: 1 });
+    const epic = (key: string, summary: string): JiraIssue => ({
+      key,
+      summary,
+      url: 'x',
+      hierarchyKnown: true,
+      level: 1,
+    });
     h.cache.set('SCRUM-5', epic('SCRUM-5', 'Epic five'));
     h.cache.set('SCRUM-7', epic('SCRUM-7', 'Epic seven'));
     h.f.addTab(tab(1, 'https://acme.atlassian.net/browse/SCRUM-5', '[SCRUM-5] Epic five - Jira'));
     h.f.addTab(tab(2, S8, '[SCRUM-8] Subtask eight - Jira'));
     await h.pass();
-    const pr8: PrInfo = { owner: 'acme', repo: 'web', number: 8, state: 'open', title: 'SCRUM-8 fix', url: 'https://github.com/acme/web/pull/8' };
+    const pr8: PrInfo = {
+      owner: 'acme',
+      repo: 'web',
+      number: 8,
+      state: 'open',
+      title: 'SCRUM-8 fix',
+      url: 'https://github.com/acme/web/pull/8',
+    };
     h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.map((k) => [k, k === 'SCRUM-8' ? [pr8] : []])));
     await h.svc.cards();
     expect((await h.store.list()).find((p) => p.id === P5)?.linkedKeys).toEqual(['SCRUM-5', 'SCRUM-8']);
@@ -493,18 +685,27 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     expect((await h.store.list()).find((p) => p.id === P5)?.linkedFetchedAt).toBe(at);
   });
 
-  it('R3-PARTIAL: a search that answers the epic but not a member keeps the member\'s PR, and asks for that key again', async () => {
+  it("R3-PARTIAL: a search that answers the epic but not a member keeps the member's PR, and asks for that key again", async () => {
     const h = harness({ cached: ['SCRUM-8', 'SCRUM-6'] });
     h.cache.set('SCRUM-5', { key: 'SCRUM-5', summary: 'Epic five', url: 'x', hierarchyKnown: true, level: 1 });
     h.f.addTab(tab(1, 'https://acme.atlassian.net/browse/SCRUM-5', '[SCRUM-5] Epic five - Jira'));
     h.f.addTab(tab(2, S8, '[SCRUM-8] Subtask eight - Jira'));
     await h.pass();
-    const pr8: PrInfo = { owner: 'acme', repo: 'web', number: 8, state: 'open', title: 'SCRUM-8 fix', url: 'https://github.com/acme/web/pull/8' };
+    const pr8: PrInfo = {
+      owner: 'acme',
+      repo: 'web',
+      number: 8,
+      state: 'open',
+      title: 'SCRUM-8 fix',
+      url: 'https://github.com/acme/web/pull/8',
+    };
     h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.map((k) => [k, k === 'SCRUM-8' ? [pr8] : []])));
     expect((await h.svc.cards())[0]!.linked.map((l) => l.url)).toEqual([pr8.url]);
     h.clock.now += 15 * 60_000;
     // GitHub answers SCRUM-5 (cached) but not SCRUM-8 (its batch failed, the error hold, or GitHub signed out).
-    h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.filter((k) => k !== 'SCRUM-8').map((k) => [k, []])));
+    h.sources.linkedFor.mockImplementation(
+      async (keys) => new Map(keys.filter((k) => k !== 'SCRUM-8').map((k) => [k, []])),
+    );
     expect((await h.svc.cards())[0]!.linked.map((l) => l.url)).toEqual([pr8.url]);
     expect((await h.store.list()).find((p) => p.id === P5)?.linked.map((l) => l.url)).toEqual([pr8.url]);
     expect((await h.store.list()).find((p) => p.id === P5)?.linkedKeys).toEqual(['SCRUM-5', 'SCRUM-8']);
@@ -513,7 +714,14 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     const h = harness({ program: program(false) });
     h.f.addTab(tab(1, 'https://acme.atlassian.net/browse/SCRUM-5', '[SCRUM-5] Epic five - Jira'));
     await h.pass();
-    const pr5: PrInfo = { owner: 'acme', repo: 'web', number: 5, state: 'open', title: 'SCRUM-5 fix', url: 'https://github.com/acme/web/pull/5' };
+    const pr5: PrInfo = {
+      owner: 'acme',
+      repo: 'web',
+      number: 5,
+      state: 'open',
+      title: 'SCRUM-5 fix',
+      url: 'https://github.com/acme/web/pull/5',
+    };
     h.sources.linkedFor.mockImplementation(async (keys) => new Map(keys.map((k) => [k, [pr5]])));
     expect((await h.svc.cards())[0]!.linked.map((l) => l.url)).toEqual([pr5.url]);
     h.clock.now += 15 * 60_000;
@@ -524,17 +732,38 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
     expect((await h.store.list())[0]?.linkedKeys).toBeUndefined();
   });
 
-  describe('R1-STATUS: the epic card\'s status and Done prompt follow the epic, never a member ticket', () => {
+  describe("R1-STATUS: the epic card's status and Done prompt follow the epic, never a member ticket", () => {
     const fact = (category: 'done' | 'indeterminate'): Record<string, SourceEntry<Record<string, unknown>>> => ({
-      'jira.issue': { data: { key: 'SCRUM-8', summary: 'Subtask eight', status: category === 'done' ? 'Done' : 'In Progress', statusCategory: category, url: S8 },
-        via: 'page', fetchedAt: NOW, final: false, stale: false } as SourceEntry<Record<string, unknown>>,
+      'jira.issue': {
+        data: {
+          key: 'SCRUM-8',
+          summary: 'Subtask eight',
+          status: category === 'done' ? 'Done' : 'In Progress',
+          statusCategory: category,
+          url: S8,
+        },
+        via: 'page',
+        fetchedAt: NOW,
+        final: false,
+        stale: false,
+      } as SourceEntry<Record<string, unknown>>,
     });
-    const epic = (category: 'done' | 'indeterminate'): SourceEntry<JiraIssue> => ({
-      data: { key: 'SCRUM-5', summary: 'Epic five', status: category === 'done' ? 'Done' : 'In Progress', statusCategory: category, url: 'x' },
-      via: 'api', fetchedAt: NOW, final: false, stale: false,
-    } as SourceEntry<JiraIssue>);
+    const epic = (category: 'done' | 'indeterminate'): SourceEntry<JiraIssue> =>
+      ({
+        data: {
+          key: 'SCRUM-5',
+          summary: 'Epic five',
+          status: category === 'done' ? 'Done' : 'In Progress',
+          statusCategory: category,
+          url: 'x',
+        },
+        via: 'api',
+        fetchedAt: NOW,
+        final: false,
+        stale: false,
+      }) as SourceEntry<JiraIssue>;
 
-    it('only a subtask tab open: the epic key is looked up, and the card shows the epic\'s status and Done', async () => {
+    it("only a subtask tab open: the epic key is looked up, and the card shows the epic's status and Done", async () => {
       const h = harness({ cached: ['SCRUM-8', 'SCRUM-6'] });
       h.f.addTab(tab(1, S8, '[SCRUM-8] Subtask eight - Jira'));
       await h.pass();
@@ -542,7 +771,13 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
       h.sources.issues.mockResolvedValue(new Map([['SCRUM-5', epic('done')]]));
       const [card] = await h.svc.cards();
       expect(h.sources.issues).toHaveBeenCalledWith(['SCRUM-5']);
-      expect(card).toMatchObject({ id: P5, key: 'SCRUM-5', summary: 'Epic five', status: { name: 'Done', category: 'done' }, done: true });
+      expect(card).toMatchObject({
+        id: P5,
+        key: 'SCRUM-5',
+        summary: 'Epic five',
+        status: { name: 'Done', category: 'done' },
+        done: true,
+      });
     });
 
     it('the epic In Progress, its subtask Done: the card is not done', async () => {
@@ -560,7 +795,14 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
       h.f.addTab(tab(1, S8, '[SCRUM-8] Subtask eight - Jira'));
       await h.pass();
       h.sources.factsFor.mockImplementation(() => fact('done'));
-      h.sources.issues.mockResolvedValue(new Map([['SCRUM-5', { via: 'api', fetchedAt: NOW, final: false, stale: true, error: 'not-found' } as SourceEntry<JiraIssue>]]));
+      h.sources.issues.mockResolvedValue(
+        new Map([
+          [
+            'SCRUM-5',
+            { via: 'api', fetchedAt: NOW, final: false, stale: true, error: 'not-found' } as SourceEntry<JiraIssue>,
+          ],
+        ]),
+      );
       const [card] = await h.svc.cards();
       expect(card!.id).toBe(P5);
       expect(card!.status).toBeUndefined();
@@ -578,7 +820,14 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
       expect((await h.pass()).get(1)?.title).toBe('SCRUM-5 · Epic five');
       expect(await ids(h.store)).toEqual([P5]);
       h.sources.factsFor.mockImplementation(() => fact('done'));
-      h.sources.issues.mockResolvedValue(new Map([['SCRUM-5', { via: 'api', fetchedAt: NOW, final: false, stale: true, error: 'not-found' } as SourceEntry<JiraIssue>]]));
+      h.sources.issues.mockResolvedValue(
+        new Map([
+          [
+            'SCRUM-5',
+            { via: 'api', fetchedAt: NOW, final: false, stale: true, error: 'not-found' } as SourceEntry<JiraIssue>,
+          ],
+        ]),
+      );
       const [card] = await h.svc.cards();
       expect(card!.id).toBe(P5);
       expect(card!.done).toBe(false);
@@ -591,7 +840,8 @@ describe('ProjectService: Jira epic roll-up (engine)', () => {
       const snap = await h.f.snapshot();
       const overrides = await h.pass();
       const t = planTargets(snap, p, { leaveAlone: new Set(), managedTitles: new Set(), overrides }, NOW, {
-        get: () => undefined, awaiting: () => false,
+        get: () => undefined,
+        awaiting: () => false,
         waits: (tab) => h.svc.rollUpHeld(tab.id),
       });
       return t.matches.get(1)?.title;

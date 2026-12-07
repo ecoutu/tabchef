@@ -1,8 +1,20 @@
-import { JIRA_TOKEN_EXPIRED, UNSUPPORTED_HOST_MESSAGE, builtinConnectionDefs, isAllowedBase, jiraTokenExpiresInDays } from '../../core/connections/builtin';
+import {
+  JIRA_TOKEN_EXPIRED,
+  UNSUPPORTED_HOST_MESSAGE,
+  builtinConnectionDefs,
+  isAllowedBase,
+  jiraTokenExpiresInDays,
+} from '../../core/connections/builtin';
 import { classifyResponse } from '../../core/connections/classify';
 import { redact } from '../../core/connections/redact';
 import type {
-  ApiRequest, ApiResult, AuthStyle, ConnErrorKind, ConnectionDef, ConnectionState, ConnectionStatus,
+  ApiRequest,
+  ApiResult,
+  AuthStyle,
+  ConnErrorKind,
+  ConnectionDef,
+  ConnectionState,
+  ConnectionStatus,
 } from '../../core/connections/types';
 import type { BrowserPort } from '../../platform/browser-port';
 import { resourceFor, type RateLimiter } from './rate-limiter';
@@ -37,10 +49,15 @@ export class ReauthRequiredError extends Error {
 declare const SNAPSHOT: unique symbol;
 /** Opaque copy of one connection's runtime status (needs-reauth, last error, SSO), from `snapshotStatus`. */
 export type StatusSnapshot = { readonly [SNAPSHOT]: true };
-interface SnapshotData { id: string; rt?: Runtime }
+interface SnapshotData {
+  id: string;
+  rt?: Runtime;
+}
 
 /** Structural why-log (engine/reconciler WhyLog shape). */
-export interface ConnLog { add(e: { action: string; detail: string; at: number }): void }
+export interface ConnLog {
+  add(e: { action: string; detail: string; at: number }): void;
+}
 
 export interface ConnectionManagerDeps {
   /** storage.local: the `connections` metadata. */
@@ -82,7 +99,9 @@ const TIMED_OUT = Symbol('timed out');
 /** Races `p` against the request timeout; a provider that hangs must not hold a slot forever (M3-R51). */
 async function withTimeout<T>(p: Promise<T>): Promise<T | typeof TIMED_OUT> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const t = new Promise<typeof TIMED_OUT>((res) => { timer = setTimeout(() => res(TIMED_OUT), REQUEST_TIMEOUT_MS); });
+  const t = new Promise<typeof TIMED_OUT>((res) => {
+    timer = setTimeout(() => res(TIMED_OUT), REQUEST_TIMEOUT_MS);
+  });
   try {
     return await Promise.race([p, t]);
   } finally {
@@ -103,14 +122,17 @@ function sanitizeRuntime(raw: unknown): RuntimeMap {
     if (typeof v.lastErrorAt === 'number') r.lastErrorAt = v.lastErrorAt;
     if (typeof v.retryAt === 'number') r.retryAt = v.retryAt;
     if (Array.isArray(v.ssoRequired)) {
-      r.ssoRequired = v.ssoRequired.filter((s): s is { org: string; url: string } => isObj(s) && typeof s.org === 'string' && typeof s.url === 'string');
+      r.ssoRequired = v.ssoRequired.filter(
+        (s): s is { org: string; url: string } => isObj(s) && typeof s.org === 'string' && typeof s.url === 'string',
+      );
     }
     out[id] = r;
   }
   return out;
 }
 
-const signature = (r: Runtime | undefined) => JSON.stringify([r?.needsReauth, r?.lastError, r?.lastKind, r?.retryAt, r?.ssoRequired]);
+const signature = (r: Runtime | undefined) =>
+  JSON.stringify([r?.needsReauth, r?.lastError, r?.lastKind, r?.retryAt, r?.ssoRequired]);
 
 function graphqlRate(body: unknown): { remaining: number; limit?: number; resetAt: string } | undefined {
   const rl = isObj(body) && isObj(body.data) ? body.data.rateLimit : undefined;
@@ -121,7 +143,15 @@ function graphqlRate(body: unknown): { remaining: number; limit?: number; resetA
 /** `apiBaseUrl + path` + query, or undefined when the path could leave apiBaseUrl (absolute, `..`, encoded dots, …). */
 export function buildUrl(apiBaseUrl: string, req: Pick<ApiRequest, 'path' | 'query'>): string | undefined {
   const p = req.path;
-  if (!p.startsWith('/') || p.startsWith('//') || p.includes('://') || p.includes('..') || /%2e|%2f|%5c/i.test(p) || /[\\?#\s]/.test(p)) return undefined;
+  if (
+    !p.startsWith('/') ||
+    p.startsWith('//') ||
+    p.includes('://') ||
+    p.includes('..') ||
+    /%2e|%2f|%5c/i.test(p) ||
+    /[\\?#\s]/.test(p)
+  )
+    return undefined;
   const baseStr = apiBaseUrl.replace(/\/+$/, '');
   let u: URL;
   let base: URL;
@@ -171,7 +201,9 @@ export class ConnectionManager {
 
   async defs(): Promise<ConnectionDef[]> {
     const raw = (await this.deps.local.get(CONNECTIONS_KEY))[CONNECTIONS_KEY];
-    return Array.isArray(raw) ? (raw as unknown[]).filter((d): d is ConnectionDef => isObj(d) && typeof d.id === 'string') : [];
+    return Array.isArray(raw)
+      ? (raw as unknown[]).filter((d): d is ConnectionDef => isObj(d) && typeof d.id === 'string')
+      : [];
   }
 
   /** Adds or replaces a connection. Saving (re-auth) clears needs-reauth, the last error and the SSO list. */
@@ -183,7 +215,8 @@ export class ConnectionManager {
     await this.serialDefs(async () => {
       const defs = await this.defs();
       const i = defs.findIndex((d) => d.id === def.id);
-      if (i >= 0) defs[i] = def; else defs.push(def);
+      if (i >= 0) defs[i] = def;
+      else defs.push(def);
       await this.deps.local.set({ [CONNECTIONS_KEY]: defs });
     });
     this.bumpGeneration(def.id);
@@ -216,7 +249,10 @@ export class ConnectionManager {
       const cur = defs[i]!;
       // Session mode is configured without secrets: back to the unconfigured template (of the built-in id), so the
       // connection lists not-configured and the page offers Connect again. A token's user-entered expiry goes too.
-      const template = cur.auth === 'session' ? (builtinConnectionDefs() as Record<string, ConnectionDef | undefined>)[cur.id] : undefined;
+      const template =
+        cur.auth === 'session'
+          ? (builtinConnectionDefs() as Record<string, ConnectionDef | undefined>)[cur.id]
+          : undefined;
       const next: ConnectionDef = template ?? { ...cur, scopes: [] };
       delete next.login;
       if (next.jira) {
@@ -247,17 +283,31 @@ export class ConnectionManager {
 
   onStatusChange(cb: (s: ConnectionStatus) => void): () => void {
     this.listeners.add(cb);
-    return () => { this.listeners.delete(cb); };
+    return () => {
+      this.listeners.delete(cb);
+    };
   }
 
   async status(id?: string): Promise<ConnectionStatus[]> {
     const defs = await this.defs();
     const rt = await this.runtimeMap();
     const ids = id !== undefined ? [id] : defs.map((d) => d.id);
-    return Promise.all(ids.map((i) => this.statusOf(i, defs.find((d) => d.id === i), rt[i])));
+    return Promise.all(
+      ids.map((i) =>
+        this.statusOf(
+          i,
+          defs.find((d) => d.id === i),
+          rt[i],
+        ),
+      ),
+    );
   }
 
-  private async statusOf(id: string, def: ConnectionDef | undefined, rt: Runtime | undefined): Promise<ConnectionStatus> {
+  private async statusOf(
+    id: string,
+    def: ConnectionDef | undefined,
+    rt: Runtime | undefined,
+  ): Promise<ConnectionStatus> {
     if (!def) return { id, state: 'not-configured', ssoRequired: [], scopes: [] };
     const gate = await this.deps.limiter.canSend(id, false);
     let state: ConnectionState;
@@ -269,7 +319,8 @@ export class ConnectionManager {
     const missing = stored ? await this.missingHosts(def) : [];
     if (missing.length) {
       return {
-        id, state: 'not-configured',
+        id,
+        state: 'not-configured',
         ...(rt?.lastUsedAt !== undefined && { lastUsedAt: rt.lastUsedAt }),
         ...(rt?.lastError !== undefined && { lastError: rt.lastError }),
         hostsMissing: missing,
@@ -287,7 +338,8 @@ export class ConnectionManager {
     else if (rt?.lastKind && ERROR_KINDS.has(rt.lastKind)) state = 'error';
     else state = 'ok';
     return {
-      id, state,
+      id,
+      state,
       ...(rt?.lastUsedAt !== undefined && { lastUsedAt: rt.lastUsedAt }),
       ...(state === 'error' && rt?.lastErrorAt !== undefined && { lastErrorAt: rt.lastErrorAt }),
       ...(expired ? { lastError: JIRA_TOKEN_EXPIRED } : rt?.lastError !== undefined && { lastError: rt.lastError }),
@@ -349,11 +401,13 @@ export class ConnectionManager {
     const def = (await this.defs()).find((d) => d.id === id);
     if (!def) return notConfigured(`${id} is not connected`);
     // Session mode rides the browser's cookies: never anything but a read.
-    if (def.auth === 'session' && req.method !== 'GET') return { ok: false, kind: 'read-only', message: 'session mode is read-only' };
+    if (def.auth === 'session' && req.method !== 'GET')
+      return { ok: false, kind: 'read-only', message: 'session mode is read-only' };
     if ((await this.runtime(id))?.needsReauth) return this.unauthorized(def);
     // Expiry matters only for a stored token (as statusOf): a disconnected def stays not-configured.
     if ((jiraTokenExpiresInDays(def, this.now()) ?? 1) <= 0 && (await this.configured(def))) return this.expired(def);
-    if (!def.apiBaseUrl) return notConfigured(def.kind === 'jira' ? 'cloudId not discovered yet' : `${def.label} has no API address`);
+    if (!def.apiBaseUrl)
+      return notConfigured(def.kind === 'jira' ? 'cloudId not discovered yet' : `${def.label} has no API address`);
     if (!isAllowedBase(def.apiBaseUrl, this.deps.allowLocalhost)) return notConfigured(UNSUPPORTED_HOST_MESSAGE);
     if (!(await this.deps.port.hasPermission({ origins: def.hosts }))) {
       const missing: string[] = [];
@@ -390,10 +444,19 @@ export class ConnectionManager {
   }
 
   private rateLimited(def: ConnectionDef, retryAt?: number): ApiResult {
-    return { ok: false, kind: 'rate-limited', message: `${def.label} rate limit reached`, ...(retryAt !== undefined && { retryAt }) };
+    return {
+      ok: false,
+      kind: 'rate-limited',
+      message: `${def.label} rate limit reached`,
+      ...(retryAt !== undefined && { retryAt }),
+    };
   }
 
-  private async send(def: ConnectionDef, url: string, req: ApiRequest): Promise<ApiResult & { extraSecrets?: string[] }> {
+  private async send(
+    def: ConnectionDef,
+    url: string,
+    req: ApiRequest,
+  ): Promise<ApiResult & { extraSecrets?: string[] }> {
     const provider = this.deps.auth[def.auth];
     if (!provider) return notConfigured(`Unsupported sign-in method for ${def.label}`);
     const extraSecrets: string[] = [];
@@ -418,17 +481,33 @@ export class ConnectionManager {
     return { ...result, extraSecrets };
   }
 
-  private async attempt(def: ConnectionDef, provider: AuthProvider, url: string, req: ApiRequest, extraSecrets: string[]):
-    Promise<{ result: ApiResult; headers?: Headers; gen: number; reauthRequired?: true }> {
+  private async attempt(
+    def: ConnectionDef,
+    provider: AuthProvider,
+    url: string,
+    req: ApiRequest,
+    extraSecrets: string[],
+  ): Promise<{ result: ApiResult; headers?: Headers; gen: number; reauthRequired?: true }> {
     const gen = this.gen(def.id);
     let auth: Record<string, string> | null | typeof TIMED_OUT;
     try {
       auth = await withTimeout(provider.headers(def, this.deps.secrets));
     } catch (e) {
       if (e instanceof ReauthRequiredError) return { gen, reauthRequired: true, result: this.unauthorized(def) };
-      return { gen, result: notConfigured(`Could not sign in to ${def.label}: ${e instanceof Error ? e.message : String(e)}`) };
+      return {
+        gen,
+        result: notConfigured(`Could not sign in to ${def.label}: ${e instanceof Error ? e.message : String(e)}`),
+      };
     }
-    if (auth === TIMED_OUT) return { gen, result: { ok: false, kind: 'timeout', message: `${def.label} sign-in did not respond within ${REQUEST_TIMEOUT_MS / 1000} s` } };
+    if (auth === TIMED_OUT)
+      return {
+        gen,
+        result: {
+          ok: false,
+          kind: 'timeout',
+          message: `${def.label} sign-in did not respond within ${REQUEST_TIMEOUT_MS / 1000} s`,
+        },
+      };
     if (auth === null) return { gen, result: notConfigured(`Not signed in to ${def.label}`) };
     for (const v of Object.values(auth)) if (v.length >= 8) extraSecrets.push(v, v.replace(/^\S+\s+/, ''));
 
@@ -447,12 +526,31 @@ export class ConnectionManager {
       const text = await res.text();
       let body: unknown;
       if (text !== '') {
-        try { body = JSON.parse(text); } catch { body = text; }
+        try {
+          body = JSON.parse(text);
+        } catch {
+          body = text;
+        }
       }
-      return { gen, result: classifyResponse({ status: res.status, headers: res.headers, body }, this.now()), headers: res.headers };
+      return {
+        gen,
+        result: classifyResponse({ status: res.status, headers: res.headers, body }, this.now()),
+        headers: res.headers,
+      };
     } catch (e) {
-      if (ctrl.signal.aborted) return { gen, result: { ok: false, kind: 'timeout', message: `${def.label} did not respond within ${REQUEST_TIMEOUT_MS / 1000} s` } };
-      return { gen, result: { ok: false, kind: 'network', message: `Network error: ${e instanceof Error ? e.message : String(e)}` } };
+      if (ctrl.signal.aborted)
+        return {
+          gen,
+          result: {
+            ok: false,
+            kind: 'timeout',
+            message: `${def.label} did not respond within ${REQUEST_TIMEOUT_MS / 1000} s`,
+          },
+        };
+      return {
+        gen,
+        result: { ok: false, kind: 'network', message: `Network error: ${e instanceof Error ? e.message : String(e)}` },
+      };
     } finally {
       clearTimeout(timer);
     }
@@ -554,7 +652,8 @@ export class ConnectionManager {
       if (released) return;
       released = true;
       const next = this.waiters.get(id)?.shift();
-      if (next) next(); // hand the slot over: the active count stays the same
+      if (next)
+        next(); // hand the slot over: the active count stays the same
       else this.active.set(id, (this.active.get(id) ?? 1) - 1);
     };
   }
@@ -576,7 +675,8 @@ export class ConnectionManager {
       const map = sanitizeRuntime((await this.deps.session.get(STATUS_KEY))[STATUS_KEY]);
       const prev = map[id];
       const next = fn(prev);
-      if (next) map[id] = next; else delete map[id];
+      if (next) map[id] = next;
+      else delete map[id];
       await this.deps.session.set({ [STATUS_KEY]: map });
       return signature(prev) !== signature(next);
     });
@@ -600,7 +700,11 @@ export class ConnectionManager {
   private notify(s: ConnectionStatus): void {
     this.seen.set(s.id, JSON.stringify(s));
     for (const cb of this.listeners) {
-      try { cb(s); } catch { /* a listener must not break fetch */ }
+      try {
+        cb(s);
+      } catch {
+        /* a listener must not break fetch */
+      }
     }
   }
 }

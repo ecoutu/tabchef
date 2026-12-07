@@ -15,19 +15,48 @@ import type { Config, TabSnap } from '../../../src/core/types';
 
 const NOW = 1_800_000_000_000;
 const tab = (url: string): TabSnap => ({
-  id: 1, windowId: 1, index: 0, url, title: 't', pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false,
+  id: 1,
+  windowId: 1,
+  index: 0,
+  url,
+  title: 't',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
 });
 const FLAG: Cond = { field: { field: 'params.flag', op: '==', value: true } };
 const MATCH: Cond = { any: [{ url: 'a.com/*' }, { all: [{ url: 'b.com/*' }, FLAG] }] };
 const rule = (over: Partial<Rule> = {}): Rule => ({
-  id: 'x', name: 'X', enabled: true, match: MATCH, actions: [{ group: { title: 'G', color: 'blue' } }], ...over,
+  id: 'x',
+  name: 'X',
+  enabled: true,
+  match: MATCH,
+  actions: [{ group: { title: 'G', color: 'blue' } }],
+  ...over,
 });
-const recipe = (rules: Rule[] = [rule()], params: Recipe['params'] = { flag: { type: 'boolean', default: false, label: 'Flag' } }): Recipe => ({
-  recipe: 'r', version: 1, name: 'R', description: 'R', params, rules,
+const recipe = (
+  rules: Rule[] = [rule()],
+  params: Recipe['params'] = { flag: { type: 'boolean', default: false, label: 'Flag' } },
+): Recipe => ({
+  recipe: 'r',
+  version: 1,
+  name: 'R',
+  description: 'R',
+  params,
+  rules,
 });
-const ref = (params: Record<string, unknown> = {}): RecipeRef => ({ id: 'r', enabled: true, params, source: 'builtin' });
+const ref = (params: Record<string, unknown> = {}): RecipeRef => ({
+  id: 'r',
+  enabled: true,
+  params,
+  source: 'builtin',
+});
 const config = (over: Partial<Config> = {}): Config => ({ ...defaultConfig(), recipes: [ref()], ...over });
-const compiled = (params: Record<string, unknown> = {}, body = recipe()) => compileProgram(config({ recipes: [ref(params)] }), { r: body });
+const compiled = (params: Record<string, unknown> = {}, body = recipe()) =>
+  compileProgram(config({ recipes: [ref(params)] }), { r: body });
 const groups = (params: Record<string, unknown>, url: string) => {
   const { program, errors } = compiled(params);
   expect(errors).toEqual([]);
@@ -44,9 +73,11 @@ describe('params.<name> fields in a recipe rule match', () => {
   });
 
   it('compare like any field: !=, not, in and string params', () => {
-    const body = (match: Cond) => recipe([rule({ match })], {
-      flag: { type: 'boolean', default: false, label: 'F' }, mode: { type: 'string', default: 'a', label: 'M' },
-    });
+    const body = (match: Cond) =>
+      recipe([rule({ match })], {
+        flag: { type: 'boolean', default: false, label: 'F' },
+        mode: { type: 'string', default: 'a', label: 'M' },
+      });
     const hit = (match: Cond, params: Record<string, unknown> = {}) => {
       const { program, errors } = compiled(params, body(match));
       expect(errors).toEqual([]);
@@ -61,13 +92,17 @@ describe('params.<name> fields in a recipe rule match', () => {
   });
 
   it('an undeclared params.<name> is an error for the recipe, like an undeclared {params.x}', () => {
-    const body = recipe([rule({ match: { all: [{ url: 'a.com/*' }, { field: { field: 'params.nope', op: '==', value: true } }] } })]);
+    const body = recipe([
+      rule({ match: { all: [{ url: 'a.com/*' }, { field: { field: 'params.nope', op: '==', value: true } }] } }),
+    ]);
     const { program, errors } = compiled({}, body);
     expect(errors.map((e) => e.key)).toEqual(['r/x']);
     expect(errors[0]?.error).toMatch(/unknown param: params\.nope/);
     expect(program.rules).toEqual([]);
     const v = validateRecipe(body);
-    expect(v.ok ? [] : v.errors).toEqual([{ path: '/rules/0/match/all/1/field/field', message: 'unknown param: params.nope' }]);
+    expect(v.ok ? [] : v.errors).toEqual([
+      { path: '/rules/0/match/all/1/field/field', message: 'unknown param: params.nope' },
+    ]);
     expect(validateRecipe(recipe()).ok).toBe(true);
   });
 
@@ -81,16 +116,26 @@ describe('params.<name> fields in a recipe rule match', () => {
   });
 
   it('evalCond reads them from the scope; with no params in scope they are unknown', () => {
-    expect(evalCond(FLAG, { tab: tab('https://a.com/') }, NOW, { ruleKey: 'r/x', params: { flag: true } }).ok).toBe(true);
-    expect(evalCond(FLAG, { tab: tab('https://a.com/') }, NOW, { ruleKey: 'r/x', params: { flag: false } }).ok).toBe(false);
-    expect(evalCond(FLAG, { tab: tab('https://a.com/') }, NOW, { ruleKey: 'r/x' })).toEqual(expect.objectContaining({ ok: false, unknown: true }));
+    expect(evalCond(FLAG, { tab: tab('https://a.com/') }, NOW, { ruleKey: 'r/x', params: { flag: true } }).ok).toBe(
+      true,
+    );
+    expect(evalCond(FLAG, { tab: tab('https://a.com/') }, NOW, { ruleKey: 'r/x', params: { flag: false } }).ok).toBe(
+      false,
+    );
+    expect(evalCond(FLAG, { tab: tab('https://a.com/') }, NOW, { ruleKey: 'r/x' })).toEqual(
+      expect.objectContaining({ ok: false, unknown: true }),
+    );
   });
 
   it('explain, the shadowed-rules check and the Rules page handle them', () => {
     const { program } = compiled();
     expect(explainTab(program, { tab: tab('https://b.com/1') }, NOW)).toEqual([]);
-    expect(explainTab(program, { tab: tab('https://a.com/1') }, NOW).map((e) => [e.key, e.matched])).toEqual([['r/x', true]]);
-    expect(explainTab(compiled({ flag: true }).program, { tab: tab('https://b.com/1') }, NOW).map((e) => e.matched)).toEqual([true]);
+    expect(explainTab(program, { tab: tab('https://a.com/1') }, NOW).map((e) => [e.key, e.matched])).toEqual([
+      ['r/x', true],
+    ]);
+    expect(
+      explainTab(compiled({ flag: true }).program, { tab: tab('https://b.com/1') }, NOW).map((e) => e.matched),
+    ).toEqual([true]);
     expect(() => findShadowed(program)).not.toThrow();
     const rows = ruleRows(config(), { r: recipe() });
     expect(rows.map((r) => [r.key, r.kind === 'recipe' ? r.error : 'user'])).toEqual([['r/x', undefined]]);

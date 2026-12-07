@@ -16,7 +16,11 @@ import type { Config } from '../../src/core/types';
 
 const DOC = readFileSync(join(__dirname, '../../docs/recipes.md'), 'utf8');
 
-interface Block { marker: string; line: number; data: unknown }
+interface Block {
+  marker: string;
+  line: number;
+  data: unknown;
+}
 
 /** Every marked fenced block of `md`: the marker comment, its line, and the block parsed (YAML, which reads JSON too). */
 function markedBlocks(md: string): Block[] {
@@ -33,8 +37,12 @@ const examples = blocks.filter((b) => b.marker.startsWith('example: '));
 const builtins = builtinRecipes();
 
 /** A config with the user's rules (and tables) on top of the defaults, all built-in recipes as they come. */
-const userConfig = (rules: Rule[], tables: Config['tables'] = {}): Config =>
-  ({ ...defaultConfig(), rules, tables, order: rules.map((r) => `user/${r.id}`) });
+const userConfig = (rules: Rule[], tables: Config['tables'] = {}): Config => ({
+  ...defaultConfig(),
+  rules,
+  tables,
+  order: rules.map((r) => `user/${r.id}`),
+});
 
 describe('docs/recipes.md', () => {
   it('marks every example comment right before a yaml or json block', () => {

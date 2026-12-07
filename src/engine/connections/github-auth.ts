@@ -24,7 +24,11 @@ export type DeviceStartResult =
   | { ok: true; userCode: string; verificationUri: string; expiresAt: number; interval: number }
   | { ok: false; error: string };
 export type DevicePollState = 'pending' | 'slow-down' | 'done' | 'expired' | 'denied' | 'error';
-export interface DevicePollResult { state: DevicePollState; interval?: number; message?: string }
+export interface DevicePollResult {
+  state: DevicePollState;
+  interval?: number;
+  message?: string;
+}
 
 export interface GitHubDeviceAuthDeps {
   fetch: typeof fetch;
@@ -37,9 +41,14 @@ export interface GitHubDeviceAuthDeps {
   now?: () => number;
 }
 
-interface PendingFlow { deviceCode: string; expiresAt: number; interval: number }
+interface PendingFlow {
+  deviceCode: string;
+  expiresAt: number;
+  interval: number;
+}
 /** `status` is set on a failure when GitHub answered (a non-JSON body); absent for network errors and timeouts. */
-type Posted = { ok: true; status: number; body: Record<string, unknown> } | { ok: false; error: string; status?: number };
+type Posted =
+  { ok: true; status: number; body: Record<string, unknown> } | { ok: false; error: string; status?: number };
 /**
  * ok = new credentials stored; rejected = these credentials can never refresh (GitHub said no, or none/expired refresh
  * token) → re-auth; transient = network, timeout, 5xx, malformed body or missing permission → try again later;
@@ -49,7 +58,8 @@ type RefreshOutcome = 'ok' | 'rejected' | 'transient' | 'superseded';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
-const posNum = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
+const posNum = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
 const GITHUB_ID = builtinConnectionDefs().github.id;
 const NOT_GITHUB = 'Sign in with GitHub is only available for the github connection';
 const NEEDS_GITHUB = 'Tabchef needs access to github.com to sign in with GitHub';
@@ -89,7 +99,8 @@ export class GitHubDeviceAuth implements AuthProvider {
     const deviceCode = str(b.device_code);
     const extra = deviceCode ? [deviceCode] : [];
     if (typeof b.error === 'string') return { ok: false, error: await this.clean(this.githubError(b), extra) };
-    if (res.status < 200 || res.status >= 300) return { ok: false, error: `GitHub returned an unexpected response (${res.status})` };
+    if (res.status < 200 || res.status >= 300)
+      return { ok: false, error: `GitHub returned an unexpected response (${res.status})` };
     const userCode = str(b.user_code);
     const verificationUri = str(b.verification_uri);
     if (!deviceCode || !userCode || !USER_CODE.test(userCode) || !verificationUri?.startsWith(VERIFICATION_PREFIX)) {
@@ -118,7 +129,9 @@ export class GitHubDeviceAuth implements AuthProvider {
    * transient failure (network, timeout, 5xx, malformed body) is `pending` and keeps it — `expiresAt` bounds retries.
    */
   poll(def: ConnectionDef): Promise<DevicePollResult> {
-    this.polling ??= this.pollOnce(def).finally(() => { this.polling = undefined; });
+    this.polling ??= this.pollOnce(def).finally(() => {
+      this.polling = undefined;
+    });
     return this.polling;
   }
 
@@ -133,10 +146,18 @@ export class GitHubDeviceAuth implements AuthProvider {
     if (this.now() >= flow.expiresAt) return end('expired', 'The GitHub sign-in code expired; start again');
     if (!(await this.granted([GITHUB_ORIGIN]))) return end('error', NEEDS_GITHUB);
 
-    const res = await this.post(GITHUB_TOKEN_URL, { client_id: GITHUB_CLIENT_ID, device_code: flow.deviceCode, grant_type: DEVICE_GRANT });
+    const res = await this.post(GITHUB_TOKEN_URL, {
+      client_id: GITHUB_CLIENT_ID,
+      device_code: flow.deviceCode,
+      grant_type: DEVICE_GRANT,
+    });
     if (!res.ok || res.status >= 500) {
       const why = res.ok ? `GitHub returned an unexpected response (${res.status})` : res.error;
-      return { state: 'pending', interval: flow.interval, message: await this.clean(`${why}; still waiting`, [flow.deviceCode]) };
+      return {
+        state: 'pending',
+        interval: flow.interval,
+        message: await this.clean(`${why}; still waiting`, [flow.deviceCode]),
+      };
     }
     const b = res.body;
     switch (b.error) {
@@ -160,7 +181,8 @@ export class GitHubDeviceAuth implements AuthProvider {
     const refreshToken = str(b.refresh_token);
     const tokens = [flow.deviceCode, access, ...(refreshToken ? [refreshToken] : [])];
     // Cancelled (Disconnect) or replaced by a newer start while the POST was out: these tokens are not stored.
-    if ((await this.pending())?.deviceCode !== flow.deviceCode) return { state: 'error', message: 'GitHub sign-in was cancelled; start again' };
+    if ((await this.pending())?.deviceCode !== flow.deviceCode)
+      return { state: 'error', message: 'GitHub sign-in was cancelled; start again' };
     try {
       if (!(await this.storeDeviceTokens(access, b, flow.deviceCode))) {
         return { state: 'error', message: 'GitHub sign-in was cancelled; start again' };
@@ -169,7 +191,10 @@ export class GitHubDeviceAuth implements AuthProvider {
       await this.clearFlow(flow.deviceCode);
       return {
         state: 'error',
-        message: await this.clean(`Could not save the GitHub sign-in; the previous connection was kept: ${e instanceof Error ? e.message : String(e)}`, tokens),
+        message: await this.clean(
+          `Could not save the GitHub sign-in; the previous connection was kept: ${e instanceof Error ? e.message : String(e)}`,
+          tokens,
+        ),
       };
     }
     await this.clearFlow(flow.deviceCode);
@@ -189,7 +214,11 @@ export class GitHubDeviceAuth implements AuthProvider {
     if (expiresIn !== undefined && refreshToken) {
       const refreshIn = posNum(b.refresh_token_expires_in);
       // Expiring mode: the refresh token is the long-lived secret (token = refreshToken marks the mode).
-      secret = { token: refreshToken, refreshToken, ...(refreshIn !== undefined && { refreshExpiresAt: now + refreshIn * 1000 }) };
+      secret = {
+        token: refreshToken,
+        refreshToken,
+        ...(refreshIn !== undefined && { refreshExpiresAt: now + refreshIn * 1000 }),
+      };
       accessToken = { token: access, expiresAt: now + expiresIn * 1000 };
     } else {
       secret = { token: access };
@@ -210,7 +239,10 @@ export class GitHubDeviceAuth implements AuthProvider {
     const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
     try {
       const res = await this.deps.fetch(`${builtinConnectionDefs().github.apiBaseUrl}/user`, {
-        method: 'GET', headers: githubHeaders(token), credentials: 'omit', signal: ctrl.signal,
+        method: 'GET',
+        headers: githubHeaders(token),
+        credentials: 'omit',
+        signal: ctrl.signal,
       });
       if (!res.ok) return { scopes: [] };
       const body: unknown = await res.json();
@@ -257,7 +289,9 @@ export class GitHubDeviceAuth implements AuthProvider {
     if (!p) {
       p = this.refreshOnce(def, secrets)
         .catch((): RefreshOutcome => 'transient')
-        .finally(() => { this.refreshing.delete(def.id); });
+        .finally(() => {
+          this.refreshing.delete(def.id);
+        });
       this.refreshing.set(def.id, p);
     }
     return p;
@@ -270,11 +304,16 @@ export class GitHubDeviceAuth implements AuthProvider {
     if (secret.refreshExpiresAt !== undefined && this.now() >= secret.refreshExpiresAt) return 'rejected';
     if (this.failedRefresh.get(def.id) === refreshToken) return 'rejected';
     if (!(await this.granted([GITHUB_ORIGIN]))) return 'transient';
-    const res = await this.post(GITHUB_TOKEN_URL, { client_id: GITHUB_CLIENT_ID, grant_type: 'refresh_token', refresh_token: refreshToken });
+    const res = await this.post(GITHUB_TOKEN_URL, {
+      client_id: GITHUB_CLIENT_ID,
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+    });
     // Only GitHub's explicit answer (an `error` body or a 4xx, below 500) condemns the refresh token; the rest
     // (network, timeout, 5xx, malformed body) is transient.
     const status = res.status;
-    const explicit = status !== undefined && status < 500 && ((res.ok && typeof res.body.error === 'string') || status >= 400);
+    const explicit =
+      status !== undefined && status < 500 && ((res.ok && typeof res.body.error === 'string') || status >= 400);
     if (explicit) {
       this.failedRefresh.set(def.id, refreshToken);
       return 'rejected';
@@ -289,7 +328,11 @@ export class GitHubDeviceAuth implements AuthProvider {
     const rotated = str(res.body.refresh_token);
     const refreshIn = posNum(res.body.refresh_token_expires_in);
     if (expiresIn !== undefined && rotated) {
-      await secrets.setSecret(def.id, { token: rotated, refreshToken: rotated, ...(refreshIn !== undefined && { refreshExpiresAt: now + refreshIn * 1000 }) });
+      await secrets.setSecret(def.id, {
+        token: rotated,
+        refreshToken: rotated,
+        ...(refreshIn !== undefined && { refreshExpiresAt: now + refreshIn * 1000 }),
+      });
       await secrets.setAccess(def.id, { token: access, expiresAt: now + expiresIn * 1000 });
     } else {
       // Expiry was turned off for the app: the new token is long-lived.
@@ -316,7 +359,13 @@ export class GitHubDeviceAuth implements AuthProvider {
 
   private async pending(): Promise<PendingFlow | undefined> {
     const v = (await this.deps.session.get(DEVICE_KEY))[DEVICE_KEY];
-    if (!isObj(v) || typeof v.deviceCode !== 'string' || typeof v.expiresAt !== 'number' || typeof v.interval !== 'number') return undefined;
+    if (
+      !isObj(v) ||
+      typeof v.deviceCode !== 'string' ||
+      typeof v.expiresAt !== 'number' ||
+      typeof v.interval !== 'number'
+    )
+      return undefined;
     return { deviceCode: v.deviceCode, expiresAt: v.expiresAt, interval: v.interval };
   }
 
@@ -324,13 +373,17 @@ export class GitHubDeviceAuth implements AuthProvider {
   private async clearFlow(deviceCode: string): Promise<void> {
     try {
       if ((await this.pending())?.deviceCode === deviceCode) await this.deps.session.remove(DEVICE_KEY);
-    } catch { /* best effort */ }
+    } catch {
+      /* best effort */
+    }
   }
 
   private async updateFlow(deviceCode: string, next: PendingFlow): Promise<void> {
     try {
       if ((await this.pending())?.deviceCode === deviceCode) await this.deps.session.set({ [DEVICE_KEY]: next });
-    } catch { /* best effort */ }
+    } catch {
+      /* best effort */
+    }
   }
 
   private githubError(b: Record<string, unknown>): string {
@@ -356,10 +409,12 @@ export class GitHubDeviceAuth implements AuthProvider {
       } catch {
         body = undefined;
       }
-      if (!isObj(body)) return { ok: false, status: res.status, error: `GitHub returned an unexpected response (${res.status})` };
+      if (!isObj(body))
+        return { ok: false, status: res.status, error: `GitHub returned an unexpected response (${res.status})` };
       return { ok: true, status: res.status, body };
     } catch (e) {
-      if (ctrl.signal.aborted) return { ok: false, error: `GitHub did not respond within ${REQUEST_TIMEOUT_MS / 1000} s` };
+      if (ctrl.signal.aborted)
+        return { ok: false, error: `GitHub did not respond within ${REQUEST_TIMEOUT_MS / 1000} s` };
       return { ok: false, error: `Network error: ${e instanceof Error ? e.message : String(e)}` };
     } finally {
       clearTimeout(timer);
@@ -368,7 +423,11 @@ export class GitHubDeviceAuth implements AuthProvider {
 
   private async clean(message: string, extra: string[] = []): Promise<string> {
     let known: string[] = [];
-    try { known = await this.deps.secrets.knownSecrets(); } catch { /* redact token shapes only */ }
+    try {
+      known = await this.deps.secrets.knownSecrets();
+    } catch {
+      /* redact token shapes only */
+    }
     return redact(message, [...extra, ...known]);
   }
 }

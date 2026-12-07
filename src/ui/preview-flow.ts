@@ -3,7 +3,8 @@ import type { Config } from '../core/types';
 import { send } from './send';
 
 /** How previewThenApply ended: applied (with apply's result), cancelled in the dialog, or the preview failed. */
-export type PreviewOutcome<T> = { status: 'applied'; value: T } | { status: 'cancelled' } | { status: 'failed'; error: string };
+export type PreviewOutcome<T> =
+  { status: 'applied'; value: T } | { status: 'cancelled' } | { status: 'failed'; error: string };
 
 /**
  * Preview then apply (M2 T13, ruling R5): sends `preview.change` for `config`, the config the change would store, and
@@ -19,7 +20,9 @@ export type PreviewOutcome<T> = { status: 'applied'; value: T } | { status: 'can
  * gesture), then previewThenApply(config with the recipe enabled, …, () => send recipes.enable {id, baseRev}).
  */
 export async function previewThenApply<T>(
-  config: Config, confirm: (r: PreviewResult) => Promise<boolean>, apply: () => Promise<T>,
+  config: Config,
+  confirm: (r: PreviewResult) => Promise<boolean>,
+  apply: () => Promise<T>,
 ): Promise<PreviewOutcome<T>> {
   const r = await send({ type: 'preview.change', config });
   if (!r.ok && r.error !== 'invalid config') return { status: 'failed', error: r.error };

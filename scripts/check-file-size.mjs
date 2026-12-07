@@ -10,7 +10,10 @@ import { join, relative, resolve, sep } from 'node:path';
 
 const BUDGET = 800;
 /** Paths relative to the root, with the most lines each may have. Remove an entry when its split lands. */
-const EXCEPTIONS = {};
+const EXCEPTIONS = {
+  // 790 lines until the Prettier reformat wrapped its long calls and objects.
+  'engine/sources.ts': 1040,
+};
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--exceptions');
@@ -22,7 +25,8 @@ const files = [];
   for (const n of readdirSync(d)) {
     const p = join(d, n);
     if (statSync(p).isDirectory()) walk(p);
-    else if (/\.(ts|js|mjs|svelte|css)$/.test(p) && !p.endsWith('.d.ts') && !/\.generated\.[a-z]+$/.test(p)) files.push(p);
+    else if (/\.(ts|js|mjs|svelte|css)$/.test(p) && !p.endsWith('.d.ts') && !/\.generated\.[a-z]+$/.test(p))
+      files.push(p);
   }
 })(root);
 

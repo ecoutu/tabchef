@@ -28,11 +28,7 @@
     }
   ],
   "smallTile": {
-    "chips": [
-      "group",
-      "de-duplicate",
-      "close"
-    ]
+    "chips": ["group", "de-duplicate", "close"]
   },
   "marquee": {
     "tagline": "The tab manager that understands your dev workflow.",

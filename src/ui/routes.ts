@@ -3,10 +3,24 @@
 // the most segments wins; query parameters (`?a=1&b=2`) are params too. Nothing matches → `/rules`.
 import { repoFileUrl } from '../core/project';
 
-export interface RouteMatch { path: string; params: Record<string, string> }
+export interface RouteMatch {
+  path: string;
+  params: Record<string, string>;
+}
 
 /** A page of the options page. */
-export type OptionsPage = 'rules' | 'recipes' | 'dedupe' | 'history' | 'backups' | 'import' | 'explain' | 'newRule' | 'connections' | 'projects' | 'projectHome';
+export type OptionsPage =
+  | 'rules'
+  | 'recipes'
+  | 'dedupe'
+  | 'history'
+  | 'backups'
+  | 'import'
+  | 'explain'
+  | 'newRule'
+  | 'connections'
+  | 'projects'
+  | 'projectHome';
 
 /**
  * The options page's route table. To add a page, add one entry here; the nav and hash routing pick it up, and
@@ -55,7 +69,10 @@ export function matchRoute(routes: readonly { path: string }[], hash: string): R
     if (rs.length === 0 || rs.length > segs.length || (best && best.n >= rs.length)) continue;
     const params: Record<string, string> = {};
     const ok = rs.every((s, i) => {
-      if (s.startsWith(':')) { params[s.slice(1)] = segs[i] as string; return true; }
+      if (s.startsWith(':')) {
+        params[s.slice(1)] = segs[i] as string;
+        return true;
+      }
       return s === segs[i];
     });
     if (ok) best = { path: r.path, params, n: rs.length };
@@ -66,4 +83,12 @@ export function matchRoute(routes: readonly { path: string }[], hash: string): R
   return { path: best.path, params: { ...query, ...best.params } };
 }
 
-export { explainHash, newProjectHash, newRuleHash, projectHomeHash, projectsErrorHash, recipeHash, type NewRuleKind } from '../core/links';
+export {
+  explainHash,
+  newProjectHash,
+  newRuleHash,
+  projectHomeHash,
+  projectsErrorHash,
+  recipeHash,
+  type NewRuleKind,
+} from '../core/links';

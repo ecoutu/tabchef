@@ -11,7 +11,19 @@ import { withGroupRules } from '../helpers/config';
 afterEach(cleanup);
 
 const PR = 'https://github.com/acme/api/pull/123/files?x=1';
-const tab = (id: number, url: string): TabSnap => ({ id, windowId: 1, index: id, url, title: '', pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false });
+const tab = (id: number, url: string): TabSnap => ({
+  id,
+  windowId: 1,
+  index: id,
+  url,
+  title: '',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+});
 const TABS = [
   tab(1, 'https://github.com/acme/api/pull/123/files'),
   tab(2, 'https://github.com/acme/api/pull/7'),
@@ -20,7 +32,13 @@ const TABS = [
   tab(5, 'https://example.com/'),
 ];
 const props = (over: Record<string, unknown> = {}) => ({
-  url: PR, kind: 'group', config: defaultConfig() as Config, tabs: TABS, saving: false, onSave: vi.fn(), ...over,
+  url: PR,
+  kind: 'group',
+  config: defaultConfig() as Config,
+  tabs: TABS,
+  saving: false,
+  onSave: vi.fn(),
+  ...over,
 });
 const patternBox = () => screen.getByRole('textbox', { name: 'URL pattern' }) as HTMLInputElement;
 const saveBtn = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
@@ -29,7 +47,12 @@ describe('NewRule (M2 T16)', () => {
   it('lists the suggested patterns, selects the most specific, and shows its live count', () => {
     render(NewRule, props());
     const radios = screen.getAllByRole('radio') as HTMLInputElement[];
-    expect(radios.map((r) => r.value)).toEqual(['github.com/acme/api/pull/*', 'github.com/acme/api/*', 'github.com/acme/*', 'github.com/*']);
+    expect(radios.map((r) => r.value)).toEqual([
+      'github.com/acme/api/pull/*',
+      'github.com/acme/api/*',
+      'github.com/acme/*',
+      'github.com/*',
+    ]);
     expect(radios[0]!.checked).toBe(true);
     expect(patternBox().value).toBe('github.com/acme/api/pull/*');
     expect(screen.getByText('Matches 2 open tabs')).toBeTruthy();
@@ -78,7 +101,13 @@ describe('NewRule (M2 T16)', () => {
   });
 
   it('group, existing group rule: Save adds the pattern to that rule', async () => {
-    const g: GroupRule = { id: 'gh', name: 'GitHub', enabled: true, match: { url: 'github.com/acme/web/*' }, group: { title: 'GH', color: 'blue' } };
+    const g: GroupRule = {
+      id: 'gh',
+      name: 'GitHub',
+      enabled: true,
+      match: { url: 'github.com/acme/web/*' },
+      group: { title: 'GH', color: 'blue' },
+    };
     const config = withGroupRules([g]);
     const p = props({ config });
     render(NewRule, p);
@@ -87,12 +116,26 @@ describe('NewRule (M2 T16)', () => {
     await fireEvent.click(saveBtn());
     const c = p.onSave.mock.calls[0]![0] as Config;
     expect(c.rules).toHaveLength(config.rules.length);
-    expect(c.rules.find((r) => r.id === 'gh')!.match).toEqual({ url: ['github.com/acme/web/*', 'github.com/acme/api/pull/*'] });
+    expect(c.rules.find((r) => r.id === 'gh')!.match).toEqual({
+      url: ['github.com/acme/web/*', 'github.com/acme/api/pull/*'],
+    });
   });
 
   it('group, existing group rule gone after it was picked: Save is refused with a message (#295)', async () => {
-    const g: GroupRule = { id: 'gh', name: 'GitHub', enabled: true, match: { url: 'github.com/acme/web/*' }, group: { title: 'GH', color: 'blue' } };
-    const other: GroupRule = { id: 'docs', name: 'Docs', enabled: true, match: { url: 'docs.example.com/*' }, group: { title: 'Docs', color: 'red' } };
+    const g: GroupRule = {
+      id: 'gh',
+      name: 'GitHub',
+      enabled: true,
+      match: { url: 'github.com/acme/web/*' },
+      group: { title: 'GH', color: 'blue' },
+    };
+    const other: GroupRule = {
+      id: 'docs',
+      name: 'Docs',
+      enabled: true,
+      match: { url: 'docs.example.com/*' },
+      group: { title: 'Docs', color: 'red' },
+    };
     const p = props({ config: withGroupRules([g, other]) });
     const { rerender } = render(NewRule, p);
     await fireEvent.change(screen.getByRole('combobox', { name: 'Group' }), { target: { value: 'gh' } });
@@ -116,7 +159,13 @@ describe('NewRule (M2 T16)', () => {
   });
 
   it('group, existing group rule that stopped grouping after it was picked: Save is refused too (#295)', async () => {
-    const g: GroupRule = { id: 'gh', name: 'GitHub', enabled: true, match: { url: 'github.com/acme/web/*' }, group: { title: 'GH', color: 'blue' } };
+    const g: GroupRule = {
+      id: 'gh',
+      name: 'GitHub',
+      enabled: true,
+      match: { url: 'github.com/acme/web/*' },
+      group: { title: 'GH', color: 'blue' },
+    };
     const p = props({ config: withGroupRules([g]) });
     const { rerender } = render(NewRule, p);
     await fireEvent.change(screen.getByRole('combobox', { name: 'Group' }), { target: { value: 'gh' } });

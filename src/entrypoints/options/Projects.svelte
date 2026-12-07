@@ -16,7 +16,13 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { send } from '../../ui/send';
   import { createProjectActions, startLiveRefresh, type Toast } from '../../ui/project-actions';
-  import { buildProjectCards, keepOrder, projectSubtitle, type CardOrder, type ProjectCard } from '../../ui/projects-model';
+  import {
+    buildProjectCards,
+    keepOrder,
+    projectSubtitle,
+    type CardOrder,
+    type ProjectCard,
+  } from '../../ui/projects-model';
   import { projectHomeHash, recipeHash } from '../../ui/routes';
   import ProjectTitle from '../../ui/ProjectTitle.svelte';
   import { requestPermissions } from '../../ui/permissions';
@@ -25,7 +31,11 @@
   import type { SavedProjectData } from '../../core/projects/types';
 
   /** The route's `new` param: the tab to put in the new project. */
-  let { newTab, initialError, cardOrder }: {
+  let {
+    newTab,
+    initialError,
+    cardOrder,
+  }: {
     newTab?: string;
     initialError?: string;
     /** Open's card order (#217), held by the options page so a remount keeps it; without it this page holds its own. */
@@ -64,9 +74,17 @@
     e.preventDefault();
     if (!name.trim() || creating) return;
     creating = true;
-    const r = await send({ type: 'projects.create', recipeId: 'manual-project', name: name.trim(), ...(tabId !== undefined && { tabIds: [tabId] }) });
+    const r = await send({
+      type: 'projects.create',
+      recipeId: 'manual-project',
+      name: name.trim(),
+      ...(tabId !== undefined && { tabIds: [tabId] }),
+    });
     creating = false;
-    if (!r.ok) { error = r.error; return; }
+    if (!r.ok) {
+      error = r.error;
+      return;
+    }
     error = '';
     window.location.hash = projectHomeHash(r.data.id);
   }
@@ -76,7 +94,10 @@
     savingGroup = id;
     const r = await send({ type: 'projects.saveGroup', groupId: id });
     savingGroup = undefined;
-    if (!r.ok) { error = r.error; return; }
+    if (!r.ok) {
+      error = r.error;
+      return;
+    }
     error = '';
     window.location.hash = projectHomeHash(r.data.id);
   }
@@ -109,7 +130,11 @@
       return;
     }
     const r = await send({ type: 'projects.sync.set', enabled });
-    if (!r.ok) { box.checked = sync.wanted; syncError = r.error; return; }
+    if (!r.ok) {
+      box.checked = sync.wanted;
+      syncError = r.error;
+      return;
+    }
     sync = r.data;
     box.checked = sync.wanted;
   }
@@ -120,7 +145,10 @@
    */
   async function dismissNotes(): Promise<void> {
     const r = await send({ type: 'projects.sync.dismiss', upTo: Math.max(...notices.map((n) => n.at)) });
-    if (!r.ok) { syncError = r.error; return; }
+    if (!r.ok) {
+      syncError = r.error;
+      return;
+    }
     sync = r.data;
     await tick();
     if (notices.length === 0) syncBox?.focus();
@@ -135,14 +163,21 @@
       return;
     }
     const r = await send({ type: 'projects.sync.set', enabled: true });
-    if (!r.ok) { syncError = r.error; return; }
+    if (!r.ok) {
+      syncError = r.error;
+      return;
+    }
     sync = r.data;
   }
 
   /** The three sections and the Save a group list. An error stays until an action succeeds (an initial one too). */
   async function load(): Promise<void> {
     const n = ++seq;
-    const [r, l, g] = await Promise.all([send({ type: 'projects.list' }), send({ type: 'projects.savedLists' }), send({ type: 'projects.groups' })]);
+    const [r, l, g] = await Promise.all([
+      send({ type: 'projects.list' }),
+      send({ type: 'projects.savedLists' }),
+      send({ type: 'projects.groups' }),
+    ]);
     if (n !== seq) return; // a newer read is on its way
     if (r.ok) {
       const held = cardOrder ?? ownOrder;
@@ -159,9 +194,13 @@
 
   const actions = createProjectActions({
     reload: load,
-    setError: (e) => { error = e; },
+    setError: (e) => {
+      error = e;
+    },
     getToast: () => toast,
-    setToast: (t) => { toast = t; },
+    setToast: (t) => {
+      toast = t;
+    },
   });
   const { closeAndArchive, reopen, archive, unarchive, undo } = actions;
 
@@ -170,11 +209,17 @@
 
   onMount(async () => {
     stopLive = startLiveRefresh(load);
-    void send({ type: 'config.get' }).then((c) => {
-      // Read defensively: this note must never break the page.
-      const refs: unknown = c.ok ? (c.data as { config?: { recipes?: unknown } } | null)?.config?.recipes : undefined;
-      if (Array.isArray(refs)) manualOn = refs.some((r: { id?: unknown; enabled?: unknown }) => r?.id === 'manual-project' && r.enabled === true);
-    }, () => {});
+    void send({ type: 'config.get' }).then(
+      (c) => {
+        // Read defensively: this note must never break the page.
+        const refs: unknown = c.ok ? (c.data as { config?: { recipes?: unknown } } | null)?.config?.recipes : undefined;
+        if (Array.isArray(refs))
+          manualOn = refs.some(
+            (r: { id?: unknown; enabled?: unknown }) => r?.id === 'manual-project' && r.enabled === true,
+          );
+      },
+      () => {},
+    );
     void loadSync();
     await load();
   });
@@ -183,7 +228,9 @@
 <section>
   <h2>Projects</h2>
   {#if manualOn === false}
-    <p class="muted">Manual projects are turned off. Turn them on under <a href={recipeHash('manual-project')}>Recipes</a> to create a project.</p>
+    <p class="muted">
+      Manual projects are turned off. Turn them on under <a href={recipeHash('manual-project')}>Recipes</a> to create a project.
+    </p>
   {:else if formOpen}
     <form class="new" onsubmit={create}>
       <label for="new-project-name">Project name</label>
@@ -191,11 +238,20 @@
       <button type="submit" disabled={!name.trim() || creating}>Create</button>
     </form>
   {:else}
-    <button type="button" onclick={() => { formOpen = true; }}>New project</button>
+    <button
+      type="button"
+      onclick={() => {
+        formOpen = true;
+      }}>
+      New project
+    </button>
   {/if}
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   <div class="sync">
-    <Field inline label="Sync kept projects across your devices" help="Sync saves your kept projects as folders in a visible Tabchef folder in Other bookmarks, and Chrome Sync carries it to your other devices. Delete a project's folder there and Tabchef removes that project on your other devices only if it has not changed there since the last sync; otherwise it stays and is listed here. A project with tabs open on a device is not removed there, only no longer kept. If the Tabchef folder is missing, nothing is deleted and your projects are written again. If Chrome starts using a different Tabchef folder (you sign in or out of Chrome, or switch accounts), nothing is removed: your projects and that folder's are combined, so projects or saved tabs removed since this device last synced with that folder may come back. While a folder inside Tabchef cannot be read, a project that has synced before and whose folder is not found is not updated or removed on this device until that folder is fixed or removed; the sync status names the folder. Editing the tabs in the bookmark manager is fine. Reordering tabs or groups does not sync. Chrome shows saved groups on the bookmarks bar itself, and extensions cannot hide them.">
+    <Field
+      inline
+      label="Sync kept projects across your devices"
+      help="Sync saves your kept projects as folders in a visible Tabchef folder in Other bookmarks, and Chrome Sync carries it to your other devices. Delete a project's folder there and Tabchef removes that project on your other devices only if it has not changed there since the last sync; otherwise it stays and is listed here. A project with tabs open on a device is not removed there, only no longer kept. If the Tabchef folder is missing, nothing is deleted and your projects are written again. If Chrome starts using a different Tabchef folder (you sign in or out of Chrome, or switch accounts), nothing is removed: your projects and that folder's are combined, so projects or saved tabs removed since this device last synced with that folder may come back. While a folder inside Tabchef cannot be read, a project that has synced before and whose folder is not found is not updated or removed on this device until that folder is fixed or removed; the sync status names the folder. Editing the tabs in the bookmark manager is fine. Reordering tabs or groups does not sync. Chrome shows saved groups on the bookmarks bar itself, and extensions cannot hide them.">
       <input type="checkbox" bind:this={syncBox} checked={sync.wanted} onchange={toggleSync} />
     </Field>
     {#if syncError}<p class="err" role="alert">{syncError}</p>{/if}
@@ -211,11 +267,15 @@
         {:else if sync.lastSyncAt === undefined}
           <p>Not synced yet.</p>
         {:else}
-          <p>{`Last synced ${ago(sync.lastSyncAt)}.${result ? ` ${result.merged} ${result.merged === 1 ? 'project' : 'projects'} merged.` : ''}`}</p>
+          <p>
+            {`Last synced ${ago(sync.lastSyncAt)}.${result ? ` ${result.merged} ${result.merged === 1 ? 'project' : 'projects'} merged.` : ''}`}
+          </p>
         {/if}
         {#if result && result.ignored.length > 0}
           <p>Skipped ({result.ignored.length})</p>
-          <ul class="plain">{#each result.ignored as c, i (i)}<li>{c}</li>{/each}</ul>
+          <ul class="plain">
+            {#each result.ignored as c, i (i)}<li>{c}</li>{/each}
+          </ul>
         {/if}
       </div>
     {/if}
@@ -226,7 +286,9 @@
           {`Sync notes (${notices.length})`}
           <button type="button" aria-label="Dismiss sync notes" onclick={dismissNotes}>Dismiss</button>
         </p>
-        <ul class="plain">{#each notices as n, i (i)}<li>{`${n.text} (${ago(n.at)})`}</li>{/each}</ul>
+        <ul class="plain">
+          {#each notices as n, i (i)}<li>{`${n.text} (${ago(n.at)})`}</li>{/each}
+        </ul>
       </div>
     {/if}
   </div>
@@ -239,7 +301,10 @@
   {/if}
   {#if cards === undefined && !error}<p class="muted" role="status">Loading projects…</p>{/if}
   {#if empty}
-    <p class="muted">No projects yet. Create one with New project, or turn on a Jira ticket or GitHub issue recipe and open a ticket or issue.</p>
+    <p class="muted">
+      No projects yet. Create one with New project, or turn on a Jira ticket or GitHub issue recipe and open a ticket or
+      issue.
+    </p>
   {/if}
   {#if cards && cards.length > 0}
     <section aria-labelledby="projects-open">
@@ -251,7 +316,9 @@
             {#if c.status}<span class="status">{c.status.label}</span>{/if}
             <span class="muted">{c.tabCount} {c.tabCount === 1 ? 'tab' : 'tabs'}</span>
             {#if c.done}
-              <button type="button" aria-label={`Close and archive ${c.title}`} onclick={() => closeAndArchive(c.id)}>Close and archive</button>
+              <button type="button" aria-label={`Close and archive ${c.title}`} onclick={() => closeAndArchive(c.id)}>
+                Close and archive
+              </button>
             {/if}
           </li>
         {/each}
@@ -301,7 +368,13 @@
           <span class="grow">{g.title || 'Name the group in Chrome to save it'}</span>
           <span class="muted">{g.tabCount} {g.tabCount === 1 ? 'tab' : 'tabs'}</span>
           {#if g.title}
-            <button type="button" aria-label={`Save ${g.title}`} disabled={savingGroup !== undefined} onclick={() => saveGroup(g.id)}>Save</button>
+            <button
+              type="button"
+              aria-label={`Save ${g.title}`}
+              disabled={savingGroup !== undefined}
+              onclick={() => saveGroup(g.id)}>
+              Save
+            </button>
           {/if}
         </li>
       {/each}
@@ -310,23 +383,111 @@
 </section>
 
 <style>
-  h3 { font-size: 14px; margin: 16px 0 4px; }
-  .grow { flex: 1; min-width: 0; }
-  .swatch { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #5f6368; }
-  .g-blue { background: #1a73e8; } .g-red { background: #d93025; } .g-yellow { background: #f9ab00; }
-  .g-green { background: #188038; } .g-pink { background: #d01884; } .g-purple { background: #a142f4; }
-  .g-cyan { background: #007b83; } .g-orange { background: #fa903e; }
-  h2 { font-size: 16px; margin: 0 0 8px; }
-  .new { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
-  li a { flex: 1; min-width: 0; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .status { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--muted); }
-  .sync { margin: 8px 0; }
-  .sync p { margin: 2px 0; }
-  ul.plain li { border: 0; padding: 0 0 0 12px; display: list-item; list-style: disc inside; }
-  .muted { color: var(--muted); }
-  .err { color: var(--danger); }
-  .note { font-size: 12px; color: var(--accent); }
-  .toast { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--surface); }
+  h3 {
+    font-size: 14px;
+    margin: 16px 0 4px;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: #5f6368;
+  }
+  .g-blue {
+    background: #1a73e8;
+  }
+  .g-red {
+    background: #d93025;
+  }
+  .g-yellow {
+    background: #f9ab00;
+  }
+  .g-green {
+    background: #188038;
+  }
+  .g-pink {
+    background: #d01884;
+  }
+  .g-purple {
+    background: #a142f4;
+  }
+  .g-cyan {
+    background: #007b83;
+  }
+  .g-orange {
+    background: #fa903e;
+  }
+  h2 {
+    font-size: 16px;
+    margin: 0 0 8px;
+  }
+  .new {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  li a {
+    flex: 1;
+    min-width: 0;
+    color: var(--accent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .status {
+    font-size: 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 1px 8px;
+    color: var(--muted);
+  }
+  .sync {
+    margin: 8px 0;
+  }
+  .sync p {
+    margin: 2px 0;
+  }
+  ul.plain li {
+    border: 0;
+    padding: 0 0 0 12px;
+    display: list-item;
+    list-style: disc inside;
+  }
+  .muted {
+    color: var(--muted);
+  }
+  .err {
+    color: var(--danger);
+  }
+  .note {
+    font-size: 12px;
+    color: var(--accent);
+  }
+  .toast {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--surface);
+  }
 </style>

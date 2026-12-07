@@ -6,7 +6,12 @@ export const WATCH_SCRIPT_ID = 'tabchef-watch';
 export const WATCH_FILE = 'content-scripts/watch.js';
 
 export interface WatchScript {
-  id: string; js: string[]; matches: string[]; runAt: 'document_idle'; allFrames: boolean; persistAcrossSessions: boolean;
+  id: string;
+  js: string[];
+  matches: string[];
+  runAt: 'document_idle';
+  allFrames: boolean;
+  persistAcrossSessions: boolean;
 }
 /** The chrome.scripting calls used, narrowed to this script id. */
 export interface WatchRegistrationApi {
@@ -48,7 +53,12 @@ export async function syncWatchRegistration(api: WatchRegistrationApi, origins: 
     return before;
   }
   const script: WatchScript = {
-    id: WATCH_SCRIPT_ID, js: [WATCH_FILE], matches, runAt: 'document_idle', allFrames: false, persistAcrossSessions: true,
+    id: WATCH_SCRIPT_ID,
+    js: [WATCH_FILE],
+    matches,
+    runAt: 'document_idle',
+    allFrames: false,
+    persistAcrossSessions: true,
   };
   if (!current) await api.register([script]);
   else if (JSON.stringify([...before].sort()) !== JSON.stringify([...matches].sort())) await api.update([script]);

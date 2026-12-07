@@ -17,7 +17,10 @@ let failed = false;
 for (const f of files) {
   const src = readFileSync(f, 'utf8');
   for (const re of bad) {
-    if (re.test(src)) { console.error(`${f}: matches ${re}`); failed = true; }
+    if (re.test(src)) {
+      console.error(`${f}: matches ${re}`);
+      failed = true;
+    }
   }
 }
 console.log(`scanned ${files.length} js files in ${dir}`);

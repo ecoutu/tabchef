@@ -27,7 +27,10 @@ describe('eslint: late-bound services are read inside closures (#286)', { timeou
 
   it.each([
     ['an arrow function', 'use(() => late.safety.isPaused());'],
-    ['an options object of closures', 'use({ isPaused: () => late.safety.isPaused(), onDone() { late.reconciler.schedule("x"); } });'],
+    [
+      'an options object of closures',
+      'use({ isPaused: () => late.safety.isPaused(), onDone() { late.reconciler.schedule("x"); } });',
+    ],
     ['a nested function declaration', 'async function info() { return late.connections.status(); }\nuse(info);'],
     ['assigning the service it built', 'const safety = {}; late.safety = safety;'],
     ['passing the registry on', 'use(late);'],
@@ -40,7 +43,8 @@ describe('eslint: late-bound services are read inside closures (#286)', { timeou
   });
 
   it('covers background.ts, where the registry is created inside the defineBackground callback', async () => {
-    const code = 'declare const lateBound: () => Record<string, any>;\nexport default (() => {\n  const late = lateBound();\n  void late.safety;\n  void (() => late.safety);\n})();\n';
+    const code =
+      'declare const lateBound: () => Record<string, any>;\nexport default (() => {\n  const late = lateBound();\n  void late.safety;\n  void (() => late.safety);\n})();\n';
     const [r] = await eslint.lintText(code, { filePath: 'src/entrypoints/background.ts' });
     expect(r!.messages.filter((m) => m.fatal)).toEqual([]);
     expect(r!.messages.filter((m) => m.ruleId === RULE).map((m) => m.line)).toEqual([4]);
@@ -54,8 +58,12 @@ describe('eslint: late-bound services are read inside closures (#286)', { timeou
   });
 
   it('says where to move the read', async () => {
-    const [r] = await eslint.lintText('declare const late: Record<string, any>;\nexport const early = late.safety;\n', { filePath: 'src/entrypoints/background/sample.ts' });
-    expect(r!.messages.find((m) => m.ruleId === RULE)?.message).toBe('`late.safety` is read here before that service is built. Move the read into a closure that runs after startup.');
+    const [r] = await eslint.lintText('declare const late: Record<string, any>;\nexport const early = late.safety;\n', {
+      filePath: 'src/entrypoints/background/sample.ts',
+    });
+    expect(r!.messages.find((m) => m.ruleId === RULE)?.message).toBe(
+      '`late.safety` is read here before that service is built. Move the read into a closure that runs after startup.',
+    );
   });
 
   it('does not apply outside the worker wiring', async () => {

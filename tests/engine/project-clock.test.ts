@@ -6,16 +6,42 @@ import type { Snapshot } from '../../src/core/types';
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
 const snap: Snapshot = {
-  tabs: [{ id: 1, windowId: 1, index: 0, url: 'https://example.com/', title: 'x', pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false }],
-  groups: [], windows: [{ id: 1, type: 'normal', focused: true }],
+  tabs: [
+    {
+      id: 1,
+      windowId: 1,
+      index: 0,
+      url: 'https://example.com/',
+      title: 'x',
+      pinned: false,
+      groupId: -1,
+      incognito: false,
+      discarded: false,
+      active: false,
+      audible: false,
+    },
+  ],
+  groups: [],
+  windows: [{ id: 1, type: 'normal', focused: true }],
 };
-const project = (): Project => ({ id: 'r:ZZZ-9', recipeId: 'r', key: 'ZZZ-9', createdAt: NOW, updatedAt: NOW, manual: [], excluded: [], linked: [] });
+const project = (): Project => ({
+  id: 'r:ZZZ-9',
+  recipeId: 'r',
+  key: 'ZZZ-9',
+  createdAt: NOW,
+  updatedAt: NOW,
+  manual: [],
+  excluded: [],
+  linked: [],
+});
 const session = () => {
   const data = new Map<string, unknown>();
   return {
     data,
     get: vi.fn(async (k: string) => structuredClone(data.get(k))),
-    set: vi.fn(async (k: string, v: unknown) => { data.set(k, structuredClone(v)); }),
+    set: vi.fn(async (k: string, v: unknown) => {
+      data.set(k, structuredClone(v));
+    }),
   };
 };
 

@@ -23,13 +23,26 @@
   import { createProjectActions, startLiveRefresh, type Toast } from '../../../ui/project-actions';
   import { buildProjectCards, keepOrder, type CardOrder, type ProjectCard as Card } from '../../../ui/projects-model';
   import {
-    allCollapsed, collapseIds, COLLAPSED_PROJECTS_KEY, expandIds, parseCollapsed, pruneCollapsed, sameIds, type Edit,
+    allCollapsed,
+    collapseIds,
+    COLLAPSED_PROJECTS_KEY,
+    expandIds,
+    parseCollapsed,
+    pruneCollapsed,
+    sameIds,
+    type Edit,
   } from '../../../ui/collapsed-projects';
   import { syncOnFrom } from '../../../ui/keep-wording';
   import { followActiveTab, type ActiveTabFollower } from '../../../ui/active-tab';
   import ProjectCard from './ProjectCard.svelte';
 
-  let { live = false, activeTabId, cardOrder, onChange, onOpenProject }: {
+  let {
+    live = false,
+    activeTabId,
+    cardOrder,
+    onChange,
+    onOpenProject,
+  }: {
     live?: boolean;
     /** The card order's holder (#217), kept by the page around this view so a remount keeps the order. */
     cardOrder?: CardOrder;
@@ -86,14 +99,24 @@
   const allIds = $derived((cards ?? []).map((c) => c.id));
   const everyCollapsed = $derived(allCollapsed(collapsed, allIds));
 
-  const show = (): void => { collapsed = pending.reduce((ids, p) => p.e(ids), stored); };
-  const drop = (p: Pending): void => { const i = pending.indexOf(p); if (i >= 0) pending.splice(i, 1); };
+  const show = (): void => {
+    collapsed = pending.reduce((ids, p) => p.e(ids), stored);
+  };
+  const drop = (p: Pending): void => {
+    const i = pending.indexOf(p);
+    if (i >= 0) pending.splice(i, 1);
+  };
 
   async function readCollapsed(): Promise<void> {
     try {
       const v = parseCollapsed((await browser.storage.local.get(COLLAPSED_PROJECTS_KEY))[COLLAPSED_PROJECTS_KEY]);
-      if (heard === 0) { stored = v; show(); } // else a change already gave a newer value
-    } catch { /* storage unavailable: every card expanded */ }
+      if (heard === 0) {
+        stored = v;
+        show();
+      } // else a change already gave a newer value
+    } catch {
+      /* storage unavailable: every card expanded */
+    }
   }
 
   /** Shows the edit at once, then applies it to the stored set (best effort: without storage it stays on this page). */
@@ -172,9 +195,13 @@
 
   const actions = createProjectActions({
     reload,
-    setError: (e) => { error = e; },
+    setError: (e) => {
+      error = e;
+    },
     getToast: () => toast,
-    setToast: (t) => { toast = t; },
+    setToast: (t) => {
+      toast = t;
+    },
   });
   const { focus, openLinked, closeGroup, closeAndArchive, keepDone, undo } = actions;
 
@@ -185,7 +212,9 @@
     browser.storage.onChanged.addListener(onStorage);
     collapsedRead = readCollapsed();
     if (live) {
-      follower = followActiveTab((id) => { followed = id; });
+      follower = followActiveTab((id) => {
+        followed = id;
+      });
       stopLive = startLiveRefresh(load);
     }
     void load();
@@ -202,7 +231,8 @@
   {#if cards && cards.length > 0}
     <div class="bar">
       <button type="button" class="act" onclick={() => setIds(allIds, !everyCollapsed)}>
-        {everyCollapsed ? 'Expand all' : 'Collapse all'}</button>
+        {everyCollapsed ? 'Expand all' : 'Collapse all'}
+      </button>
     </div>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -221,23 +251,78 @@
     <p class="empty">No projects yet. Turn on a Jira ticket or GitHub issue recipe, then open a ticket or issue.</p>
   {/if}
   {#each cards ?? [] as c (c.id)}
-    <ProjectCard card={c} prompt={c.showClose && !kept.includes(c.id)} activeTabId={currentTabId}
-      collapsed={collapsed.includes(c.id)} {syncOn} onToggle={() => setIds([c.id], !collapsed.includes(c.id))}
-      onFocus={focus} onOpenLinked={(url) => openLinked(c.id, url)} onCloseGroup={() => closeGroup(c.id)}
+    <ProjectCard
+      card={c}
+      prompt={c.showClose && !kept.includes(c.id)}
+      activeTabId={currentTabId}
+      collapsed={collapsed.includes(c.id)}
+      {syncOn}
+      onToggle={() => setIds([c.id], !collapsed.includes(c.id))}
+      onFocus={focus}
+      onOpenLinked={(url) => openLinked(c.id, url)}
+      onCloseGroup={() => closeGroup(c.id)}
       onCloseAndArchive={() => closeAndArchive(c.id)}
-      onKeep={() => { kept = [...kept, c.id]; void keepDone(c.id); }} onOpenProject={onOpenProject ? () => onOpenProject(c.id) : undefined} />
+      onKeep={() => {
+        kept = [...kept, c.id];
+        void keepDone(c.id);
+      }}
+      onOpenProject={onOpenProject ? () => onOpenProject(c.id) : undefined} />
   {/each}
 </section>
 
 <style>
-  .bar { display: flex; justify-content: flex-end; padding: 6px 12px 0; }
-  .error { color: var(--danger); margin: 6px 12px; font-size: 12px; }
-  .empty { color: var(--muted); padding: 12px; margin: 0; }
-  .loading { display: flex; align-items: center; gap: 8px; color: var(--muted); padding: 12px; margin: 0; }
-  .spinner { width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+  .bar {
+    display: flex;
+    justify-content: flex-end;
+    padding: 6px 12px 0;
+  }
+  .error {
+    color: var(--danger);
+    margin: 6px 12px;
+    font-size: 12px;
+  }
+  .empty {
+    color: var(--muted);
+    padding: 12px;
+    margin: 0;
+  }
+  .loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    padding: 12px;
+    margin: 0;
+  }
+  .spinner {
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner {
+      animation: none;
+    }
+  }
   /* Undo on the --surface toast: the page background, so it stands out (overrides .act's --surface). */
-  .toast .act { background: var(--bg); }
-  .toast { display: flex; align-items: center; gap: 8px; margin: 6px 12px; padding: 6px 8px; border-radius: 6px; background: var(--surface); }
+  .toast .act {
+    background: var(--bg);
+  }
+  .toast {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 12px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--surface);
+  }
 </style>

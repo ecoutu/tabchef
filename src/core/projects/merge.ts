@@ -33,17 +33,28 @@ const stable = (v: unknown): string => {
   if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
   if (typeof v === 'object' && v !== null) {
     const o = v as Record<string, unknown>;
-    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${stable(o[k])}`).join(',')}}`;
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stable(o[k])}`)
+      .join(',')}}`;
   }
   return JSON.stringify(v) ?? 'null';
 };
 
 /** Canonical form of a project: known fields, tabs as {url,title}, `extra` with sorted keys. */
-export const canon = (p: SyncedProject): string => stable({
-  id: p.id, recipeId: p.recipeId, key: p.key, name: p.name, color: p.color, updatedAt: p.updatedAt, archivedAt: p.archivedAt,
-  groups: p.groups.map((g) => ({ title: g.title, tabs: g.tabs.map((t) => ({ url: t.url, title: t.title })) })),
-  extra: p.extra,
-});
+export const canon = (p: SyncedProject): string =>
+  stable({
+    id: p.id,
+    recipeId: p.recipeId,
+    key: p.key,
+    name: p.name,
+    color: p.color,
+    updatedAt: p.updatedAt,
+    archivedAt: p.archivedAt,
+    groups: p.groups.map((g) => ({ title: g.title, tabs: g.tabs.map((t) => ({ url: t.url, title: t.title })) })),
+    extra: p.extra,
+  });
 
 const same = (a: SyncedProject, b: SyncedProject): boolean => canon(a) === canon(b);
 

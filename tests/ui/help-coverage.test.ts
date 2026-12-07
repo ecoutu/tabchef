@@ -52,41 +52,94 @@ function tipOf(l: HTMLLabelElement): Element | null {
 /** Every label on the page and the ones without a tip. */
 function audit(): { count: number; unhelped: string[] } {
   const labels = [...document.querySelectorAll('label')];
-  return { count: labels.length, unhelped: labels.filter((l) => !tipOf(l)).map((l) => l.textContent!.trim().slice(0, 60)) };
+  return {
+    count: labels.length,
+    unhelped: labels.filter((l) => !tipOf(l)).map((l) => l.textContent!.trim().slice(0, 60)),
+  };
 }
 
 const item = (o: Partial<RecipeListItem> & Pick<RecipeListItem, 'id' | 'name' | 'paramDefs'>): RecipeListItem => ({
-  source: 'builtin', enabled: true, params: {}, description: '', needs: { origins: [], permissions: [] },
-  status: { ok: true, missing: { origins: [], permissions: [] } }, rules: {}, ...o,
+  source: 'builtin',
+  enabled: true,
+  params: {},
+  description: '',
+  needs: { origins: [], permissions: [] },
+  status: { ok: true, missing: { origins: [], permissions: [] } },
+  rules: {},
+  ...o,
 });
 
 describe('every options setting has a help tip', () => {
   it('every options component with a <label> is covered here or excluded with a reason', () => {
-    const withLabels = readdirSync(OPTIONS_DIR).filter((f) => f.endsWith('.svelte'))
-      .filter((f) => readFileSync(join(OPTIONS_DIR, f), 'utf8').split('\n').some((l) => !/^\s*\/\//.test(l) && /<label\b/.test(l)))
+    const withLabels = readdirSync(OPTIONS_DIR)
+      .filter((f) => f.endsWith('.svelte'))
+      .filter((f) =>
+        readFileSync(join(OPTIONS_DIR, f), 'utf8')
+          .split('\n')
+          .some((l) => !/^\s*\/\//.test(l) && /<label\b/.test(l)),
+      )
       .map((f) => f.replace(/\.svelte$/, ''));
     expect(withLabels.filter((c) => !COVERED.includes(c) && !(c in EXCLUDED))).toEqual([]);
     for (const c of Object.keys(EXCLUDED)) expect(withLabels, `${c} (EXCLUDED) has no <label> any more`).toContain(c);
   });
 
   it('Duplicates page (with its permissions panel)', () => {
-    render(Dedupe, { config: defaultConfig(), dirty: false, saving: false, serverErrors: [], onChange: vi.fn(), onSave: vi.fn() });
+    render(Dedupe, {
+      config: defaultConfig(),
+      dirty: false,
+      saving: false,
+      serverErrors: [],
+      onChange: vi.fn(),
+      onSave: vi.fn(),
+    });
     const a = audit();
     expect(a.count).toBeGreaterThanOrEqual(11);
     expect(a.unhelped).toEqual([]);
   });
 
   it('Connections page (M3 T7): the personal access token field and the Jira form', async () => {
-    send.mockResolvedValue({ ok: true, data: {
-      defs: [
-        { id: 'github', kind: 'github', label: 'GitHub', baseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com', hosts: [], auth: 'device-code', scopes: [] },
-        { id: 'jira', kind: 'jira', label: 'Jira', baseUrl: '', apiBaseUrl: '', hosts: [], auth: 'token', scopes: [] },
-      ],
-      status: [{ id: 'github', state: 'not-configured', ssoRequired: [], scopes: [] }, { id: 'jira', state: 'not-configured', ssoRequired: [], scopes: [] }],
-    } });
+    send.mockResolvedValue({
+      ok: true,
+      data: {
+        defs: [
+          {
+            id: 'github',
+            kind: 'github',
+            label: 'GitHub',
+            baseUrl: 'https://github.com',
+            apiBaseUrl: 'https://api.github.com',
+            hosts: [],
+            auth: 'device-code',
+            scopes: [],
+          },
+          {
+            id: 'jira',
+            kind: 'jira',
+            label: 'Jira',
+            baseUrl: '',
+            apiBaseUrl: '',
+            hosts: [],
+            auth: 'token',
+            scopes: [],
+          },
+        ],
+        status: [
+          { id: 'github', state: 'not-configured', ssoRequired: [], scopes: [] },
+          { id: 'jira', state: 'not-configured', ssoRequired: [], scopes: [] },
+        ],
+      },
+    });
     render(Connections);
     expect(await screen.findByRole('button', { name: 'About Personal access token' })).toBeTruthy();
-    for (const label of ['Jira site', 'Atlassian account email', 'API token', 'Scoped API token — recommended', 'Classic API token', 'Token expiry (optional)', 'Browser session']) {
+    for (const label of [
+      'Jira site',
+      'Atlassian account email',
+      'API token',
+      'Scoped API token — recommended',
+      'Classic API token',
+      'Token expiry (optional)',
+      'Browser session',
+    ]) {
       expect(screen.getByRole('button', { name: `About ${label}` }), label).toBeTruthy();
     }
     const a = audit();
@@ -96,7 +149,10 @@ describe('every options setting has a help tip', () => {
 
   it('rule form, with every section open', () => {
     const rule: Rule = {
-      id: 'r', name: 'R', enabled: true, match: { url: 'a.com/*' },
+      id: 'r',
+      name: 'R',
+      enabled: true,
+      match: { url: 'a.com/*' },
       actions: [{ group: { title: 'A', color: 'blue' } }, { close: { after: '3s', mode: 'suggest' } }],
     };
     render(RuleFields, { rule, form: ruleForm(rule)!, index: 0, tabs: [], serverErrors: [], onPatch: vi.fn() });
@@ -107,9 +163,29 @@ describe('every options setting has a help tip', () => {
 
   it('Rules page: the row bar of a user rule and of a recipe rule', () => {
     send.mockResolvedValue({ ok: false, error: 'x' });
-    const user: Rule = { id: 'u', name: 'U', enabled: true, match: { url: 'a.com/*' }, actions: [{ group: { title: 'A', color: 'blue' } }] };
-    const config: Config = { ...defaultConfig(), rules: [user], order: ['user/u'], sections: [{ id: 'work', name: 'Work', rules: ['u'] }] };
-    render(Rules, { config, saved: config, tabs: [], dirty: false, saving: false, serverErrors: [], onChange: vi.fn(), onSave: vi.fn() });
+    const user: Rule = {
+      id: 'u',
+      name: 'U',
+      enabled: true,
+      match: { url: 'a.com/*' },
+      actions: [{ group: { title: 'A', color: 'blue' } }],
+    };
+    const config: Config = {
+      ...defaultConfig(),
+      rules: [user],
+      order: ['user/u'],
+      sections: [{ id: 'work', name: 'Work', rules: ['u'] }],
+    };
+    render(Rules, {
+      config,
+      saved: config,
+      tabs: [],
+      dirty: false,
+      saving: false,
+      serverErrors: [],
+      onChange: vi.fn(),
+      onSave: vi.fn(),
+    });
     expect(screen.getByRole('button', { name: 'About Enabled' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'About Section' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'About On (this recipe rule)' })).toBeTruthy();
@@ -120,21 +196,32 @@ describe('every options setting has a help tip', () => {
 
   it('Recipes page: every built-in recipe with params, and one param of each kind', async () => {
     const builtins = builtinRecipes();
-    const items: RecipeListItem[] = Object.values(builtins).map((b) => item({
-      id: b.recipe, name: b.name, description: b.description, paramDefs: b.params ?? {},
-    }));
-    items.push(item({
-      id: 'kinds', name: 'Every kind', source: 'user',
-      paramDefs: {
-        s: { type: 'string', default: 'x', label: 'A string', help: 'string help' },
-        n: { type: 'number', default: 1, label: 'A number', help: 'number help' },
-        b: { type: 'boolean', default: false, label: 'A boolean', help: 'boolean help' },
-        e: { type: 'string', default: 'a', enum: ['a', 'b'], label: 'An enum', help: 'enum help' },
-        d: { type: 'duration', default: '3s', label: 'A duration', help: 'duration help' },
-        l: { type: 'string[]', default: ['x'], label: 'A list', help: 'list help' },
-      },
-    }));
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'recipes.list' ? { ok: true, data: { recipes: items, rev: 'r' } } : { ok: true, data: null }));
+    const items: RecipeListItem[] = Object.values(builtins).map((b) =>
+      item({
+        id: b.recipe,
+        name: b.name,
+        description: b.description,
+        paramDefs: b.params ?? {},
+      }),
+    );
+    items.push(
+      item({
+        id: 'kinds',
+        name: 'Every kind',
+        source: 'user',
+        paramDefs: {
+          s: { type: 'string', default: 'x', label: 'A string', help: 'string help' },
+          n: { type: 'number', default: 1, label: 'A number', help: 'number help' },
+          b: { type: 'boolean', default: false, label: 'A boolean', help: 'boolean help' },
+          e: { type: 'string', default: 'a', enum: ['a', 'b'], label: 'An enum', help: 'enum help' },
+          d: { type: 'duration', default: '3s', label: 'A duration', help: 'duration help' },
+          l: { type: 'string[]', default: ['x'], label: 'A list', help: 'list help' },
+        },
+      }),
+    );
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'recipes.list' ? { ok: true, data: { recipes: items, rev: 'r' } } : { ok: true, data: null },
+    );
     render(Recipes, { saved: defaultConfig(), baseRev: 'r', dirty: false, onApplied: vi.fn() });
     await screen.findByRole('region', { name: 'Finished' });
     await screen.findByRole('region', { name: 'Every kind' });

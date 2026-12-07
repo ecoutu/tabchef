@@ -22,7 +22,10 @@ afterEach(() => {
 
 const big = (kb: number, tag = 'x'): Config => {
   const c = defaultConfig();
-  c.dedupe.allowDuplicates = Array.from({ length: Math.ceil((kb * 1024) / 30) }, (_, i) => `https://${tag}${i}.example.com/p`);
+  c.dedupe.allowDuplicates = Array.from(
+    { length: Math.ceil((kb * 1024) / 30) },
+    (_, i) => `https://${tag}${i}.example.com/p`,
+  );
   return c;
 };
 const withSite = (s: string): Config => {
@@ -36,7 +39,8 @@ const sync = () => browser.storage.sync;
 const local = () => browser.storage.local;
 async function putSync(json: string): Promise<void> {
   const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json)))]
-    .map((x) => x.toString(16).padStart(2, '0')).join('');
+    .map((x) => x.toString(16).padStart(2, '0'))
+    .join('');
   await sync().set({ 'cfg:0': json });
   await sync().set({ 'cfg:meta': { v: 1, n: 1, sha, at: Date.now() } });
 }
@@ -53,10 +57,15 @@ describe('ConfigStore', () => {
   });
 
   it('R56: a stored v2 config without ruleEnabled loads unchanged; one with it round-trips', async () => {
-    const old = withGroupRules([{ id: 'a', name: 'A', enabled: true, match: { url: 'a.com/*' }, group: { title: 'A', color: 'blue' } }]);
+    const old = withGroupRules([
+      { id: 'a', name: 'A', enabled: true, match: { url: 'a.com/*' }, group: { title: 'A', color: 'blue' } },
+    ]);
     await putSync(JSON.stringify(old));
     expect(await mk().get()).toEqual(old);
-    const off: Config = { ...old, recipes: old.recipes.map((r) => (r.id === 'finished' ? { ...r, ruleEnabled: { 'meet-ended': false } } : r)) };
+    const off: Config = {
+      ...old,
+      recipes: old.recipes.map((r) => (r.id === 'finished' ? { ...r, ruleEnabled: { 'meet-ended': false } } : r)),
+    };
     const a = mk();
     await a.set(off);
     await a.flush();
@@ -156,11 +165,25 @@ describe('ConfigStore', () => {
     const d = defaultConfig();
     const old: Config = {
       ...d,
-      recipes: [{ ...d.recipes.find((r) => r.id === 'github-prs')!, enabled: false }, d.recipes.find((r) => r.id === 'duplicates')!],
+      recipes: [
+        { ...d.recipes.find((r) => r.id === 'github-prs')!, enabled: false },
+        d.recipes.find((r) => r.id === 'duplicates')!,
+      ],
     };
     await putSync(JSON.stringify(old));
     const c = await mk().get();
-    expect(c.recipes).toEqual([...old.recipes, ...['finished', 'merged-prs', 'jira-ticket-title', 'jira-ticket-branch', 'jira-ticket-either', 'github-issue', 'manual-project'].map((id) => ({ id, enabled: false, params: {}, source: 'builtin' }))]);
+    expect(c.recipes).toEqual([
+      ...old.recipes,
+      ...[
+        'finished',
+        'merged-prs',
+        'jira-ticket-title',
+        'jira-ticket-branch',
+        'jira-ticket-either',
+        'github-issue',
+        'manual-project',
+      ].map((id) => ({ id, enabled: false, params: {}, source: 'builtin' })),
+    ]);
     expect(await sync().get('cfg:0')).toEqual({ 'cfg:0': JSON.stringify(old) }); // loading never writes (R2)
   });
 
@@ -175,7 +198,8 @@ describe('ConfigStore', () => {
     delete old.dedupe.alwaysSwitchSites;
     const json = JSON.stringify(old);
     const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json)))]
-      .map((b) => b.toString(16).padStart(2, '0')).join('');
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
     await sync().set({ 'cfg:0': json, 'cfg:meta': { v: 1, n: 1, sha, at: 1 } });
     const c = await mk().get();
     expect(c.dedupe.alwaysSwitchSites).toEqual([]);
@@ -188,7 +212,8 @@ describe('ConfigStore', () => {
     await a.flush();
     const json = '{"version":1,"groupRules":"nope"}';
     const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json)))]
-      .map((b) => b.toString(16).padStart(2, '0')).join('');
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
     await sync().set({ 'cfg:0': json, 'cfg:meta': { v: 1, n: 1, sha, at: 2 } });
     const b = mk();
     expect(await b.get()).toEqual(good);
@@ -299,7 +324,8 @@ describe('ConfigStore', () => {
     const other = withSite('theirs.com');
     const json = JSON.stringify(other);
     const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json)))]
-      .map((b) => b.toString(16).padStart(2, '0')).join('');
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
     await sync().set({ 'cfg:0': json });
     await sync().set({ 'cfg:meta': { v: 1, n: 1, sha, at: 99 } });
     await vi.waitFor(() => expect(got).toHaveLength(2));
@@ -332,7 +358,12 @@ describe('ConfigStore', () => {
   });
 
   it('update(): concurrent updates are all kept (cold and warm)', async () => {
-    const add = (site: string) => (c: Config): Config => ({ ...c, dedupe: { ...c.dedupe, alwaysSwitchSites: [...c.dedupe.alwaysSwitchSites, site] } });
+    const add =
+      (site: string) =>
+      (c: Config): Config => ({
+        ...c,
+        dedupe: { ...c.dedupe, alwaysSwitchSites: [...c.dedupe.alwaysSwitchSites, site] },
+      });
     const cold = mk();
     await Promise.all([cold.update(add('a.com')), cold.update(add('b.com'))]);
     expect((await cold.get()).dedupe.alwaysSwitchSites.sort()).toEqual(['a.com', 'b.com']);
@@ -344,7 +375,9 @@ describe('ConfigStore', () => {
 
   it('rate-limit errors keep the config dirty and retry with backoff; never local-only', async () => {
     const a = new ConfigStore({ debounceMs: 10, retryMs: 5000, backoffMs: 40 });
-    const spy = vi.spyOn(sync(), 'set').mockRejectedValueOnce(new Error('MAX_WRITE_OPERATIONS_PER_MINUTE quota exceeded'));
+    const spy = vi
+      .spyOn(sync(), 'set')
+      .mockRejectedValueOnce(new Error('MAX_WRITE_OPERATIONS_PER_MINUTE quota exceeded'));
     const c = withSite('rl.com');
     await a.set(c);
     await a.flush();
@@ -394,7 +427,7 @@ describe('ConfigStore', () => {
     await a.flush();
     expect((await a.status()).warning).not.toBe(QUOTA_WARNING);
     await a.flush();
-    expect((await mk().get())).toEqual(second);
+    expect(await mk().get()).toEqual(second);
   });
 
   it('a loaded synced config is backed up before the first set replaces it', async () => {
@@ -446,7 +479,8 @@ describe('ConfigStore', () => {
     got.length = 0;
     const json = JSON.stringify(withSite('theirs.com'));
     const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json)))]
-      .map((x) => x.toString(16).padStart(2, '0')).join('');
+      .map((x) => x.toString(16).padStart(2, '0'))
+      .join('');
     await sync().set({ 'cfg:0': json });
     await sync().set({ 'cfg:meta': { v: 1, n: 1, sha, at: 7 } });
     await new Promise((r) => setTimeout(r, 30));
@@ -466,7 +500,8 @@ describe('ConfigStore', () => {
     const theirs = withSite('theirs.com');
     const json = JSON.stringify(theirs);
     const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json)))]
-      .map((x) => x.toString(16).padStart(2, '0')).join('');
+      .map((x) => x.toString(16).padStart(2, '0'))
+      .join('');
     await sync().set({ 'cfg:0': json });
     await sync().set({ 'cfg:meta': { v: 1, n: 1, sha, at: 7 } });
     got.length = 0;
@@ -475,7 +510,9 @@ describe('ConfigStore', () => {
     expect((await sync().get('cfg:meta'))['cfg:meta']).toMatchObject({ sha });
     expect(await mk().get()).toEqual(theirs);
     expect((await b.backups()).some((x) => JSON.stringify(x.config) === JSON.stringify(mine))).toBe(true);
-    expect((await b.status()).warning).toBe('Synced settings were found and loaded; your change on this device was saved as a backup.');
+    expect((await b.status()).warning).toBe(
+      'Synced settings were found and loaded; your change on this device was saved as a backup.',
+    );
     expect(got).toEqual([theirs]);
     expect((await local().get('cfg:pending'))['cfg:pending']).toBe(false);
   });
@@ -521,12 +558,27 @@ describe('ConfigStore', () => {
   });
 
   describe('stored configs from laxer versions are repaired, not discarded (CR#1)', () => {
-    const okRule: GroupRule = { id: 'ok', name: 'Fine', enabled: true, match: { url: 'https://a.com/*' }, group: { title: 'A', color: 'blue' } };
-    const badRule: GroupRule = { id: 'gh', name: 'GH repos', enabled: true, match: { url: ['github.com/:org/:repo/*', 'example.com/*'] }, group: { title: 'GH {repo}', color: 'red' } };
+    const okRule: GroupRule = {
+      id: 'ok',
+      name: 'Fine',
+      enabled: true,
+      match: { url: 'https://a.com/*' },
+      group: { title: 'A', color: 'blue' },
+    };
+    const badRule: GroupRule = {
+      id: 'gh',
+      name: 'GH repos',
+      enabled: true,
+      match: { url: ['github.com/:org/:repo/*', 'example.com/*'] },
+      group: { title: 'GH {repo}', color: 'red' },
+    };
     const legacy = () => v1Config([okRule, badRule]);
     const WARN = '1 rule(s) disabled: GH repos — fix them on the Rules page.';
     const expectRepaired = (c: Config) => {
-      expect(c.rules.map((r) => [r.id, r.enabled])).toEqual([['ok', true], ['gh', false]]);
+      expect(c.rules.map((r) => [r.id, r.enabled])).toEqual([
+        ['ok', true],
+        ['gh', false],
+      ]);
       expect(c.rules[1]!.actions[0]).toEqual({ group: { title: 'GH {repo}', color: 'red' } });
       expect(c.rules[0]).toEqual(withGroupRules([okRule]).rules[0]);
     };
@@ -552,7 +604,10 @@ describe('ConfigStore', () => {
       const s = mk();
       expectRepaired(await s.get());
       const [b] = await s.backups();
-      expect((b!.config as ConfigV1).groupRules.map((r) => [r.id, r.enabled])).toEqual([['ok', true], ['gh', true]]);
+      expect((b!.config as ConfigV1).groupRules.map((r) => [r.id, r.enabled])).toEqual([
+        ['ok', true],
+        ['gh', true],
+      ]);
       await s.set(withSite('x.com'));
       await s.restore(b!.at);
       expectRepaired(await s.get());
@@ -571,7 +626,16 @@ describe('ConfigStore', () => {
   it('restore() of an old backup with an over-long urlTransform (T18 cap) succeeds: the entry is removed with a warning', async () => {
     const s = mk();
     await s.get();
-    const old = { ...defaultConfig(), dedupe: { ...defaultConfig().dedupe, urlTransforms: [{ pattern: 'a'.repeat(600), replacement: '' }, { pattern: 'ok', replacement: '' }] } };
+    const old = {
+      ...defaultConfig(),
+      dedupe: {
+        ...defaultConfig().dedupe,
+        urlTransforms: [
+          { pattern: 'a'.repeat(600), replacement: '' },
+          { pattern: 'ok', replacement: '' },
+        ],
+      },
+    };
     await local().set({ 'cfg:backups': [{ at: 5, config: old }] });
     await s.restore(5);
     expect((await s.get()).dedupe.urlTransforms).toEqual([{ pattern: 'ok', replacement: '' }]);
@@ -616,10 +680,25 @@ describe('ConfigStore', () => {
   });
 
   describe('v1 -> v2 migration on load (M2 T1, R2)', () => {
-    const r1: GroupRule = { id: 'r1', name: 'One', enabled: true, match: { url: 'https://a.com/*' }, group: { title: 'A', color: 'blue' }, strict: true, merge: true };
-    const r2: GroupRule = { id: 'R 2', name: 'Two', enabled: true, match: { url: 'https://b.com/*' }, group: { title: 'B', color: 'red' } };
+    const r1: GroupRule = {
+      id: 'r1',
+      name: 'One',
+      enabled: true,
+      match: { url: 'https://a.com/*' },
+      group: { title: 'A', color: 'blue' },
+      strict: true,
+      merge: true,
+    };
+    const r2: GroupRule = {
+      id: 'R 2',
+      name: 'Two',
+      enabled: true,
+      match: { url: 'https://b.com/*' },
+      group: { title: 'B', color: 'red' },
+    };
     const old = () => v1Config([r1, r2]);
-    const v1Backups = async (s: ConfigStore) => (await s.backups()).filter((b) => (b.config as { version: number }).version === 1);
+    const v1Backups = async (s: ConfigStore) =>
+      (await s.backups()).filter((b) => (b.config as { version: number }).version === 1);
     const syncJson = async () => {
       const all = await sync().get(null);
       const n = (all['cfg:meta'] as { n: number }).n;

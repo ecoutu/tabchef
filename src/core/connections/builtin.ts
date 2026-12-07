@@ -35,18 +35,27 @@ export function isAllowedBase(url: string, e2e = false): boolean {
 export function builtinConnectionDefs(): Record<'github' | 'jira', ConnectionDef> {
   return {
     github: {
-      id: 'github', kind: 'github', label: 'GitHub',
-      baseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com',
+      id: 'github',
+      kind: 'github',
+      label: 'GitHub',
+      baseUrl: 'https://github.com',
+      apiBaseUrl: 'https://api.github.com',
       hosts: ['https://github.com/*', 'https://api.github.com/*'],
       // GitHub App: permissions come from the app settings, not OAuth scopes (M3-R47).
-      auth: 'device-code', scopes: [],
+      auth: 'device-code',
+      scopes: [],
       revokeUrl: 'https://github.com/settings/applications',
     },
     // Template: jiraDef fills baseUrl, apiBaseUrl and hosts once the user names a site.
     jira: {
-      id: 'jira', kind: 'jira', label: 'Jira',
-      baseUrl: '', apiBaseUrl: '', hosts: [],
-      auth: 'token', scopes: [],
+      id: 'jira',
+      kind: 'jira',
+      label: 'Jira',
+      baseUrl: '',
+      apiBaseUrl: '',
+      hosts: [],
+      auth: 'token',
+      scopes: [],
       revokeUrl: 'https://id.atlassian.com/manage-profile/security/api-tokens',
     },
   };

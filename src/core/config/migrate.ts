@@ -14,7 +14,12 @@ export const userKey = (id: string): string => `user/${id}`;
  * (suffix -2, -3, ...). Adds the result to `taken`.
  */
 export function sanitizeRuleId(raw: string, taken: Set<string>): string {
-  let base = raw.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+/, '').replace(/-+$/, '').slice(0, MAX_ID);
+  let base = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^[-_]+/, '')
+    .replace(/-+$/, '')
+    .slice(0, MAX_ID);
   if (!RULE_ID_PATTERN.test(base)) base = 'rule';
   let id = base;
   for (let n = 2; taken.has(id); n++) {
@@ -28,7 +33,8 @@ export function sanitizeRuleId(raw: string, taken: Set<string>): string {
 /** An M1 group rule as a v2 rule: url-only match, one group action, plus a dedupe action for a per-rule override. */
 export function groupRuleToRule(g: GroupRule, id: string = g.id): Rule {
   const group: GroupAction = {
-    title: g.group.title, color: g.group.color,
+    title: g.group.title,
+    color: g.group.color,
     ...(g.group.collapsed !== undefined && { collapsed: g.group.collapsed }),
     ...(g.sortGroups !== undefined && { sortGroups: g.sortGroups }),
     ...(g.strict !== undefined && { strict: g.strict }),
@@ -44,7 +50,9 @@ const M2_DEDUPE_FIELDS = new Set(['fragmentOverrides', 'matchTitle', 'titleOverr
 
 /** M1's dedupe defaults: the current defaults without the M2 fields. */
 export function v1DedupeDefaults(): DedupeSettingsV1 {
-  const d = Object.fromEntries(Object.entries(defaultConfig().dedupe).filter(([k]) => !M2_DEDUPE_FIELDS.has(k))) as unknown as DedupeSettingsV1;
+  const d = Object.fromEntries(
+    Object.entries(defaultConfig().dedupe).filter(([k]) => !M2_DEDUPE_FIELDS.has(k)),
+  ) as unknown as DedupeSettingsV1;
   return { ...d, canonicalizers: ['githubPr'] }; // M1's default; M2 defaults name none (github-prs is a recipe)
 }
 
@@ -65,11 +73,19 @@ export function fillConfigV1(raw: unknown): unknown {
 export function fillConfigDefaults(raw: unknown): unknown {
   if (!isObj(raw)) return raw;
   const d = defaultConfig();
-  const out: Record<string, unknown> = { ...d, ...raw, dedupe: { ...d.dedupe, ...(isObj(raw.dedupe) ? raw.dedupe : {}) } };
+  const out: Record<string, unknown> = {
+    ...d,
+    ...raw,
+    dedupe: { ...d.dedupe, ...(isObj(raw.dedupe) ? raw.dedupe : {}) },
+  };
   if (Array.isArray(raw.recipes)) {
     const have = new Set(raw.recipes.map((r: unknown) => (isObj(r) ? r.id : undefined)));
     const missing = BUILTIN_RECIPES.filter((id) => !have.has(id));
-    if (missing.length) out.recipes = [...raw.recipes, ...missing.map((id): RecipeRef => ({ id, enabled: false, params: {}, source: 'builtin' }))];
+    if (missing.length)
+      out.recipes = [
+        ...raw.recipes,
+        ...missing.map((id): RecipeRef => ({ id, enabled: false, params: {}, source: 'builtin' })),
+      ];
   }
   return out;
 }
@@ -88,7 +104,13 @@ function fromV1(c: ConfigV1): ConfigV2 {
     order: rules.map((r) => userKey(r.id)),
     tables: {},
     // 'githubPr' became the github-prs recipe (enabled above), so it is dropped from the canonicalizers.
-    dedupe: { ...c.dedupe, canonicalizers: c.dedupe.canonicalizers.filter((id) => id !== 'githubPr'), fragmentOverrides: d.dedupe.fragmentOverrides, matchTitle: d.dedupe.matchTitle, titleOverrides: d.dedupe.titleOverrides },
+    dedupe: {
+      ...c.dedupe,
+      canonicalizers: c.dedupe.canonicalizers.filter((id) => id !== 'githubPr'),
+      fragmentOverrides: d.dedupe.fragmentOverrides,
+      matchTitle: d.dedupe.matchTitle,
+      titleOverrides: d.dedupe.titleOverrides,
+    },
     dryRun: false,
   };
 }
@@ -100,10 +122,14 @@ function fromV1(c: ConfigV1): ConfigV2 {
 export function migrateConfig(input: unknown): MigrateResult {
   if (!isObj(input)) return { ok: false, errors: ['config must be an object'] };
   if (input.version === 2) return { ok: true, config: input as unknown as ConfigV2 };
-  if (input.version !== 1) return { ok: false, errors: [`unsupported config version: ${JSON.stringify(input.version)}`] };
+  if (input.version !== 1)
+    return { ok: false, errors: [`unsupported config version: ${JSON.stringify(input.version)}`] };
   const v1 = fillConfigV1(input);
   if (!validateConfigV1(v1)) {
-    return { ok: false, errors: (validateConfigV1.errors ?? []).map((e) => `v1 ${e.instancePath || '/'} ${e.message ?? 'invalid'}`) };
+    return {
+      ok: false,
+      errors: (validateConfigV1.errors ?? []).map((e) => `v1 ${e.instancePath || '/'} ${e.message ?? 'invalid'}`),
+    };
   }
   return { ok: true, config: fromV1(v1 as ConfigV1), migratedFrom: 1 };
 }

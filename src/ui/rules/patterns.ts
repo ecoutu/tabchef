@@ -20,20 +20,42 @@ const patterns = (rule: GroupRule): string[] => (Array.isArray(rule.match.url) ?
 export function previewMatches(rule: GroupRule, tabs: TabSnap[], title = ''): TabSnap[] {
   const anyUrl = rule.match.url === '';
   if (anyUrl && title === '') return [];
-  const matchers = patterns(rule).filter((p) => p !== '').flatMap((p) => {
-    try { return [compilePattern(p)]; } catch { return []; }
-  });
+  const matchers = patterns(rule)
+    .filter((p) => p !== '')
+    .flatMap((p) => {
+      try {
+        return [compilePattern(p)];
+      } catch {
+        return [];
+      }
+    });
   let titleMatcher: Matcher | undefined;
-  try { titleMatcher = title === '' ? undefined : compileTextPattern(title); } catch { return []; }
-  return tabs.filter((t) => (anyUrl || matchers.some((m) => m(t.pendingUrl ?? t.url) !== null)) && (!titleMatcher || titleMatcher(t.title) !== null));
+  try {
+    titleMatcher = title === '' ? undefined : compileTextPattern(title);
+  } catch {
+    return [];
+  }
+  return tabs.filter(
+    (t) =>
+      (anyUrl || matchers.some((m) => m(t.pendingUrl ?? t.url) !== null)) &&
+      (!titleMatcher || titleMatcher(t.title) !== null),
+  );
 }
 
 /** Error message for a pattern that does not compile, else undefined. */
 export function patternError(p: string): string | undefined {
-  try { compilePattern(p); return undefined; } catch (e) { return e instanceof Error ? e.message : String(e); }
+  try {
+    compilePattern(p);
+    return undefined;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
 }
 
-export interface PathError { path: string; message: string }
+export interface PathError {
+  path: string;
+  message: string;
+}
 
 /** Client-side pattern errors for every pattern field, keyed by JSON path. */
 export function configPatternErrors(c: Config): PathError[] {
@@ -43,7 +65,11 @@ export function configPatternErrors(c: Config): PathError[] {
     if (m) out.push({ path, message: m });
   };
   const checkText = (path: string, p: string): void => {
-    try { compileTextPattern(p); } catch (e) { out.push({ path, message: e instanceof Error ? e.message : String(e) }); }
+    try {
+      compileTextPattern(p);
+    } catch (e) {
+      out.push({ path, message: e instanceof Error ? e.message : String(e) });
+    }
   };
   const walk = (m: Cond, path: string): void => {
     if ('url' in m) {
@@ -95,11 +121,17 @@ export function liveErrors(errors: string[], checked: Config, current: Config): 
     const sp = e.indexOf(' ');
     const path = sp < 0 ? e : e.slice(0, sp);
     const [top, index] = path.split('/').slice(1);
-    if (!path.startsWith('/') || top === undefined || !(top in checked)) { out.push(e); continue; }
+    if (!path.startsWith('/') || top === undefined || !(top in checked)) {
+      out.push(e);
+      continue;
+    }
     if (top === 'rules' && index !== undefined && /^\d+$/.test(index)) {
       const rule = checked.rules[Number(index)];
       // A rule whose id isn't unique (the error may be that) can't be followed: its error stays as it is.
-      if (!rule || checked.rules.findIndex((r) => r.id === rule.id) !== Number(index)) { out.push(e); continue; }
+      if (!rule || checked.rules.findIndex((r) => r.id === rule.id) !== Number(index)) {
+        out.push(e);
+        continue;
+      }
       const now = current.rules.findIndex((r) => r.id === rule.id);
       if (now >= 0 && same(current.rules[now], rule)) out.push(`/rules/${now}${e.slice(`/rules/${index}`.length)}`);
       continue;
@@ -110,10 +142,10 @@ export function liveErrors(errors: string[], checked: Config, current: Config): 
 }
 
 const FIELD_PATH = new RegExp(
-  '^/(rules/\\d+/(name|enabled|dryRun|match/(all/0/)?url(/\\d+)?|match/(all/1/)?title|actions/\\d+/group/(title|color|collapsed|sortGroups|strict|merge)'
-  + '|actions/\\d+/dedupe(/mode)?|actions/\\d+/close(/(after|mode))?)'
-  + '|dedupe/(mode|scope|stripFragment|ignoreTrailingSlash|followFragment|includeIncognito|matchTitle|(stripParams|allowDuplicates|alwaysSwitchSites)(/\\d+)?'
-  + '|(fragmentOverrides|titleOverrides)(/\\d+(/(pattern|keepFragment|matchTitle))?)?))$',
+  '^/(rules/\\d+/(name|enabled|dryRun|match/(all/0/)?url(/\\d+)?|match/(all/1/)?title|actions/\\d+/group/(title|color|collapsed|sortGroups|strict|merge)' +
+    '|actions/\\d+/dedupe(/mode)?|actions/\\d+/close(/(after|mode))?)' +
+    '|dedupe/(mode|scope|stripFragment|ignoreTrailingSlash|followFragment|includeIncognito|matchTitle|(stripParams|allowDuplicates|alwaysSwitchSites)(/\\d+)?' +
+    '|(fragmentOverrides|titleOverrides)(/\\d+(/(pattern|keepFragment|matchTitle))?)?))$',
 );
 
 /** Server errors that no form field displays inline (shown in the summary instead). */
@@ -153,11 +185,14 @@ export function patternHints(p: string): string[] {
   const host = slash < 0 ? rest : rest.slice(0, slash);
   const sub = host.startsWith('*.') ? 2 : 0;
   const star = host.indexOf('*', sub);
-  if (rest[slash] === '/' && !/[*/]$/.test(rest) && !/[?#]/.test(rest)) out.push('matches only exactly this path; add * to include deeper pages');
+  if (rest[slash] === '/' && !/[*/]$/.test(rest) && !/[?#]/.test(rest))
+    out.push('matches only exactly this path; add * to include deeper pages');
   const lit = star > sub ? host.slice(sub, star) : '';
   if (lit !== '') {
     const name = lit.replace(/\.$/, '');
-    out.push(`also matches look-alike hosts such as ${name}.evil.com${lit.endsWith('.') ? '' : `; use ${lit}/* to match only ${lit}`}`);
+    out.push(
+      `also matches look-alike hosts such as ${name}.evil.com${lit.endsWith('.') ? '' : `; use ${lit}/* to match only ${lit}`}`,
+    );
   }
   return out;
 }

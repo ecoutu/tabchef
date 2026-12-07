@@ -18,7 +18,14 @@ import type { NeedsKind } from '../core/lang/needs';
 import type { CompiledRule, Program, Rule, SourceQueryKind, TabFacts } from '../core/lang/types';
 import { matchesPattern } from '../core/match/pattern';
 import { renderTemplate } from '../core/match/template';
-import { buildKeySearchQuery, buildPrStateQuery, parseKeySearchResponse, parsePrStateResponse, prKey, type PrRef } from '../core/sources/github';
+import {
+  buildKeySearchQuery,
+  buildPrStateQuery,
+  parseKeySearchResponse,
+  parsePrStateResponse,
+  prKey,
+  type PrRef,
+} from '../core/sources/github';
 import { buildIssueQuery, parseIssueResponse } from '../core/sources/github-issue';
 import type { Hierarchy } from '../core/sources/hierarchy';
 import type { IssueFailureDetail } from '../core/sources/jira';
@@ -32,7 +39,25 @@ import { resourceFor, type RateLimiter } from './connections/rate-limiter';
 import type { KeyValueArea } from './connections/secret-store';
 import type { PageFacts } from './page-facts';
 import { hasData, publicOf, SourceCache, type CacheEntry } from './source-cache';
-import { askable, cacheKey, chunks, detailOf, DOWN, heldAfterError, issueId, KEY_RE, NO_DATA, optimistic, optimisticOf, SERVER_ERROR_HOLD_MS, siteOf, stateError, type Target, targetOf, UNREACHABLE } from './sources/helpers';
+import {
+  askable,
+  cacheKey,
+  chunks,
+  detailOf,
+  DOWN,
+  heldAfterError,
+  issueId,
+  KEY_RE,
+  NO_DATA,
+  optimistic,
+  optimisticOf,
+  SERVER_ERROR_HOLD_MS,
+  siteOf,
+  stateError,
+  type Target,
+  targetOf,
+  UNREACHABLE,
+} from './sources/helpers';
 import { DUE_SLACK_MS, freshnessMs, STATUS_QUERIES } from './sources/freshness';
 import { fetchHierarchy, hierarchyData, type HierarchyHooks } from './sources/hierarchy-lookups';
 import { searchIssues, type JiraSession } from './sources/jira-search';
@@ -42,7 +67,12 @@ export { LISTING_ERROR_HOLD_MS, SERVER_ERROR_HOLD_MS } from './sources/helpers';
 export { CACHE_MAX, SOURCE_CACHE_KEY } from './source-cache';
 export const SOURCES_ALARM = 'sources.refresh';
 export const POPUP_THROTTLE_MS = 30_000;
-export { freshnessMs, refreshPeriodMinutes, SOURCES_MIN_PERIOD_MINUTES, SOURCES_PERIOD_MINUTES } from './sources/freshness';
+export {
+  freshnessMs,
+  refreshPeriodMinutes,
+  SOURCES_MIN_PERIOD_MINUTES,
+  SOURCES_PERIOD_MINUTES,
+} from './sources/freshness';
 
 /** The connection ids linkedFor / issues use (the built-in GitHub and Jira connections). */
 const GITHUB = 'github';
@@ -51,11 +81,22 @@ const JIRA = 'jira';
 export type RefreshReason = 'alarm' | 'popup' | 'tabs' | 'manual';
 /** Refreshes whose requests count against the background budget. */
 const BACKGROUND: ReadonlySet<RefreshReason> = new Set(['alarm', 'tabs']);
-interface QueuedRefresh { reason: RefreshReason; keys?: Set<string>; p: Promise<void> }
+interface QueuedRefresh {
+  reason: RefreshReason;
+  keys?: Set<string>;
+  p: Promise<void>;
+}
 /** One tab's lookup for one rule. `key` is the cache key (connection, query and the normalized target). */
 export interface SourceRequest {
-  tabId: number; url: string; ruleKey: string; connection: string; query: SourceQueryKind; key: string; target: Target;
-  fields: Record<string, string>; fallback?: AdapterId;
+  tabId: number;
+  url: string;
+  ruleKey: string;
+  connection: string;
+  query: SourceQueryKind;
+  key: string;
+  target: Target;
+  fields: Record<string, string>;
+  fallback?: AdapterId;
   /** Not discarded and not frozen: only such a tab's page can be read. */
   live: boolean;
 }
@@ -151,7 +192,9 @@ export class SourceService {
     try {
       result = await fn();
     } catch (e) {
-      await this.settle().catch((s: unknown) => { console.warn('[tabchef] source save failed after a failed refresh', s); });
+      await this.settle().catch((s: unknown) => {
+        console.warn('[tabchef] source save failed after a failed refresh', s);
+      });
       throw e;
     }
     await this.settle();
@@ -172,7 +215,9 @@ export class SourceService {
    * needed): the match with `field` conditions taken as true gives the captures that render the `args`.
    */
   requestsFor(snap: Snapshot, p: Program): SourceRequest[] {
-    const rules = p.rules.filter((r): r is CompiledRule & { rule: { source: NonNullable<Rule['source']> } } => !!r.rule.source);
+    const rules = p.rules.filter(
+      (r): r is CompiledRule & { rule: { source: NonNullable<Rule['source']> } } => !!r.rule.source,
+    );
     const out: SourceRequest[] = [];
     if (!rules.length) return out;
     const byId = new Map(snap.tabs.map((t) => [t.id, t]));
@@ -184,7 +229,12 @@ export class SourceService {
       const page = live ? this.deps.facts.get(t.id) : undefined;
       const opener = t.openerTabId !== undefined ? byId.get(t.openerTabId) : undefined;
       const groupTitle = t.groupId !== -1 ? titles.get(t.groupId) : undefined;
-      const f: TabFacts = { tab: t, ...(opener && { opener }), ...(groupTitle !== undefined && { groupTitle }), ...(page && { page }) };
+      const f: TabFacts = {
+        tab: t,
+        ...(opener && { opener }),
+        ...(groupTitle !== undefined && { groupTitle }),
+        ...(page && { page }),
+      };
       for (const r of rules) {
         let cond = optimisticOf.get(r.rule);
         if (!cond) optimisticOf.set(r.rule, (cond = optimistic(r.rule.match)));
@@ -196,8 +246,16 @@ export class SourceService {
         const tg = targetOf(s.query, args, url);
         if (!tg) continue;
         out.push({
-          tabId: t.id, url, ruleKey: r.key, connection: s.connection, query: s.query, key: cacheKey(s.connection, s.query, tg.id),
-          target: tg.target, fields: s.fields, live, ...(s.fallback && { fallback: s.fallback.adapter }),
+          tabId: t.id,
+          url,
+          ruleKey: r.key,
+          connection: s.connection,
+          query: s.query,
+          key: cacheKey(s.connection, s.query, tg.id),
+          target: tg.target,
+          fields: s.fields,
+          live,
+          ...(s.fallback && { fallback: s.fallback.adapter }),
         });
       }
     }
@@ -243,7 +301,9 @@ export class SourceService {
     if (!this.program) return [];
     const moved: TabSnap = { ...tab, url };
     delete moved.pendingUrl;
-    const at = new Set(this.requestsFor({ tabs: [moved], groups: [], windows: [] }, this.program).map((r) => `${r.ruleKey}|${r.key}`));
+    const at = new Set(
+      this.requestsFor({ tabs: [moved], groups: [], windows: [] }, this.program).map((r) => `${r.ruleKey}|${r.key}`),
+    );
     return reqs.filter((r) => at.has(`${r.ruleKey}|${r.key}`));
   }
 
@@ -253,7 +313,10 @@ export class SourceService {
     for (const { reqs } of this.byTab.values()) {
       for (const r of reqs) if ('pr' in r.target) open.add(`${r.target.pr.owner}/${r.target.pr.repo}`.toLowerCase());
     }
-    return [...this.unreadable].filter(([repo]) => open.has(repo)).sort(([a], [b]) => a.localeCompare(b)).map(([repo, error]) => ({ repo, error }));
+    return [...this.unreadable]
+      .filter(([repo]) => open.has(repo))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([repo, error]) => ({ repo, error }));
   }
 
   /**
@@ -318,7 +381,8 @@ export class SourceService {
     await this.ensureLoaded();
     const [p, snap] = [await this.readProgram(), await this.deps.port.snapshot()];
     const reqs = this.index(snap, p);
-    const only = needsKeys && reqs.filter((r) => needsKeys.some((k) => r.ruleKey === k || r.ruleKey.startsWith(`${k}/`)));
+    const only =
+      needsKeys && reqs.filter((r) => needsKeys.some((k) => r.ruleKey === k || r.ruleKey.startsWith(`${k}/`)));
     await this.settling(() => this.resolve(only ?? reqs, reason));
   }
 
@@ -342,12 +406,21 @@ export class SourceService {
       // error or timeout, popup and tab refreshes do not ask, as listings do not (the alarms do); what they hold stays
       // as it is, the rest reads its page. Tab refreshes also wait SERVER_ERROR_HOLD_MS after a 5xx.
       const st = statuses.get(r.connection);
-      const held = ((reason === 'popup' || reason === 'tabs') && heldAfterError(st, now))
-        || (reason === 'tabs' && st?.state === 'error' && now - (this.serverErrorAt.get(r.connection) ?? -Infinity) < SERVER_ERROR_HOLD_MS);
+      const held =
+        ((reason === 'popup' || reason === 'tabs') && heldAfterError(st, now)) ||
+        (reason === 'tabs' &&
+          st?.state === 'error' &&
+          now - (this.serverErrorAt.get(r.connection) ?? -Infinity) < SERVER_ERROR_HOLD_MS);
       // M3-R65: the API only for a rule at its connection alternative; the page for one whose level allows page access.
       const api = !held && askable(state) && rs.some((x) => kinds.get(x.ruleKey) === 'connection');
       // #193: a fresh API entry the tab's page contradicts (closed or reopened there) is asked again at once.
-      const recheck = api && !blocked && e !== undefined && !e.final && this.fresh(e, r.query, now) && await this.pageDisagrees(key, e, rs, kinds);
+      const recheck =
+        api &&
+        !blocked &&
+        e !== undefined &&
+        !e.final &&
+        this.fresh(e, r.query, now) &&
+        (await this.pageDisagrees(key, e, rs, kinds));
       if (recheck) challenged.set(key, e);
       else if (e && (e.final || this.fresh(e, r.query, now))) {
         // Held: left as it is (the connection may be back; nothing says this data is wrong).
@@ -360,20 +433,37 @@ export class SourceService {
         apiGroups.set(g, [...(apiGroups.get(g) ?? []), r]);
         continue;
       }
-      await this.fallBack(key, rs, kinds, blocked ? 'rate-limited' : stateError(state), blocked ? { retryAt: e!.retryAt! } : {}, now);
+      await this.fallBack(
+        key,
+        rs,
+        kinds,
+        blocked ? 'rate-limited' : stateError(state),
+        blocked ? { retryAt: e!.retryAt! } : {},
+        now,
+      );
     }
     for (const rs of apiGroups.values()) {
       const { connection, query } = rs[0]!;
       if (query === 'github.pull_request') {
         // A PR the API cannot read (a repo the token or App installation does not cover) reads its page instead.
-        await this.fetchPrs(connection, rs, background, now, (r, kind, d) => this.fallBack(r.key, byKey.get(r.key)!, kinds, kind, d, now));
+        await this.fetchPrs(connection, rs, background, now, (r, kind, d) =>
+          this.fallBack(r.key, byKey.get(r.key)!, kinds, kind, d, now),
+        );
         continue;
       }
       if (query === 'github.issue') {
         // As for PRs: an issue the API cannot read reads its page instead (the rule's fallback adapter), else fails.
         const reqOf = new Map(rs.map((r) => [issueKey((r.target as { ghIssue: IssueRef }).ghIssue), r]));
-        await this.fetchGhIssues(connection, [...reqOf.values()].map((r) => (r.target as { ghIssue: IssueRef }).ghIssue), background, now,
-          (ref, kind, d) => { const r = reqOf.get(issueKey(ref))!; return this.fallBack(r.key, byKey.get(r.key)!, kinds, kind, d, now); });
+        await this.fetchGhIssues(
+          connection,
+          [...reqOf.values()].map((r) => (r.target as { ghIssue: IssueRef }).ghIssue),
+          background,
+          now,
+          (ref, kind, d) => {
+            const r = reqOf.get(issueKey(ref))!;
+            return this.fallBack(r.key, byKey.get(r.key)!, kinds, kind, d, now);
+          },
+        );
         continue;
       }
       // M3-R110: the API answers for its own site only; a same-key issue on another site is another ticket. Such a
@@ -385,13 +475,21 @@ export class SourceService {
       for (const r of rs) {
         if (on.includes(r)) continue;
         const all = byKey.get(r.key)!;
-        for (const x of all) if (!offKinds.has(x.ruleKey)) offKinds.set(x.ruleKey, await this.deps.levelFor(x.ruleKey, [connection]));
+        for (const x of all)
+          if (!offKinds.has(x.ruleKey)) offKinds.set(x.ruleKey, await this.deps.levelFor(x.ruleKey, [connection]));
         await this.fallBack(r.key, all, offKinds, 'not-found', {}, now);
       }
       if (site && on.length) {
         const keyOf = (k: string) => cacheKey(connection, 'jira.issue', issueId(site, k));
-        await this.fetchIssues(connection, site, on.map((r) => (r.target as { issue: string }).issue), background, now, false,
-          (k, kind, d) => this.fallBack(keyOf(k), byKey.get(keyOf(k))!, kinds, kind, d, now));
+        await this.fetchIssues(
+          connection,
+          site,
+          on.map((r) => (r.target as { issue: string }).issue),
+          background,
+          now,
+          false,
+          (k, kind, d) => this.fallBack(keyOf(k), byKey.get(keyOf(k))!, kinds, kind, d, now),
+        );
       }
     }
     // Not sent (the background budget said no): the entry is as it was, so the next refresh asks again.
@@ -403,8 +501,18 @@ export class SourceService {
    * GitHub issue's `statusCategory`, a Jira ticket's `status` name), and that reading has not already sent `key` back
    * to the API. A page that agrees, or none, never asks.
    */
-  private async pageDisagrees(key: string, e: CacheEntry, rs: SourceRequest[], kinds: Map<string, NeedsKind | undefined>): Promise<boolean> {
-    const page = await this.readPage(rs.filter((x) => { const k = kinds.get(x.ruleKey); return k === 'connection' || k === 'page'; })) as Record<string, unknown> | undefined;
+  private async pageDisagrees(
+    key: string,
+    e: CacheEntry,
+    rs: SourceRequest[],
+    kinds: Map<string, NeedsKind | undefined>,
+  ): Promise<boolean> {
+    const page = (await this.readPage(
+      rs.filter((x) => {
+        const k = kinds.get(x.ruleKey);
+        return k === 'connection' || k === 'page';
+      }),
+    )) as Record<string, unknown> | undefined;
     const api = e.data as Record<string, unknown> | undefined;
     if (!page || !api) return false;
     const target = rs[0]!.target;
@@ -421,8 +529,20 @@ export class SourceService {
   }
 
   /** The page adapter's reading for `rs` (rules whose level allows page access), else a failed lookup. */
-  private async fallBack(key: string, rs: SourceRequest[], kinds: Map<string, NeedsKind | undefined>, error: ConnErrorKind, d: IssueFailureDetail, now: number): Promise<void> {
-    const page = await this.readPage(rs.filter((x) => { const k = kinds.get(x.ruleKey); return k === 'connection' || k === 'page'; }));
+  private async fallBack(
+    key: string,
+    rs: SourceRequest[],
+    kinds: Map<string, NeedsKind | undefined>,
+    error: ConnErrorKind,
+    d: IssueFailureDetail,
+    now: number,
+  ): Promise<void> {
+    const page = await this.readPage(
+      rs.filter((x) => {
+        const k = kinds.get(x.ruleKey);
+        return k === 'connection' || k === 'page';
+      }),
+    );
     if (page) this.cache.putPage(key, page, now);
     else this.fail(key, rs[0]!.target, error, d, now);
   }
@@ -436,8 +556,14 @@ export class SourceService {
     const out = new Map<number, string>();
     for (const id of this.byTab.keys()) {
       const f = this.factsFor(id) ?? {};
-      out.set(id, JSON.stringify(Object.entries(f).filter(([, e]) => e.data && Object.keys(e.data).length)
-        .map(([k, e]) => (e.stale ? [k, e.data, 'stale'] : [k, e.data]))));
+      out.set(
+        id,
+        JSON.stringify(
+          Object.entries(f)
+            .filter(([, e]) => e.data && Object.keys(e.data).length)
+            .map(([k, e]) => (e.stale ? [k, e.data, 'stale'] : [k, e.data])),
+        ),
+      );
     }
     return out;
   }
@@ -461,12 +587,28 @@ export class SourceService {
    * A failed lookup (SourceCache.fail); a PR's or GitHub issue's `none` entry holds it with state 'unknown'. `tried`:
    * an answer to a listing's request (`due()`), which then backs off.
    */
-  private fail(key: string, target: Target | undefined, error: ConnErrorKind, d: IssueFailureDetail, now: number, tried = false): void {
-    const data = target && 'pr' in target
-      ? { ...target.pr, state: 'unknown', url: `https://github.com/${target.pr.owner}/${target.pr.repo}/pull/${target.pr.number}` }
-      : target && 'ghIssue' in target
-        ? { ...target.ghIssue, state: 'unknown', url: `https://github.com/${target.ghIssue.owner}/${target.ghIssue.repo}/issues/${target.ghIssue.number}` }
-        : undefined;
+  private fail(
+    key: string,
+    target: Target | undefined,
+    error: ConnErrorKind,
+    d: IssueFailureDetail,
+    now: number,
+    tried = false,
+  ): void {
+    const data =
+      target && 'pr' in target
+        ? {
+            ...target.pr,
+            state: 'unknown',
+            url: `https://github.com/${target.pr.owner}/${target.pr.repo}/pull/${target.pr.number}`,
+          }
+        : target && 'ghIssue' in target
+          ? {
+              ...target.ghIssue,
+              state: 'unknown',
+              url: `https://github.com/${target.ghIssue.owner}/${target.ghIssue.repo}/issues/${target.ghIssue.number}`,
+            }
+          : undefined;
     this.cache.fail(key, error, d, now, data, tried);
   }
 
@@ -488,7 +630,12 @@ export class SourceService {
   }
 
   private async send(connection: string, req: ApiRequest, background: boolean): Promise<ApiResult | undefined> {
-    if (background && this.deps.limiter && !(await this.deps.limiter.canSend(connection, true, resourceFor(req.path))).ok) return undefined;
+    if (
+      background &&
+      this.deps.limiter &&
+      !(await this.deps.limiter.canSend(connection, true, resourceFor(req.path))).ok
+    )
+      return undefined;
     const known = this.down.get(connection);
     if (known) return known;
     let res: ApiResult;
@@ -507,12 +654,22 @@ export class SourceService {
   }
 
   /** `failed`: what a PR the API answered for without its data becomes (default: a failed lookup). */
-  private async fetchPrs(connection: string, rs: SourceRequest[], background: boolean, now: number,
-    failed: (r: SourceRequest, kind: ConnErrorKind, d: IssueFailureDetail) => Promise<void> = async (r, kind, d) => this.fail(r.key, r.target, kind, d, now)): Promise<void> {
+  private async fetchPrs(
+    connection: string,
+    rs: SourceRequest[],
+    background: boolean,
+    now: number,
+    failed: (r: SourceRequest, kind: ConnErrorKind, d: IssueFailureDetail) => Promise<void> = async (r, kind, d) =>
+      this.fail(r.key, r.target, kind, d, now),
+  ): Promise<void> {
     const prOf = (r: SourceRequest) => (r.target as { pr: PrRef }).pr;
     const post = async (prs: PrRef[], closing: boolean) => {
       const q = buildPrStateQuery(prs, { closing });
-      const res = await this.send(connection, { method: 'POST', path: '/graphql', json: { query: q.query, variables: q.variables } }, background);
+      const res = await this.send(
+        connection,
+        { method: 'POST', path: '/graphql', json: { query: q.query, variables: q.variables } },
+        background,
+      );
       return res?.ok ? { res, parsed: parsePrStateResponse(res.data, q.aliases) } : { res };
     };
     for (const batch of chunks(rs, SOURCE_QUERIES['github.pull_request'].batch)) {
@@ -533,7 +690,10 @@ export class SourceService {
       const skip = new Set<string>();
       if (parsed.closingLost) {
         const lost = new Set(parsed.closingLost);
-        const again = await post(batch.map(prOf).filter((p) => lost.has(prKey(p))), false);
+        const again = await post(
+          batch.map(prOf).filter((p) => lost.has(prKey(p))),
+          false,
+        );
         if (!again.res || !again.res.ok) {
           for (const r of batch) {
             if (!lost.has(prKey(prOf(r)))) continue;
@@ -547,7 +707,8 @@ export class SourceService {
           for (const [k, info] of again.parsed.prs) parsed.prs.set(k, info);
           parsed.errors = [...parsed.errors.filter((e) => !lost.has(e.key)), ...again.parsed.errors];
           // a PR read: the refusal counts
-          if (parsed.closingFailed === 'forbidden' && again.parsed.prs.size > again.parsed.errors.length) parsed.issuesForbidden = true;
+          if (parsed.closingFailed === 'forbidden' && again.parsed.prs.size > again.parsed.errors.length)
+            parsed.issuesForbidden = true;
         }
       }
       if (parsed.issuesForbidden) this.issuesForbidden = true;
@@ -565,7 +726,17 @@ export class SourceService {
           await failed(r, kind, detailOf(err ?? {}));
         } else {
           this.unreadable.delete(repo);
-          this.cache.put(r.key, { data: info, via: 'api', fetchedAt: now, final: SOURCE_QUERIES['github.pull_request'].final(info), stale: false }, now);
+          this.cache.put(
+            r.key,
+            {
+              data: info,
+              via: 'api',
+              fetchedAt: now,
+              final: SOURCE_QUERIES['github.pull_request'].final(info),
+              stale: false,
+            },
+            now,
+          );
         }
       }
     }
@@ -575,12 +746,22 @@ export class SourceService {
    * github.issue lookups of `refs` in batches; stops when the background budget is spent. `failed`: what an issue the API answered for without its data becomes (default: a failed lookup).
    * `tried`: a listing's lookups (`due()`): a failed answer backs off.
    */
-  private async fetchGhIssues(connection: string, refs: IssueRef[], background: boolean, now: number,
-    failed: (ref: IssueRef, kind: ConnErrorKind, d: IssueFailureDetail) => Promise<void> = async (ref, kind, d) => this.fail(cacheKey(connection, 'github.issue', issueKey(ref)), { ghIssue: ref }, kind, d, now),
-    tried = false): Promise<void> {
+  private async fetchGhIssues(
+    connection: string,
+    refs: IssueRef[],
+    background: boolean,
+    now: number,
+    failed: (ref: IssueRef, kind: ConnErrorKind, d: IssueFailureDetail) => Promise<void> = async (ref, kind, d) =>
+      this.fail(cacheKey(connection, 'github.issue', issueKey(ref)), { ghIssue: ref }, kind, d, now),
+    tried = false,
+  ): Promise<void> {
     for (const batch of chunks(refs, SOURCE_QUERIES['github.issue'].batch)) {
       const q = buildIssueQuery(batch);
-      const res = await this.send(connection, { method: 'POST', path: '/graphql', json: { query: q.query, variables: q.variables } }, background);
+      const res = await this.send(
+        connection,
+        { method: 'POST', path: '/graphql', json: { query: q.query, variables: q.variables } },
+        background,
+      );
       if (!res) return; // background budget spent: leave the rest as they are
       const key = (ref: IssueRef) => cacheKey(connection, 'github.issue', issueKey(ref));
       if (!res.ok) {
@@ -599,7 +780,12 @@ export class SourceService {
         const err = errors.get(issueKey(ref));
         const info = parsed.issues.get(issueKey(ref));
         if (err || !info) await failed(ref, err?.kind ?? 'not-found', detailOf(err ?? {}));
-        else this.cache.put(key(ref), { data: info, via: 'api', fetchedAt: now, final: SOURCE_QUERIES['github.issue'].final(info), stale: false }, now);
+        else
+          this.cache.put(
+            key(ref),
+            { data: info, via: 'api', fetchedAt: now, final: SOURCE_QUERIES['github.issue'].final(info), stale: false },
+            now,
+          );
       }
     }
   }
@@ -609,8 +795,15 @@ export class SourceService {
    * background budget is spent (false if no batch was answered, EG-R95; else true). `tried`: a listing's lookups (`due()`): a failed answer backs off.
    * `down`: what a key becomes when the connection is down (DOWN; default: a failed lookup), e.g. its page reading (#297).
    */
-  private async fetchIssues(connection: string, site: string, keys: string[], background: boolean, now: number, tried = false,
-    down?: (k: string, kind: ConnErrorKind, d: IssueFailureDetail) => Promise<void>): Promise<boolean> {
+  private async fetchIssues(
+    connection: string,
+    site: string,
+    keys: string[],
+    background: boolean,
+    now: number,
+    tried = false,
+    down?: (k: string, kind: ConnErrorKind, d: IssueFailureDetail) => Promise<void>,
+  ): Promise<boolean> {
     const session: JiraSession = {};
     for (const [i, batch] of chunks(keys, SOURCE_QUERIES['jira.issue'].batch).entries()) {
       const r = await searchIssues(batch, site, (req) => this.send(connection, req, background), session);
@@ -633,14 +826,25 @@ export class SourceService {
    * touches them. #190: a key the API answered for without its data (`triedAt`) waits a freshness window, as a found
    * one does, so a list view polling every few seconds does not ask again each time (these calls skip the limiter).
    */
-  private async due(connection: string, keys: string[], query: SourceQueryKind, key: (k: string) => string, now: number): Promise<string[]> {
+  private async due(
+    connection: string,
+    keys: string[],
+    query: SourceQueryKind,
+    key: (k: string) => string,
+    now: number,
+  ): Promise<string[]> {
     const [st] = await this.deps.conn.status(connection);
     const hold = heldAfterError(st, now);
     const out: string[] = [];
     for (const k of keys) {
       const e = this.cache.touch(key(k), now);
       const backingOff = e?.triedAt !== undefined && this.young({ ...e, fetchedAt: e.triedAt }, query, now);
-      if (!hold && askable(st?.state) && !(e && (e.final || this.fresh(e, query, now) || (e.retryAt ?? 0) > now || backingOff))) out.push(k);
+      if (
+        !hold &&
+        askable(st?.state) &&
+        !(e && (e.final || this.fresh(e, query, now) || (e.retryAt ?? 0) > now || backingOff))
+      )
+        out.push(k);
     }
     return out;
   }
@@ -657,14 +861,26 @@ export class SourceService {
       const keys = [...new Set(projectKeys)];
       const key = (k: string) => cacheKey(GITHUB, 'github.search_prs_by_key', `${k}|${o.join(',')}`);
       await this.settling(async () => {
-        for (const batch of chunks(await this.due(GITHUB, keys, 'github.search_prs_by_key', key, now), SOURCE_QUERIES['github.search_prs_by_key'].batch)) {
+        for (const batch of chunks(
+          await this.due(GITHUB, keys, 'github.search_prs_by_key', key, now),
+          SOURCE_QUERIES['github.search_prs_by_key'].batch,
+        )) {
           const q = buildKeySearchQuery(batch, o);
-          const res = (await this.send(GITHUB, { method: 'POST', path: '/graphql', json: { query: q.query, variables: q.variables } }, false))!;
+          const res = (await this.send(
+            GITHUB,
+            { method: 'POST', path: '/graphql', json: { query: q.query, variables: q.variables } },
+            false,
+          ))!;
           const parsed = res.ok ? parseKeySearchResponse(res.data, q.aliases, {}, o) : undefined; // orgs: the SSO org (T8 carry)
           for (const k of batch) {
             const err = parsed ? parsed.errors.find((e) => e.key === k) : (res as ApiResult & { ok: false });
             if (err) this.fail(key(k), undefined, err.kind, detailOf(err), now, true);
-            else this.cache.put(key(k), { data: parsed!.byKey.get(k) ?? [], via: 'api', fetchedAt: now, final: false, stale: false }, now);
+            else
+              this.cache.put(
+                key(k),
+                { data: parsed!.byKey.get(k) ?? [], via: 'api', fetchedAt: now, final: false, stale: false },
+                now,
+              );
           }
         }
       });
@@ -696,7 +912,17 @@ export class SourceService {
       const valid = [...new Set(keys)].filter((k) => KEY_RE.test(k));
       const key = (k: string) => cacheKey(JIRA, 'jira.issue', issueId(site, k));
       // Settled: tab rules read these entries too.
-      await this.settling(async () => this.fetchIssues(JIRA, site, await this.due(JIRA, valid, 'jira.issue', key, now), false, now, true, this.jiraDown(site, now)));
+      await this.settling(async () =>
+        this.fetchIssues(
+          JIRA,
+          site,
+          await this.due(JIRA, valid, 'jira.issue', key, now),
+          false,
+          now,
+          true,
+          this.jiraDown(site, now),
+        ),
+      );
       const out = new Map<string, SourceEntry<JiraIssue>>();
       for (const k of valid) {
         const e = this.cache.get(key(k));
@@ -732,19 +958,33 @@ export class SourceService {
       await this.readProgram();
       const h = await this.hierarchyHooks();
       let sent = false;
-      await this.settling(async () => fetchHierarchy(keys, h, async (site, ks) => { sent = await this.fetchIssues(JIRA, site, ks, true, h.now, true, this.jiraDown(site, h.now)); }));
+      await this.settling(async () =>
+        fetchHierarchy(keys, h, async (site, ks) => {
+          sent = await this.fetchIssues(JIRA, site, ks, true, h.now, true, this.jiraDown(site, h.now));
+        }),
+      );
       return sent;
     });
   }
 
   /** Epic grouping (#324): the tree under `epic` (children-lookups.ts), cached per epic; undefined while none is known. */
   treeOf(epic: string): Promise<JiraIssue[] | undefined> {
-    return this.serial(async () => { await this.ensureLoaded(); const h = await this.hierarchyHooks(); return this.settling(() => epicTree(epic, h, (req) => this.send(JIRA, req, false))); });
+    return this.serial(async () => {
+      await this.ensureLoaded();
+      const h = await this.hierarchyHooks();
+      return this.settling(() => epicTree(epic, h, (req) => this.send(JIRA, req, false)));
+    });
   }
 
   private async hierarchyHooks(): Promise<HierarchyHooks> {
     const [site, [status], now] = [await this.jiraSite(), await this.deps.conn.status(JIRA), this.now()];
-    return { cache: this.cache, site, status, now, young: (e, at) => this.young({ ...e, fetchedAt: at }, 'jira.issue', now) };
+    return {
+      cache: this.cache,
+      site,
+      status,
+      now,
+      young: (e, at) => this.young({ ...e, fetchedAt: at }, 'jira.issue', now),
+    };
   }
 
   /**
@@ -767,7 +1007,8 @@ export class SourceService {
       const key = (id: string) => cacheKey(GITHUB, 'github.issue', id);
       // A fresh page reading (an issue tab the API cannot read) is as good as an API one here: failing it would mark it
       // stale until the tab's next lookup reads the page again, and each flip cancels or re-arms close prompts (M3-R92).
-      const freshPage = (e: CacheEntry | undefined) => e?.via === 'page' && !e.stale && this.young(e, 'github.issue', now);
+      const freshPage = (e: CacheEntry | undefined) =>
+        e?.via === 'page' && !e.stale && this.young(e, 'github.issue', now);
       // A refusal leaves a page reading as it is, but backs off as any failed answer does (#190).
       const failed = async (ref: IssueRef, kind: ConnErrorKind, d: IssueFailureDetail) => {
         const e = this.cache.get(key(issueKey(ref)));
@@ -776,8 +1017,17 @@ export class SourceService {
       };
       // Settled: tab rules read these entries too.
       await this.settling(async () => {
-        const due = (await this.due(GITHUB, [...refs.keys()], 'github.issue', key, now)).filter((id) => !freshPage(this.cache.get(key(id))));
-        await this.fetchGhIssues(GITHUB, due.map((id) => refs.get(id)!), false, now, failed, true);
+        const due = (await this.due(GITHUB, [...refs.keys()], 'github.issue', key, now)).filter(
+          (id) => !freshPage(this.cache.get(key(id))),
+        );
+        await this.fetchGhIssues(
+          GITHUB,
+          due.map((id) => refs.get(id)!),
+          false,
+          now,
+          failed,
+          true,
+        );
       });
       const out = new Map<string, SourceEntry<GithubIssueInfo>>();
       for (const [k, id] of given) {

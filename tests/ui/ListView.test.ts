@@ -10,13 +10,28 @@ import ListView from '../../src/entrypoints/popup/tabs/ListView.svelte';
 import type { ViewRow, ViewSummary } from '../../src/engine/views';
 import type { DoneProject } from '../../src/core/projects/types';
 
-const finished: ViewSummary = { id: 'finished', tab: 'Finished', kind: 'list', actions: ['focus', 'close', 'keep'], count: 1 };
+const finished: ViewSummary = {
+  id: 'finished',
+  tab: 'Finished',
+  kind: 'list',
+  actions: ['focus', 'close', 'keep'],
+  count: 1,
+};
 const row = (tabId: number, o: Partial<ViewRow> = {}): ViewRow => ({
-  tabId, windowId: 1, title: `Tab ${tabId}`, url: `http://localhost:3000/cb${tabId}`, pinned: false, ...o,
+  tabId,
+  windowId: 1,
+  title: `Tab ${tabId}`,
+  url: `http://localhost:3000/cb${tabId}`,
+  pinned: false,
+  ...o,
 });
-const sug = (tabId: number) => row(tabId, { suggested: true, reason: 'Close OAuth callback tabs', ruleKey: 'finished/oauth-callback' });
+const sug = (tabId: number) =>
+  row(tabId, { suggested: true, reason: 'Close OAuth callback tabs', ruleKey: 'finished/oauth-callback' });
 
-beforeEach(() => { send.mockReset(); send.mockResolvedValue({ ok: true, data: null }); });
+beforeEach(() => {
+  send.mockReset();
+  send.mockResolvedValue({ ok: true, data: null });
+});
 afterEach(cleanup);
 
 describe('ListView (M2 T17)', () => {
@@ -27,9 +42,19 @@ describe('ListView (M2 T17)', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Tab 3' }));
     expect(send).toHaveBeenCalledWith({ type: 'tab.focus', tabId: 3 });
     await fireEvent.click(screen.getByRole('button', { name: 'Keep Tab 3' }));
-    expect(send).toHaveBeenCalledWith({ type: 'view.keep', viewId: 'finished', tabId: 3, url: 'http://localhost:3000/cb3' });
+    expect(send).toHaveBeenCalledWith({
+      type: 'view.keep',
+      viewId: 'finished',
+      tabId: 3,
+      url: 'http://localhost:3000/cb3',
+    });
     await fireEvent.click(screen.getByRole('button', { name: 'Close Tab 3' }));
-    expect(send).toHaveBeenCalledWith({ type: 'view.close', viewId: 'finished', tabId: 3, url: 'http://localhost:3000/cb3' });
+    expect(send).toHaveBeenCalledWith({
+      type: 'view.close',
+      viewId: 'finished',
+      tabId: 3,
+      url: 'http://localhost:3000/cb3',
+    });
     expect(onChange).toHaveBeenCalledTimes(3);
   });
 
@@ -47,20 +72,34 @@ describe('ListView (M2 T17)', () => {
     send.mockResolvedValue({ ok: true, data: { closed: 1, skipped: 1 } });
     render(ListView, { view: { ...finished, actions: ['close-all'] }, rows: [row(1), row(2)], onChange: vi.fn() });
     await fireEvent.click(screen.getByRole('button', { name: 'Close all' }));
-    expect(send.mock.calls.map((c) => c[0])).toEqual([{
-      type: 'view.close', viewId: 'finished',
-      tabs: [{ tabId: 1, url: 'http://localhost:3000/cb1' }, { tabId: 2, url: 'http://localhost:3000/cb2' }],
-    }]);
+    expect(send.mock.calls.map((c) => c[0])).toEqual([
+      {
+        type: 'view.close',
+        viewId: 'finished',
+        tabs: [
+          { tabId: 1, url: 'http://localhost:3000/cb1' },
+          { tabId: 2, url: 'http://localhost:3000/cb2' },
+        ],
+      },
+    ]);
     expect((await screen.findByRole('status')).textContent).toBe('1 skipped');
   });
 
   it('groups rows under their groupBy value', () => {
-    render(ListView, { view: finished, rows: [row(1, { group: 'api' }), row(2, { group: 'api' }), row(3, { group: 'web' })], onChange: vi.fn() });
+    render(ListView, {
+      view: finished,
+      rows: [row(1, { group: 'api' }), row(2, { group: 'api' }), row(3, { group: 'web' })],
+      onChange: vi.fn(),
+    });
     expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['api', 'web']);
   });
 
   it('paused / notice reason and the empty state; errors are inline', async () => {
-    render(ListView, { view: { ...finished, count: 0, paused: 'Paused: needs access to meet.google.com' }, rows: [], onChange: vi.fn() });
+    render(ListView, {
+      view: { ...finished, count: 0, paused: 'Paused: needs access to meet.google.com' },
+      rows: [],
+      onChange: vi.fn(),
+    });
     expect(screen.getByText('Paused: needs access to meet.google.com')).toBeTruthy();
     expect(screen.getByText('Nothing here.')).toBeTruthy();
     cleanup();
@@ -72,11 +111,22 @@ describe('ListView (M2 T17)', () => {
 });
 
 describe('ListView: Merged PRs (M3 T13)', () => {
-  const merged: ViewSummary = { id: 'merged', tab: 'Merged', kind: 'list', actions: ['focus', 'close', 'close-all'], count: 1 };
-  const pr = (tabId: number, o: Partial<ViewRow> = {}) => row(tabId, { url: `https://github.com/acme/api/pull/${tabId}`, source: { state: 'merged' }, ...o });
+  const merged: ViewSummary = {
+    id: 'merged',
+    tab: 'Merged',
+    kind: 'list',
+    actions: ['focus', 'close', 'close-all'],
+    count: 1,
+  };
+  const pr = (tabId: number, o: Partial<ViewRow> = {}) =>
+    row(tabId, { url: `https://github.com/acme/api/pull/${tabId}`, source: { state: 'merged' }, ...o });
 
   it('shows the PR state pill and the stale marker', () => {
-    render(ListView, { view: merged, rows: [pr(1), pr(2, { stale: true, source: { state: 'closed' } })], onChange: vi.fn() });
+    render(ListView, {
+      view: merged,
+      rows: [pr(1), pr(2, { stale: true, source: { state: 'closed' } })],
+      onChange: vi.fn(),
+    });
     expect(screen.getAllByText(/^(merged|closed)$/).map((e) => e.textContent)).toEqual(['merged', 'closed']);
     expect(screen.getAllByText('stale')).toHaveLength(1);
     expect(screen.getByTitle('Could not refresh this; it may be out of date').textContent).toBe('stale');
@@ -84,8 +134,16 @@ describe('ListView: Merged PRs (M3 T13)', () => {
 
   describe('locked state', () => {
     const lockedView: ViewSummary = {
-      ...merged, count: 0, paused: 'Paused: needs access to github.com',
-      locked: { text: 'Needs GitHub access', connections: [{ id: 'github', label: 'GitHub' }], hosts: ['github.com'], origins: ['https://github.com/*'], permissions: [] },
+      ...merged,
+      count: 0,
+      paused: 'Paused: needs access to github.com',
+      locked: {
+        text: 'Needs GitHub access',
+        connections: [{ id: 'github', label: 'GitHub' }],
+        hosts: ['github.com'],
+        origins: ['https://github.com/*'],
+        permissions: [],
+      },
     };
     it('no connection and no host: the copy and both buttons', () => {
       render(ListView, { view: lockedView, rows: [], onChange: vi.fn() });
@@ -113,11 +171,20 @@ describe('ListView: Merged PRs (M3 T13)', () => {
 
 describe('ListView: done projects in the Finished view (#195)', () => {
   const issue: DoneProject = {
-    id: 'github-issue:acme/web#12', key: 'acme/web#12', title: 'acme/web#12 · Fix login', summary: 'Fix login',
-    status: { name: 'Closed', category: 'done', via: 'api' }, tabCount: 2,
+    id: 'github-issue:acme/web#12',
+    key: 'acme/web#12',
+    title: 'acme/web#12 · Fix login',
+    summary: 'Fix login',
+    status: { name: 'Closed', category: 'done', via: 'api' },
+    tabCount: 2,
   };
   const ticket: DoneProject = {
-    id: 'jira-ticket-title:ABC-1', key: 'ABC-1', title: 'ABC-1', summary: 'Login fails', status: { name: 'Done', category: 'done', via: 'api' }, tabCount: 1,
+    id: 'jira-ticket-title:ABC-1',
+    key: 'ABC-1',
+    title: 'ABC-1',
+    summary: 'Login fails',
+    status: { name: 'Done', category: 'done', via: 'api' },
+    tabCount: 1,
   };
 
   it('one row per done project: title, why, status pill, tab count and the three prompt buttons', () => {
@@ -140,10 +207,13 @@ describe('ListView: done projects in the Finished view (#195)', () => {
     expect(screen.queryByText('Nothing here.')).toBeNull();
   });
 
-  it('Close group and Close and archive send the card prompt\'s requests, show the undo toast and refresh', async () => {
+  it("Close group and Close and archive send the card prompt's requests, show the undo toast and refresh", async () => {
     const onChange = vi.fn();
-    send.mockImplementation(async (r: { type: string }) => (r.type.startsWith('projects.close')
-      ? { ok: true, data: { closed: 2, skipped: 0, ids: ['rc-1', 'rc-2'] } } : { ok: true, data: null }));
+    send.mockImplementation(async (r: { type: string }) =>
+      r.type.startsWith('projects.close')
+        ? { ok: true, data: { closed: 2, skipped: 0, ids: ['rc-1', 'rc-2'] } }
+        : { ok: true, data: null },
+    );
     render(ListView, { view: finished, rows: [], projects: [issue], onChange });
     await fireEvent.click(screen.getByRole('button', { name: 'Close group acme/web#12 · Fix login' }));
     expect(send).toHaveBeenCalledWith({ type: 'projects.closeGroup', projectId: issue.id });
@@ -155,7 +225,7 @@ describe('ListView: done projects in the Finished view (#195)', () => {
     expect(onChange).toHaveBeenCalled();
   });
 
-  it('Keep sends projects.keepDone (the card prompt\'s Keep) and refreshes', async () => {
+  it("Keep sends projects.keepDone (the card prompt's Keep) and refreshes", async () => {
     const onChange = vi.fn();
     render(ListView, { view: finished, rows: [], projects: [issue], onChange });
     await fireEvent.click(screen.getByRole('button', { name: 'Keep open acme/web#12 · Fix login' }));
@@ -166,7 +236,13 @@ describe('ListView: done projects in the Finished view (#195)', () => {
   // #157: the same words as the card's Done prompt (doneKeepLabel), from project sync (view.data's syncOn) and the
   // project's keep. The label is right on first render, and ListView sends no projects.sync.status of its own.
   it('#157: with project sync on, Keep says it saves to bookmarks, unless the project is already saved', () => {
-    render(ListView, { view: finished, rows: [], projects: [issue, { ...ticket, keep: true }], syncOn: true, onChange: vi.fn() });
+    render(ListView, {
+      view: finished,
+      rows: [],
+      projects: [issue, { ...ticket, keep: true }],
+      syncOn: true,
+      onChange: vi.fn(),
+    });
     const keep = screen.getByRole('button', { name: 'Keep and save to bookmarks acme/web#12 · Fix login' });
     expect(keep.textContent).toBe('Keep and save to bookmarks');
     expect(screen.getByRole('button', { name: 'Keep open ABC-1' }).textContent).toBe('Keep open');

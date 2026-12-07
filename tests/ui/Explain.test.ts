@@ -13,8 +13,23 @@ const view: ExplainView = {
   rules: [
     { key: 'user/d', name: 'Trial', actions: ['group'], won: ['group'], lostTo: {}, dryRun: true, matched: true },
     { key: 'user/acme', name: 'Github Acme', actions: ['group'], won: ['group'], lostTo: {}, matched: true },
-    { key: 'user/other', name: 'Github Other', actions: ['group'], won: [], lostTo: { group: 'user/acme' }, matched: true },
-    { key: 'meet/left', name: 'Left meeting', actions: ['close'], won: [], lostTo: {}, matched: false, paused: 'Paused: needs access to https://meet.google.com/*' },
+    {
+      key: 'user/other',
+      name: 'Github Other',
+      actions: ['group'],
+      won: [],
+      lostTo: { group: 'user/acme' },
+      matched: true,
+    },
+    {
+      key: 'meet/left',
+      name: 'Left meeting',
+      actions: ['close'],
+      won: [],
+      lostTo: {},
+      matched: false,
+      paused: 'Paused: needs access to https://meet.google.com/*',
+    },
     { key: 'user/pt', name: 'Page text', actions: ['close'], won: [], lostTo: {}, matched: false, needsPage: true },
   ],
 };
@@ -22,7 +37,8 @@ const view: ExplainView = {
 beforeEach(() => {
   send.mockReset();
   send.mockImplementation(async (req: { type: string; tabId?: number }) =>
-    (req.type === 'explain.tab' && req.tabId === 5 ? { ok: true, data: view } : { ok: false, error: 'tab not found' }));
+    req.type === 'explain.tab' && req.tabId === 5 ? { ok: true, data: view } : { ok: false, error: 'tab not found' },
+  );
 });
 afterEach(cleanup);
 
@@ -42,7 +58,9 @@ describe('Explain (M2 T14)', () => {
     const trial = await screen.findByRole('listitem', { name: 'Trial' });
     expect(trial.textContent).toContain('dry run: logged only');
     expect(trial.textContent).toContain('Would win group');
-    expect(screen.getByRole('listitem', { name: 'Left meeting' }).textContent).toContain('Paused: needs access to https://meet.google.com/*');
+    expect(screen.getByRole('listitem', { name: 'Left meeting' }).textContent).toContain(
+      'Paused: needs access to https://meet.google.com/*',
+    );
     expect(screen.getByRole('listitem', { name: 'Page text' }).textContent).toContain('needs page facts');
   });
 

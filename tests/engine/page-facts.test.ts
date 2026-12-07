@@ -8,12 +8,20 @@ import { GITHUB_PR_PAGE } from '../../src/core/adapters/github-pr-page';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { sessionKv } from '../helpers/worker-state';
 
-const facts = (o: Partial<{ texts: string[]; extracts: Record<string, string>; formEdited: boolean }> = {}) =>
-  ({ texts: [], extracts: {}, formEdited: false, ...o });
-
+const facts = (o: Partial<{ texts: string[]; extracts: Record<string, string>; formEdited: boolean }> = {}) => ({
+  texts: [],
+  extracts: {},
+  formEdited: false,
+  ...o,
+});
 
 const rule = (id: string, match: Rule['match'], extra: Partial<Rule> = {}): Rule => ({
-  id, name: id, enabled: true, match, actions: [{ close: {} }], ...extra,
+  id,
+  name: id,
+  enabled: true,
+  match,
+  actions: [{ close: {} }],
+  ...extra,
 });
 const prog = (...rules: Rule[]) => programOf({ ...defaultConfig(), rules, order: rules.map((r) => `user/${r.id}`) });
 
@@ -50,7 +58,12 @@ describe('PageFacts store', () => {
   });
 
   it('a set or clear before the stored mirror loads wins over the stored value', async () => {
-    const session = sessionKv({ [PAGE_FACTS_KEY]: [[1, facts({ texts: ['old'] })], [2, facts({ texts: ['old'] })]] });
+    const session = sessionKv({
+      [PAGE_FACTS_KEY]: [
+        [1, facts({ texts: ['old'] })],
+        [2, facts({ texts: ['old'] })],
+      ],
+    });
     const pf = new PageFacts({ session });
     pf.set(1, facts({ texts: ['new'] }));
     pf.clear(2);
@@ -93,9 +106,13 @@ describe('PageFacts retired documents (a commit replaced them)', () => {
 });
 
 describe('PageFacts early reports (from a document not current yet)', () => {
-  const report = (formEdited: boolean, texts: string[] = []) => ({ facts: facts({ texts, formEdited }), formEdited, url: 'https://a.test/' });
+  const report = (formEdited: boolean, texts: string[] = []) => ({
+    facts: facts({ texts, formEdited }),
+    formEdited,
+    url: 'https://a.test/',
+  });
 
-  it('a commit adopts its document\'s buffered report (facts set, hold ended, onAdopt told); others stay buffered', () => {
+  it("a commit adopts its document's buffered report (facts set, hold ended, onAdopt told); others stay buffered", () => {
     const onAdopt = vi.fn();
     const pf = new PageFacts({ session: sessionKv(), onAdopt });
     pf.onCommitted(1, 'https://a.test/', 'doc-a');
@@ -134,7 +151,9 @@ describe('usesPageFacts (R44)', () => {
     expect(usesPageFacts(rule('c', { url: 'a.com/*' }, { extract: { v: { selector: 'h1' } } }))).toBe(true);
     expect(usesPageFacts(rule('d', { url: 'a.com/*' }, { extract: { v: { from: 'url', regex: '(x)' } } }))).toBe(false);
     expect(usesPageFacts(rule('e', { opener: { pageText: 'x' } }))).toBe(false); // an opener's page is never watched
-    expect(usesPageFacts(rule('f', { url: 'a.com/*' }, { extract: { v: { adapter: 'github.prPage', field: 'state' } } }))).toBe(true);
+    expect(
+      usesPageFacts(rule('f', { url: 'a.com/*' }, { extract: { v: { adapter: 'github.prPage', field: 'state' } } })),
+    ).toBe(true);
   });
 });
 
@@ -193,10 +212,20 @@ describe('PageFacts.awaiting (hold while the page facts are on their way)', () =
 });
 
 describe('PageFacts.watchConfigFor', () => {
-  const meet = rule('meet', { all: [{ url: 'meet.google.com/*' }, { pageText: ['You left the meeting', 'Call ended'] }] });
-  const pr = rule('pr', { url: 'github.com/:o/:r/pull/*' }, {
-    extract: { branch: { selector: '.head-ref' }, avatar: { selector: 'img.avatar', attr: 'alt' }, num: { from: 'url', regex: 'pull/(\\d+)' } },
+  const meet = rule('meet', {
+    all: [{ url: 'meet.google.com/*' }, { pageText: ['You left the meeting', 'Call ended'] }],
   });
+  const pr = rule(
+    'pr',
+    { url: 'github.com/:o/:r/pull/*' },
+    {
+      extract: {
+        branch: { selector: '.head-ref' },
+        avatar: { selector: 'img.avatar', attr: 'alt' },
+        num: { from: 'url', regex: 'pull/(\\d+)' },
+      },
+    },
+  );
   const anywhere = rule('any', { pageText: 'Session expired' });
   const notGh = rule('ng', { all: [{ not: { url: 'github.com/*' } }, { pageText: 'nope' }] });
   const opener = rule('op', { all: [{ url: 'github.com/*' }, { opener: { pageText: 'never' } }] });
@@ -205,11 +234,15 @@ describe('PageFacts.watchConfigFor', () => {
 
   it('returns only the needles and selectors of rules whose URL condition matches this URL', () => {
     expect(pf.watchConfigFor('https://meet.google.com/abc-defg-hij', p)).toEqual({
-      needles: ['You left the meeting', 'Call ended', 'Session expired', 'nope'], selectors: [],
+      needles: ['You left the meeting', 'Call ended', 'Session expired', 'nope'],
+      selectors: [],
     });
     expect(pf.watchConfigFor('https://github.com/acme/api/pull/7', p)).toEqual({
       needles: ['Session expired'],
-      selectors: [{ key: 'user/pr.branch', selector: '.head-ref' }, { key: 'user/pr.avatar', selector: 'img.avatar', attr: 'alt' }],
+      selectors: [
+        { key: 'user/pr.branch', selector: '.head-ref' },
+        { key: 'user/pr.avatar', selector: 'img.avatar', attr: 'alt' },
+      ],
     });
   });
 
@@ -219,33 +252,77 @@ describe('PageFacts.watchConfigFor', () => {
   });
 
   it('adds the adapter selectors of matching rules only where the adapter URL matches, once per field, best fallback last', () => {
-    const a = rule('a', { url: 'github.com/*' }, { extract: { s: { adapter: 'github.prPage', field: 'state' }, b: { adapter: 'github.prPage', field: 'branch' } } });
-    const b = rule('b', { url: '*' }, { extract: { st: { adapter: 'github.prPage', field: 'state' }, j: { adapter: 'jira.issuePage', field: 'status' } } });
+    const a = rule(
+      'a',
+      { url: 'github.com/*' },
+      {
+        extract: { s: { adapter: 'github.prPage', field: 'state' }, b: { adapter: 'github.prPage', field: 'branch' } },
+      },
+    );
+    const b = rule(
+      'b',
+      { url: '*' },
+      {
+        extract: {
+          st: { adapter: 'github.prPage', field: 'state' },
+          j: { adapter: 'jira.issuePage', field: 'status' },
+        },
+      },
+    );
     const p2 = prog(a, b);
     const key = (s: { key: string }) => s.key;
-    const sel = (s: { selector: string; attr?: string }) => ({ selector: s.selector, ...(s.attr !== undefined && { attr: s.attr }) });
+    const sel = (s: { selector: string; attr?: string }) => ({
+      selector: s.selector,
+      ...(s.attr !== undefined && { attr: s.attr }),
+    });
     const cfg = pf.watchConfigFor('https://github.com/acme/api/pull/7/files', p2);
     // The watch keeps the last value it finds per key, so the first-listed fallback goes last.
-    expect(cfg.selectors.filter((s) => s.key === 'adapter:github.prPage.state').map(sel)).toEqual([...GITHUB_PR_PAGE.selectors.state].reverse());
-    expect(cfg.selectors.filter((s) => s.key === 'adapter:github.prPage.branch').map(sel)).toEqual([...GITHUB_PR_PAGE.selectors.branch].reverse());
-    expect(new Set(cfg.selectors.map(key))).toEqual(new Set(['adapter:github.prPage.state', 'adapter:github.prPage.branch']));
+    expect(cfg.selectors.filter((s) => s.key === 'adapter:github.prPage.state').map(sel)).toEqual(
+      [...GITHUB_PR_PAGE.selectors.state].reverse(),
+    );
+    expect(cfg.selectors.filter((s) => s.key === 'adapter:github.prPage.branch').map(sel)).toEqual(
+      [...GITHUB_PR_PAGE.selectors.branch].reverse(),
+    );
+    expect(new Set(cfg.selectors.map(key))).toEqual(
+      new Set(['adapter:github.prPage.state', 'adapter:github.prPage.branch']),
+    );
     expect(pf.watchConfigFor('https://github.com/acme/api/issues/7', p2).selectors).toEqual([]);
-    expect(new Set(pf.watchConfigFor('https://acme.atlassian.net/browse/ABC-1', p2).selectors.map(key))).toEqual(new Set(['adapter:jira.issuePage.status']));
+    expect(new Set(pf.watchConfigFor('https://acme.atlassian.net/browse/ABC-1', p2).selectors.map(key))).toEqual(
+      new Set(['adapter:jira.issuePage.status']),
+    );
   });
 
   it("sends a source fallback adapter's selectors (every field) where the rule and the adapter URL match (T10 carry)", () => {
     const src = (adapter: 'github.prPage' | 'jira.issuePage'): Rule['source'] => ({
-      connection: 'github', query: 'github.pull_request', args: {}, fields: { state: 'state' }, fallback: { adapter },
+      connection: 'github',
+      query: 'github.pull_request',
+      args: {},
+      fields: { state: 'state' },
+      fallback: { adapter },
     });
     const prRule = rule('pr', { url: 'github.com/:o/:r/pull/:n' }, { source: src('github.prPage') });
     const elsewhere = rule('jr', { url: 'example.com/*' }, { source: src('jira.issuePage') });
     const p2: Program = {
-      ...prog(), rules: [prRule, elsewhere].map((r, index) => ({ key: `rec/${r.id}`, rule: r, recipeId: 'rec', index, dryRun: false })),
+      ...prog(),
+      rules: [prRule, elsewhere].map((r, index) => ({
+        key: `rec/${r.id}`,
+        rule: r,
+        recipeId: 'rec',
+        index,
+        dryRun: false,
+      })),
     };
     const cfg = pf.watchConfigFor('https://github.com/acme/api/pull/7', p2);
-    const sel = (s: { selector: string; attr?: string }) => ({ selector: s.selector, ...(s.attr !== undefined && { attr: s.attr }) });
-    expect(cfg.selectors.filter((s) => s.key === 'adapter:github.prPage.state').map(sel)).toEqual([...GITHUB_PR_PAGE.selectors.state].reverse());
-    expect(cfg.selectors.filter((s) => s.key === 'adapter:github.prPage.branch').map(sel)).toEqual([...GITHUB_PR_PAGE.selectors.branch].reverse());
+    const sel = (s: { selector: string; attr?: string }) => ({
+      selector: s.selector,
+      ...(s.attr !== undefined && { attr: s.attr }),
+    });
+    expect(cfg.selectors.filter((s) => s.key === 'adapter:github.prPage.state').map(sel)).toEqual(
+      [...GITHUB_PR_PAGE.selectors.state].reverse(),
+    );
+    expect(cfg.selectors.filter((s) => s.key === 'adapter:github.prPage.branch').map(sel)).toEqual(
+      [...GITHUB_PR_PAGE.selectors.branch].reverse(),
+    );
     expect(cfg.selectors.every((s) => s.key.startsWith('adapter:github.prPage.'))).toBe(true);
     // The jira rule's URL condition cannot match here, and the PR adapter's URL pattern does not match an issue page.
     expect(pf.watchConfigFor('https://github.com/acme/api/issues/7', p2).selectors).toEqual([]);
@@ -265,13 +342,21 @@ describe('PageFacts.watchConfigFor', () => {
     const exec = vi.spyOn(fakeBrowser.scripting, 'executeScript');
     const pageFacts = new PageFacts({ session: sessionKv() });
     const h = createContentHandler({
-      runtimeId: 'ext', extensionOrigin: 'chrome-extension://ext', getProgram: async () => p, pageFacts,
-      safety: { markFormEdited: vi.fn(), clearFormEdited: vi.fn() }, schedule: vi.fn(),
+      runtimeId: 'ext',
+      extensionOrigin: 'chrome-extension://ext',
+      getProgram: async () => p,
+      pageFacts,
+      safety: { markFormEdited: vi.fn(), clearFormEdited: vi.fn() },
+      schedule: vi.fn(),
     });
     const url = 'https://github.com/acme/api/pull/7';
     for (const t of [{ discarded: true }, { frozen: true }]) {
       const sender = { id: 'ext', url, frameId: 0, tab: { id: 7, url, ...t } };
-      expect(await h({ type: 'watch.hello', formEdited: false }, sender)).toEqual({ type: 'watch.config', needles: [], selectors: [] });
+      expect(await h({ type: 'watch.hello', formEdited: false }, sender)).toEqual({
+        type: 'watch.config',
+        needles: [],
+        selectors: [],
+      });
     }
     expect(send).not.toHaveBeenCalled();
     expect(exec).not.toHaveBeenCalled();

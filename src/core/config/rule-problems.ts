@@ -11,7 +11,17 @@ import { parseTemplate, TemplateError, templateTables, templateVars } from '../m
 import type { ValidateError } from './validate-config.generated.js';
 
 /** The 9 Chrome tab-group colors. */
-export const COLORS: ReadonlySet<string> = new Set<string>(['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'] satisfies GroupColor[]);
+export const COLORS: ReadonlySet<string> = new Set<string>([
+  'grey',
+  'blue',
+  'red',
+  'yellow',
+  'green',
+  'pink',
+  'purple',
+  'cyan',
+  'orange',
+] satisfies GroupColor[]);
 const DURATION_MSG = 'must be a duration like 500ms, 30s, 15m, 2h or 1d';
 /** Caps on what the watch content script can report (MAX_FACT_TEXT in src/engine/messages/content.ts; core can't import it). */
 export const MAX_PAGE_TEXT = 500;
@@ -21,7 +31,10 @@ const PAGE_TEXT_MSG = `must be at most ${MAX_PAGE_TEXT} characters`;
 const list = <T>(x: T | T[]): T[] => (Array.isArray(x) ? x : [x]);
 
 /** A problem at a JSON pointer relative to the rule (e.g. '/match/url/1'). */
-export interface Problem { path: string; message: string }
+export interface Problem {
+  path: string;
+  message: string;
+}
 
 function patternProblem(p: string): string | undefined {
   try {
@@ -93,19 +106,30 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
  * extracts and `params.<n>` a param its recipe declares (when `params` is given: a recipe rule's check);
  * `{ago: d}` goes with `<` / `>` and a duration; `in` takes a list, `matches` a regex (capped, must compile).
  */
-function fieldProblems(rule: Rule, c: Comparison, path: string, out: Problem[], params: ReadonlySet<string> | undefined): void {
+function fieldProblems(
+  rule: Rule,
+  c: Comparison,
+  path: string,
+  out: Problem[],
+  params: ReadonlySet<string> | undefined,
+): void {
   const dot = c.field.indexOf('.');
   const kind = c.field.slice(0, dot);
   const name = c.field.slice(dot + 1);
   const has = (o: object | undefined) => o !== undefined && Object.prototype.hasOwnProperty.call(o, name);
-  if (kind === 'source' && !has(rule.source?.fields)) out.push({ path: `${path}/field`, message: `rule has no source field "${name}"` });
-  if (kind === 'extract' && !has(rule.extract)) out.push({ path: `${path}/field`, message: `rule has no extract "${name}"` });
-  if (kind === 'params' && params && !params.has(name)) out.push({ path: `${path}/field`, message: `unknown param: params.${name}` });
+  if (kind === 'source' && !has(rule.source?.fields))
+    out.push({ path: `${path}/field`, message: `rule has no source field "${name}"` });
+  if (kind === 'extract' && !has(rule.extract))
+    out.push({ path: `${path}/field`, message: `rule has no extract "${name}"` });
+  if (kind === 'params' && params && !params.has(name))
+    out.push({ path: `${path}/field`, message: `unknown param: params.${name}` });
   const v = c.value;
   if (isObj(v) && 'ago' in v) {
     if (Object.keys(v).length !== 1) out.push({ path: `${path}/value`, message: 'must be {ago: <duration>}' });
-    else if (c.op !== '<' && c.op !== '>') out.push({ path: `${path}/value`, message: '{ago} compares with < or > only' });
-    else if (typeof v.ago !== 'string' || !DURATION.test(v.ago)) out.push({ path: `${path}/value/ago`, message: DURATION_MSG });
+    else if (c.op !== '<' && c.op !== '>')
+      out.push({ path: `${path}/value`, message: '{ago} compares with < or > only' });
+    else if (typeof v.ago !== 'string' || !DURATION.test(v.ago))
+      out.push({ path: `${path}/value/ago`, message: DURATION_MSG });
   } else if (c.op === 'matches') {
     const m = typeof v === 'string' ? regexProblem(v, undefined, true) : 'must be a regex string';
     if (m) out.push({ path: `${path}/value`, message: m });
@@ -118,8 +142,15 @@ function fieldProblems(rule: Rule, c: Comparison, path: string, out: Problem[], 
 
 function condProblems(c: Cond, path: string, out: Problem[], rule?: Rule, params?: ReadonlySet<string>): void {
   if ('url' in c) {
-    if (Array.isArray(c.url)) c.url.forEach((p, i) => { const m = patternProblem(p); if (m) out.push({ path: `${path}/url/${i}`, message: m }); });
-    else { const m = patternProblem(c.url); if (m) out.push({ path: `${path}/url`, message: m }); }
+    if (Array.isArray(c.url))
+      c.url.forEach((p, i) => {
+        const m = patternProblem(p);
+        if (m) out.push({ path: `${path}/url/${i}`, message: m });
+      });
+    else {
+      const m = patternProblem(c.url);
+      if (m) out.push({ path: `${path}/url`, message: m });
+    }
   } else if ('title' in c) {
     // Title patterns compile with the text matcher (M2 T2/R6); only a /regex/ is checkable here.
     const t = c.title;
@@ -135,7 +166,10 @@ function condProblems(c: Cond, path: string, out: Problem[], rule?: Rule, params
   } else if ('pageText' in c) {
     // I2: the watch reports needles up to MAX_FACT_TEXT (src/engine/messages/content.ts); a longer one could never match.
     const long = (n: string) => n.length > MAX_PAGE_TEXT;
-    if (Array.isArray(c.pageText)) c.pageText.forEach((n, i) => { if (long(n)) out.push({ path: `${path}/pageText/${i}`, message: PAGE_TEXT_MSG }); });
+    if (Array.isArray(c.pageText))
+      c.pageText.forEach((n, i) => {
+        if (long(n)) out.push({ path: `${path}/pageText/${i}`, message: PAGE_TEXT_MSG });
+      });
     else if (long(c.pageText)) out.push({ path: `${path}/pageText`, message: PAGE_TEXT_MSG });
   } else if ('field' in c) {
     if (rule) fieldProblems(rule, c.field, `${path}/field`, out, params);
@@ -174,8 +208,12 @@ function varProblems(rule: Rule, template: string): string[] {
     }
     return out;
   }
-  const caps = new Set([...urlPatterns(rule.match).flatMap((p) => [...(patternCaptures(p) ?? [])]), ...titleRegexGroups(rule.match)]);
-  for (const v of vars) if (!caps.has(v)) out.push(`uses {${v}}, which no url pattern, title regex or extract provides`);
+  const caps = new Set([
+    ...urlPatterns(rule.match).flatMap((p) => [...(patternCaptures(p) ?? [])]),
+    ...titleRegexGroups(rule.match),
+  ]);
+  for (const v of vars)
+    if (!caps.has(v)) out.push(`uses {${v}}, which no url pattern, title regex or extract provides`);
   return out;
 }
 
@@ -191,10 +229,17 @@ const PARENT_SOURCES = HIERARCHY_SOURCES.filter((s) => s.provides === 'parent').
  * The ref kind of an `assignProject` key that rolls up: `key` and `fallbackKey` (when set) are each exactly `{<name>}`
  * of a jiraKey extract → 'jira-key'; anything else → undefined (the walk could not tell what the key names).
  */
-export function rollUpKind(rule: Pick<Rule, 'extract'>, a: Extract<Action, { assignProject: unknown }>['assignProject']): RefKind | undefined {
+export function rollUpKind(
+  rule: Pick<Rule, 'extract'>,
+  a: Extract<Action, { assignProject: unknown }>['assignProject'],
+): RefKind | undefined {
   const jiraVar = (t: string | undefined) => {
     const name = /^\{([^{}|]+)\}$/.exec(t ?? '')?.[1];
-    return name !== undefined && Object.prototype.hasOwnProperty.call(rule.extract ?? {}, name) && 'jiraKey' in rule.extract![name]!;
+    return (
+      name !== undefined &&
+      Object.prototype.hasOwnProperty.call(rule.extract ?? {}, name) &&
+      'jiraKey' in rule.extract![name]!
+    );
   };
   return jiraVar(a.key) && (a.fallbackKey === undefined || jiraVar(a.fallbackKey)) ? 'jira-key' : undefined;
 }
@@ -208,11 +253,18 @@ export function rollUpKind(rule: Pick<Rule, 'extract'>, a: Extract<Action, { ass
 export function userRuleProblems(rule: Rule): Problem[] {
   const out: Problem[] = [];
   if (rule.source?.query === 'jira.children') {
-    out.push({ path: '/source/query', message: 'jira.children: only Tabchef itself can list a ticket\'s children (older Tabchef versions would reject the synced config)' });
+    out.push({
+      path: '/source/query',
+      message:
+        "jira.children: only Tabchef itself can list a ticket's children (older Tabchef versions would reject the synced config)",
+    });
   }
   rule.actions.forEach((a, j) => {
     if ('assignProject' in a && a.assignProject.rollUp !== undefined) {
-      out.push({ path: `/actions/${j}/assignProject/rollUp`, message: 'rollUp: only recipe rules can roll up a key (older Tabchef versions would reject the synced config)' });
+      out.push({
+        path: `/actions/${j}/assignProject/rollUp`,
+        message: 'rollUp: only recipe rules can roll up a key (older Tabchef versions would reject the synced config)',
+      });
     }
   });
   return out;
@@ -229,14 +281,24 @@ export function userRecipeProblems(body: Recipe): Problem[] {
   const out: Problem[] = [];
   body.rules.forEach((r, i) => {
     if (r.source?.query === 'jira.children') {
-      out.push({ path: `/rules/${i}/source/query`, message: 'jira.children: only built-in recipes can list a ticket\'s children (older Tabchef versions would turn this recipe off on every synced device)' });
+      out.push({
+        path: `/rules/${i}/source/query`,
+        message:
+          "jira.children: only built-in recipes can list a ticket's children (older Tabchef versions would turn this recipe off on every synced device)",
+      });
     }
   });
-  body.rules.forEach((r, i) => r.actions.forEach((a, j) => {
-    if ('assignProject' in a && a.assignProject.rollUp !== undefined) {
-      out.push({ path: `/rules/${i}/actions/${j}/assignProject/rollUp`, message: 'rollUp: only built-in recipes can roll up a key (older Tabchef versions would turn this recipe off on every synced device)' });
-    }
-  }));
+  body.rules.forEach((r, i) =>
+    r.actions.forEach((a, j) => {
+      if ('assignProject' in a && a.assignProject.rollUp !== undefined) {
+        out.push({
+          path: `/rules/${i}/actions/${j}/assignProject/rollUp`,
+          message:
+            'rollUp: only built-in recipes can roll up a key (older Tabchef versions would turn this recipe off on every synced device)',
+        });
+      }
+    }),
+  );
   return out;
 }
 
@@ -249,31 +311,55 @@ export function userRecipeProblems(body: Recipe): Problem[] {
 export function ruleProblems(rule: Rule, tables?: Tables, params?: ReadonlySet<string>): Problem[] {
   const out: Problem[] = [];
   condProblems(rule.match, '/match', out, rule, params);
-  if (rule.trigger?.every !== undefined && !DURATION.test(rule.trigger.every)) out.push({ path: '/trigger/every', message: DURATION_MSG });
+  if (rule.trigger?.every !== undefined && !DURATION.test(rule.trigger.every))
+    out.push({ path: '/trigger/every', message: DURATION_MSG });
   // Uniqueness is checked here, not with JSON-schema uniqueItems: ajv's standalone code for it needs a runtime require().
-  rule.trigger?.on.forEach((k, j, all) => { if (all.indexOf(k) !== j) out.push({ path: `/trigger/on/${j}`, message: `duplicate trigger: ${k}` }); });
+  rule.trigger?.on.forEach((k, j, all) => {
+    if (all.indexOf(k) !== j) out.push({ path: `/trigger/on/${j}`, message: `duplicate trigger: ${k}` });
+  });
   for (const [name, x] of Object.entries(rule.extract ?? {})) {
-    if (name.length > MAX_EXTRACT_NAME) out.push({ path: `/extract/${name}`, message: `extract name too long (max ${MAX_EXTRACT_NAME} characters)` });
-    if ('regex' in x) { const m = regexProblem(x.regex, undefined, true); if (m) out.push({ path: `/extract/${name}/regex`, message: m }); }
+    if (name.length > MAX_EXTRACT_NAME)
+      out.push({ path: `/extract/${name}`, message: `extract name too long (max ${MAX_EXTRACT_NAME} characters)` });
+    if ('regex' in x) {
+      const m = regexProblem(x.regex, undefined, true);
+      if (m) out.push({ path: `/extract/${name}/regex`, message: m });
+    }
     if ('githubIssue' in x) {
-      if (x.from.startsWith('source.') && !Object.prototype.hasOwnProperty.call(rule.source?.fields ?? {}, x.from.slice(7))) {
+      if (
+        x.from.startsWith('source.') &&
+        !Object.prototype.hasOwnProperty.call(rule.source?.fields ?? {}, x.from.slice(7))
+      ) {
         out.push({ path: `/extract/${name}/from`, message: `rule has no source field "${x.from.slice(7)}"` });
       }
       if (x.githubIssue.pattern !== undefined) {
         // The issue number is the match's named group n: a pattern without one never finds an issue.
-        const m = regexProblem(x.githubIssue.pattern, undefined, true) ?? (/\(\?<n>/.test(x.githubIssue.pattern) ? undefined : 'pattern needs a named group n for the issue number, like (?<n>\\d+)');
+        const m =
+          regexProblem(x.githubIssue.pattern, undefined, true) ??
+          (/\(\?<n>/.test(x.githubIssue.pattern)
+            ? undefined
+            : 'pattern needs a named group n for the issue number, like (?<n>\\d+)');
         if (m) out.push({ path: `/extract/${name}/githubIssue/pattern`, message: m });
       }
     }
     if ('adapter' in x) {
       const fields = Object.keys(adapterOf(x.adapter)?.selectors ?? {});
-      if (!fields.includes(x.field)) out.push({ path: `/extract/${name}/field`, message: `${x.adapter} has no field "${x.field}" (${fields.join(', ')})` });
+      if (!fields.includes(x.field))
+        out.push({
+          path: `/extract/${name}/field`,
+          message: `${x.adapter} has no field "${x.field}" (${fields.join(', ')})`,
+        });
     }
     if ('jiraKey' in x) {
-      if (x.from.startsWith('source.') && !Object.prototype.hasOwnProperty.call(rule.source?.fields ?? {}, x.from.slice(7))) {
+      if (
+        x.from.startsWith('source.') &&
+        !Object.prototype.hasOwnProperty.call(rule.source?.fields ?? {}, x.from.slice(7))
+      ) {
         out.push({ path: `/extract/${name}/from`, message: `rule has no source field "${x.from.slice(7)}"` });
       }
-      if (x.jiraKey.pattern !== undefined) { const m = regexProblem(x.jiraKey.pattern, undefined, true); if (m) out.push({ path: `/extract/${name}/jiraKey/pattern`, message: m }); }
+      if (x.jiraKey.pattern !== undefined) {
+        const m = regexProblem(x.jiraKey.pattern, undefined, true);
+        if (m) out.push({ path: `/extract/${name}/jiraKey/pattern`, message: m });
+      }
     }
   }
   for (const [arg, t] of Object.entries(rule.source?.args ?? {})) {
@@ -282,12 +368,17 @@ export function ruleProblems(rule: Rule, tables?: Tables, params?: ReadonlySet<s
   }
   rule.actions.forEach((a, j) => {
     if ('group' in a) {
-      for (const m of titleProblems(rule, a.group.title, tables)) out.push({ path: `/actions/${j}/group/title`, message: m });
+      for (const m of titleProblems(rule, a.group.title, tables))
+        out.push({ path: `/actions/${j}/group/title`, message: m });
       const cp = templateProblem(a.group.color, tables);
       if (cp) out.push({ path: `/actions/${j}/group/color`, message: cp });
       else if (!COLORS.has(a.group.color) && templateVars(a.group.color).length === 0) {
-        out.push({ path: `/actions/${j}/group/color`, message: `must be one of ${[...COLORS].join(', ')}, or a {template}` });
-      } else for (const m of varProblems(rule, a.group.color)) out.push({ path: `/actions/${j}/group/color`, message: m });
+        out.push({
+          path: `/actions/${j}/group/color`,
+          message: `must be one of ${[...COLORS].join(', ')}, or a {template}`,
+        });
+      } else
+        for (const m of varProblems(rule, a.group.color)) out.push({ path: `/actions/${j}/group/color`, message: m });
     } else if ('close' in a && a.close.after !== undefined && !DURATION.test(a.close.after)) {
       out.push({ path: `/actions/${j}/close/after`, message: DURATION_MSG });
     } else if ('assignProject' in a) {
@@ -295,15 +386,22 @@ export function ruleProblems(rule: Rule, tables?: Tables, params?: ReadonlySet<s
         const t = a.assignProject[k];
         if (t === undefined) continue;
         const tp = templateProblem(t, tables);
-        for (const m of tp ? [tp] : varProblems(rule, t)) out.push({ path: `/actions/${j}/assignProject/${k}`, message: m });
+        for (const m of tp ? [tp] : varProblems(rule, t))
+          out.push({ path: `/actions/${j}/assignProject/${k}`, message: m });
       }
       const up = a.assignProject.rollUp;
       if (up !== undefined) {
         const base = `/actions/${j}/assignProject/rollUp`;
-        if (Array.isArray(up.via)) up.via.forEach((n, i) => {
-          if (!PARENT_SOURCES.includes(n)) out.push({ path: `${base}/via/${i}`, message: `unknown hierarchy source: ${n} (known: ${PARENT_SOURCES.join(', ')})` });
-        });
-        if (!rollUpKind(rule, a.assignProject)) out.push({ path: base, message: 'rollUp: the key must come from a jiraKey extract' });
+        if (Array.isArray(up.via))
+          up.via.forEach((n, i) => {
+            if (!PARENT_SOURCES.includes(n))
+              out.push({
+                path: `${base}/via/${i}`,
+                message: `unknown hierarchy source: ${n} (known: ${PARENT_SOURCES.join(', ')})`,
+              });
+          });
+        if (!rollUpKind(rule, a.assignProject))
+          out.push({ path: base, message: 'rollUp: the key must come from a jiraKey extract' });
       }
     }
   });
@@ -315,7 +413,9 @@ export function ruleProblems(rule: Rule, tables?: Tables, params?: ReadonlySet<s
  * fragmentOverrides / titleOverrides patterns (compilePattern, which caps at MAX_REGEX_LEN; empty is rejected).
  * Paths are relative to /dedupe. Shared by validateConfig and repairConfig.
  */
-export function dedupeProblems(d: Pick<DedupeSettings, 'urlTransforms' | 'fragmentOverrides' | 'titleOverrides'>): Problem[] {
+export function dedupeProblems(
+  d: Pick<DedupeSettings, 'urlTransforms' | 'fragmentOverrides' | 'titleOverrides'>,
+): Problem[] {
   const out: Problem[] = [];
   d.urlTransforms.forEach((t, i) => {
     const m = regexProblem(t.pattern, t.flags, true);

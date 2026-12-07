@@ -39,7 +39,10 @@
 
   async function loadData(viewId: string): Promise<void> {
     // The Projects view reads projects.list itself (M3 T17).
-    if (!viewId || views.find((v) => v.id === viewId)?.kind === 'projects') { data = undefined; return; }
+    if (!viewId || views.find((v) => v.id === viewId)?.kind === 'projects') {
+      data = undefined;
+      return;
+    }
     const r = await send({ type: 'view.data', viewId });
     if (r.ok) data = { viewId, data: r.data };
     else error = r.error;
@@ -47,15 +50,25 @@
 
   async function refresh(): Promise<void> {
     const [v, s, r, c, g] = await Promise.all([
-      send({ type: 'views.list' }), send({ type: 'safety.status' }), send({ type: 'recent.list' }), send({ type: 'config.status' }),
+      send({ type: 'views.list' }),
+      send({ type: 'safety.status' }),
+      send({ type: 'recent.list' }),
+      send({ type: 'config.status' }),
       send({ type: 'config.get' }),
     ]);
     const errs: string[] = [];
-    if (v.ok) views = v.data; else errs.push(v.error);
-    if (s.ok) { paused = s.data.paused; locked = s.data.locked ?? []; } else errs.push(s.error);
-    if (r.ok) recentCount = r.data.length; else errs.push(r.error);
-    if (c.ok) syncWarning = c.data?.warning ?? ''; else errs.push(c.error);
-    if (g.ok) dryRun = g.data?.config.dryRun === true; else errs.push(g.error);
+    if (v.ok) views = v.data;
+    else errs.push(v.error);
+    if (s.ok) {
+      paused = s.data.paused;
+      locked = s.data.locked ?? [];
+    } else errs.push(s.error);
+    if (r.ok) recentCount = r.data.length;
+    else errs.push(r.error);
+    if (c.ok) syncWarning = c.data?.warning ?? '';
+    else errs.push(c.error);
+    if (g.ok) dryRun = g.data?.config.dryRun === true;
+    else errs.push(g.error);
     error = errs[0] ?? '';
     await loadData(model.activeTab);
   }
@@ -75,13 +88,17 @@
       const v = got['popup.lastTab'];
       if (typeof v === 'string') lastTab = v;
       prefs = parsePopupPrefs(got[POPUP_PREFS_KEY]);
-    } catch { /* storage unavailable: default tab, order and visible count */ }
+    } catch {
+      /* storage unavailable: default tab, order and visible count */
+    }
     const tab = await currentTab(); // none (e.g. devtools): no lock or side panel button
     currentTabId = tab?.tabId;
     currentWindowId = tab?.windowId;
     await refresh();
   });
-  onDestroy(() => { browser.storage.onChanged.removeListener(onStorage); });
+  onDestroy(() => {
+    browser.storage.onChanged.removeListener(onStorage);
+  });
 
   /**
    * A list view (Finished, Duplicates, ...) re-lists every LIVE_MS while the popup is visible, like the Projects views.
@@ -97,7 +114,11 @@
   async function selectTab(id: string): Promise<void> {
     lastTab = id;
     moreOpen = false;
-    try { await browser.storage.local.set({ 'popup.lastTab': id }); } catch { /* best effort */ }
+    try {
+      await browser.storage.local.set({ 'popup.lastTab': id });
+    } catch {
+      /* best effort */
+    }
     await loadData(id);
   }
 
@@ -106,7 +127,11 @@
     const visible = model.tabs.map((t) => t.id);
     const rest = [...visible.slice(-1), ...model.more.map((m) => m.id).filter((x) => x !== id)];
     prefs = { ...prefs, tabOrder: [...visible.slice(0, -1), id, ...rest] };
-    try { await browser.storage.local.set({ [POPUP_PREFS_KEY]: $state.snapshot(prefs) }); } catch { /* best effort */ }
+    try {
+      await browser.storage.local.set({ [POPUP_PREFS_KEY]: $state.snapshot(prefs) });
+    } catch {
+      /* best effort */
+    }
     await selectTab(id);
   }
 
@@ -136,7 +161,10 @@
     const windowId = currentWindowId;
     if (windowId === undefined) return;
     try {
-      await Promise.all([browser.sidePanel.setOptions({ path: 'panel.html', enabled: true }), browser.sidePanel.open({ windowId })]);
+      await Promise.all([
+        browser.sidePanel.setOptions({ path: 'panel.html', enabled: true }),
+        browser.sidePanel.open({ windowId }),
+      ]);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -186,7 +214,12 @@
   <div class="tabs">
     <div class="tablist" role="tablist">
       {#each model.tabs as t (t.id)}
-        <button type="button" role="tab" aria-selected={t.id === model.activeTab} class:faded={t.faded} title={t.paused ?? t.notice}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={t.id === model.activeTab}
+          class:faded={t.faded}
+          title={t.paused ?? t.notice}
           onclick={() => selectTab(t.id)}>
           {t.label} <span class="badge">{t.count}</span>
         </button>
@@ -194,17 +227,35 @@
     </div>
     {#if model.more.length > 0}
       <div class="more">
-        <button type="button" class="more-btn" class:active={activeInMore} aria-haspopup="menu" aria-expanded={moreOpen}
-          onclick={() => (moreOpen = !moreOpen)}>More ▾</button>
+        <button
+          type="button"
+          class="more-btn"
+          class:active={activeInMore}
+          aria-haspopup="menu"
+          aria-expanded={moreOpen}
+          onclick={() => (moreOpen = !moreOpen)}>
+          More ▾
+        </button>
         {#if moreOpen}
           <div class="menu" role="menu">
             {#each model.more as m (m.id)}
               <div class="more-item">
-                <button type="button" role="menuitem" aria-current={m.id === model.activeTab} onclick={() => selectTab(m.id)}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-current={m.id === model.activeTab}
+                  onclick={() => selectTab(m.id)}>
                   {m.label} <span class="badge">{m.count}</span>
                 </button>
-                <button type="button" role="menuitem" class="pin" aria-label={`Show ${m.label} in tab bar`} title="Show in tab bar"
-                  onclick={() => showInBar(m.id)}>⇤</button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="pin"
+                  aria-label={`Show ${m.label} in tab bar`}
+                  title="Show in tab bar"
+                  onclick={() => showInBar(m.id)}>
+                  ⇤
+                </button>
               </div>
             {/each}
           </div>
@@ -215,50 +266,172 @@
 
   <div class="body" role="tabpanel">
     {#if activeView?.kind === 'projects'}
-      <Projects activeTabId={currentTabId} onChange={refresh} onOpenProject={(id) => openOptions(projectHomeHash(id))} />
+      <Projects
+        activeTabId={currentTabId}
+        onChange={refresh}
+        onOpenProject={(id) => openOptions(projectHomeHash(id))} />
     {:else if activeView && data?.viewId === activeView.id}
       {#if data.data.kind === 'duplicates'}
         <Duplicates data={{ sets: data.data.sets, pending: data.data.pending, locked }} onChange={refresh} />
       {:else if data.data.kind === 'list'}
-        <ListView view={activeView} rows={data.data.rows} projects={data.data.projects ?? []} syncOn={data.data.syncOn === true} onChange={refresh} />
+        <ListView
+          view={activeView}
+          rows={data.data.rows}
+          projects={data.data.projects ?? []}
+          syncOn={data.data.syncOn === true}
+          onChange={refresh} />
       {/if}
     {/if}
   </div>
 
   <footer>
-    <button type="button" onclick={() => openOptions('#/history')}>↶ Recently closed ({model.header.recentCount})</button>
+    <button type="button" onclick={() => openOptions('#/history')}>
+      ↶ Recently closed ({model.header.recentCount})
+    </button>
     <button type="button" onclick={() => openOptions('#/rules')}>⚙ Rules</button>
   </footer>
 </main>
 
 <style>
   /* Color tokens and the page base: src/ui/tokens.css (main.ts). */
-  main { width: 520px; } /* Chrome caps popups at 800px; 380px overflowed the tab strip and project cards */
-  header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-  h1 { font-size: 15px; margin: 0; flex: 1; }
-  .total { color: var(--muted); }
-  .chip { border: 1px solid var(--border); background: var(--hover); color: var(--muted); border-radius: 8px; padding: 0 6px; font-size: 11px; }
-  .pause { position: relative; }
-  .menu { position: absolute; right: 0; top: 100%; z-index: 1; display: flex; flex-direction: column; min-width: 130px;
-    background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px; }
-  .menu button { text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: 4px; }
-  .menu button:hover { background: var(--hover); }
-  button { font: inherit; color: inherit; cursor: pointer; }
-  header > .pause > button, header > .lock, header > .panel, footer button { border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 3px 8px; }
-  .tabs { display: flex; border-bottom: 1px solid var(--border); }
-  .tablist { display: flex; flex: 1; min-width: 0; overflow: hidden; }
-  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; white-space: nowrap; }
-  .tabs button[aria-selected='true'], .tabs .more-btn.active { border-bottom-color: var(--accent); }
-  .more { position: relative; }
-  .more .menu { min-width: 180px; }
-  .more-item { display: flex; }
-  .more-item button[role='menuitem'] { flex: 1; border-bottom: 0; }
-  .more-item .pin { flex: none; color: var(--muted); }
-  .tabs .faded { opacity: 0.35; }
-  .badge { background: var(--hover); border-radius: 8px; padding: 0 6px; font-size: 11px; }
-  .body { max-height: 400px; overflow-y: auto; }
-  footer { display: flex; justify-content: space-between; padding: 8px 12px; border-top: 1px solid var(--border); }
-  .error { color: var(--danger); margin: 6px 12px; font-size: 12px; }
-  .warn { color: var(--danger); margin: 6px 12px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  main {
+    width: 520px;
+  } /* Chrome caps popups at 800px; 380px overflowed the tab strip and project cards */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-size: 15px;
+    margin: 0;
+    flex: 1;
+  }
+  .total {
+    color: var(--muted);
+  }
+  .chip {
+    border: 1px solid var(--border);
+    background: var(--hover);
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .pause {
+    position: relative;
+  }
+  .menu {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 130px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px;
+  }
+  .menu button {
+    text-align: left;
+    border: 0;
+    background: none;
+    padding: 5px 8px;
+    border-radius: 4px;
+  }
+  .menu button:hover {
+    background: var(--hover);
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  header > .pause > button,
+  header > .lock,
+  header > .panel,
+  footer button {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 6px;
+    padding: 3px 8px;
+  }
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+  }
+  .tablist {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .tabs button {
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    padding: 8px 12px;
+    white-space: nowrap;
+  }
+  .tabs button[aria-selected='true'],
+  .tabs .more-btn.active {
+    border-bottom-color: var(--accent);
+  }
+  .more {
+    position: relative;
+  }
+  .more .menu {
+    min-width: 180px;
+  }
+  .more-item {
+    display: flex;
+  }
+  .more-item button[role='menuitem'] {
+    flex: 1;
+    border-bottom: 0;
+  }
+  .more-item .pin {
+    flex: none;
+    color: var(--muted);
+  }
+  .tabs .faded {
+    opacity: 0.35;
+  }
+  .badge {
+    background: var(--hover);
+    border-radius: 8px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .body {
+    max-height: 400px;
+    overflow-y: auto;
+  }
+  footer {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+  }
+  .error {
+    color: var(--danger);
+    margin: 6px 12px;
+    font-size: 12px;
+  }
+  .warn {
+    color: var(--danger);
+    margin: 6px 12px;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
 </style>

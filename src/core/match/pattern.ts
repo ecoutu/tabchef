@@ -50,7 +50,11 @@ function compileRegex(p: string): Matcher {
 
 type Tok = { k: 'lit'; c: string } | { k: 'star' } | { k: 'param'; name: string };
 type Comp = 'protocol' | 'username' | 'password' | 'hostname' | 'port' | 'pathname' | 'search' | 'hash';
-interface Branch { pattern: URLPattern; query?: boolean; hash?: boolean }
+interface Branch {
+  pattern: URLPattern;
+  query?: boolean;
+  hash?: boolean;
+}
 
 /** Upper bound on URLPatterns per glob (a glob with many `*` expands to one URLPattern per boundary placement). */
 const MAX_BRANCHES = 256;
@@ -167,7 +171,9 @@ function exactHostPort(a: string, scheme: string): { host: string; port?: string
  * after the host. A boundary sits on the first literal `?` / `#`, inside a `*`, or nowhere (the component is absent).
  * Ordered so the first matching branch reproduces the old regex's leftmost-greedy captures.
  */
-function pathBranches(toks: Tok[]): { pathname: string; search: string; hash: string; query: boolean; frag: boolean }[] {
+function pathBranches(
+  toks: Tok[],
+): { pathname: string; search: string; hash: string; query: boolean; frag: boolean }[] {
   const firstLit = (c: string) => {
     const i = toks.findIndex((t) => t.k === 'lit' && t.c === c);
     return i < 0 ? Infinity : i;
@@ -176,7 +182,11 @@ function pathBranches(toks: Tok[]): { pathname: string; search: string; hash: st
   const h = firstLit('#');
   const stars = toks.flatMap((t, i) => (t.k === 'star' ? [i] : []));
   type Cut = { at: number; star: boolean } | null; // null: boundary absent
-  const b1s: Cut[] = [...stars.filter((i) => i < Math.min(q, h)).map((at) => ({ at, star: true })), ...(q < h ? [{ at: q, star: false }] : []), null];
+  const b1s: Cut[] = [
+    ...stars.filter((i) => i < Math.min(q, h)).map((at) => ({ at, star: true })),
+    ...(q < h ? [{ at: q, star: false }] : []),
+    null,
+  ];
   const out: ReturnType<typeof pathBranches> = [];
   for (const b1 of b1s) {
     const from = b1 ? b1.at : -1;
@@ -232,7 +242,8 @@ function compileGlob(p: string): Matcher {
   let rest = p;
   if (sm) {
     const scheme = sm[1] as string;
-    if (scheme.includes('*') && scheme !== '*') throw new PatternError(`unsupported scheme in URL glob: "${scheme}" (use * or a literal scheme)`);
+    if (scheme.includes('*') && scheme !== '*')
+      throw new PatternError(`unsupported scheme in URL glob: "${scheme}" (use * or a literal scheme)`);
     if (scheme !== '*') protocol = escUP(scheme.toLowerCase());
     rest = p.slice(sm[0].length);
   }
@@ -241,7 +252,8 @@ function compileGlob(p: string): Matcher {
   const di = rest.search(/[/?#]/);
   const a = di < 0 ? rest : rest.slice(0, di);
   const tail = di < 0 ? '' : rest.slice(di);
-  if (a.startsWith(':') && /^:[A-Za-z_]/.test(a)) throw new PatternError('URL glob params are not supported in the host');
+  if (a.startsWith(':') && /^:[A-Za-z_]/.test(a))
+    throw new PatternError('URL glob params are not supported in the host');
   if (a.includes('@')) throw new PatternError('URL glob host must not contain userinfo (@)');
 
   let auths: Auth[];
@@ -254,9 +266,16 @@ function compileGlob(p: string): Matcher {
     // `host*`: the trailing `*` may run on through port, path, query and fragment, or the literal may be userinfo.
     const { host, port } = hostPort(a.slice(0, -1));
     const more = (s: string) => escUP(s) + (s ? STAR : '(.+)');
-    auths = port === undefined
-      ? [{ username: '', password: '', hostname: ciGroup(host, '.*'), port: '*' }, { username: ciGroup(host, '.*'), password: '*', hostname: '*', port: '*' }]
-      : [{ username: '', password: '', hostname: ciGroup(host), port: more(port) }, { username: ciGroup(host), password: more(port), hostname: '*', port: '*' }];
+    auths =
+      port === undefined
+        ? [
+            { username: '', password: '', hostname: ciGroup(host, '.*'), port: '*' },
+            { username: ciGroup(host, '.*'), password: '*', hostname: '*', port: '*' },
+          ]
+        : [
+            { username: '', password: '', hostname: ciGroup(host), port: more(port) },
+            { username: ciGroup(host), password: more(port), hostname: '*', port: '*' },
+          ];
     toks = null;
   } else if (a.endsWith(':*') && a.indexOf('*') === a.length - 1 && tail && !prefix) {
     // Port wildcard `host:*` + path (R36): a literal ':' after the host, then a `*` that may run on into the path. On a
@@ -282,17 +301,29 @@ function compileGlob(p: string): Matcher {
     } else if (a) hp = exactHostPort(a, sm && sm[1] !== '*' ? (sm[1] as string).toLowerCase() : 'https');
     toks = tokenize(tail, names, false);
     if (!hp) return () => null;
-    auths = [{ username: '', password: '', hostname: (prefix ? '{(.*)\\.}?' : '') + (hp.host ? ciGroup(hp.host) : ''), port: hp.port ?? '' }];
+    auths = [
+      {
+        username: '',
+        password: '',
+        hostname: (prefix ? '{(.*)\\.}?' : '') + (hp.host ? ciGroup(hp.host) : ''),
+        port: hp.port ?? '',
+      },
+    ];
   }
 
-  const rests = toks ? pathBranches(toks) : [{ pathname: '*', search: '*', hash: '*', query: undefined, frag: undefined }];
+  const rests = toks
+    ? pathBranches(toks)
+    : [{ pathname: '*', search: '*', hash: '*', query: undefined, frag: undefined }];
   if (auths.length * rests.length > MAX_BRANCHES) throw new PatternError('URL glob has too many wildcards');
   const branches: Branch[] = [];
   for (const au of auths)
     for (const r of rests) {
       let pattern: URLPattern;
       try {
-        pattern = new URLPattern({ protocol, ...au, pathname: r.pathname, search: r.search, hash: r.hash }, { ignoreCase: true });
+        pattern = new URLPattern(
+          { protocol, ...au, pathname: r.pathname, search: r.search, hash: r.hash },
+          { ignoreCase: true },
+        );
       } catch (e) {
         throw new PatternError(`invalid pattern: ${(e as Error).message}`);
       }
@@ -408,6 +439,9 @@ export function patternCaptures(p: string): Set<string> | null {
     throw e;
   }
   const isRegex = p.length >= 2 && p.startsWith('/') && p.lastIndexOf('/') > 0;
-  if (isRegex) return new Set([...p.slice(1, p.lastIndexOf('/')).matchAll(/\(\?<([A-Za-z_$][\w$]*)>/g)].map((m) => m[1] as string));
+  if (isRegex)
+    return new Set(
+      [...p.slice(1, p.lastIndexOf('/')).matchAll(/\(\?<([A-Za-z_$][\w$]*)>/g)].map((m) => m[1] as string),
+    );
   return globParams(p);
 }

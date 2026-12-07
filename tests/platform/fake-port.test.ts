@@ -2,9 +2,21 @@ import { describe, it, expect, vi } from 'vitest';
 import { FakeBookmarkPort, FakeBrowserPort } from '../../src/platform/fake-port';
 import type { TabSnap } from '../../src/core/types';
 
-const tab = (id: number, windowId = 1, over: Partial<TabSnap> = {}): Omit<TabSnap, 'index' | 'groupId'> & Partial<TabSnap> => ({
-  id, windowId, url: `https://x/${id}`, title: `t${id}`, pinned: false, incognito: false,
-  discarded: false, active: false, audible: false, ...over,
+const tab = (
+  id: number,
+  windowId = 1,
+  over: Partial<TabSnap> = {},
+): Omit<TabSnap, 'index' | 'groupId'> & Partial<TabSnap> => ({
+  id,
+  windowId,
+  url: `https://x/${id}`,
+  title: `t${id}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...over,
 });
 const mk = (ids: number[], windowId = 1) => {
   const f = new FakeBrowserPort();
@@ -14,13 +26,20 @@ const mk = (ids: number[], windowId = 1) => {
 };
 const order = (f: FakeBrowserPort, w = 1) => {
   f.assertInvariants();
-  return f.state.tabs.filter((t) => t.windowId === w).sort((a, b) => a.index - b.index).map((t) => t.id);
+  return f.state.tabs
+    .filter((t) => t.windowId === w)
+    .sort((a, b) => a.index - b.index)
+    .map((t) => t.id);
 };
 
 describe('FakeBrowserPort', () => {
   it('addTab assigns contiguous indices and groupId -1', () => {
     const f = mk([10, 11, 12]);
-    expect(f.state.tabs.map((t) => [t.id, t.index, t.groupId])).toEqual([[10, 0, -1], [11, 1, -1], [12, 2, -1]]);
+    expect(f.state.tabs.map((t) => [t.id, t.index, t.groupId])).toEqual([
+      [10, 0, -1],
+      [11, 1, -1],
+      [12, 2, -1],
+    ]);
   });
 
   it('snapshot keeps openerTabId (D5)', async () => {
@@ -32,7 +51,12 @@ describe('FakeBrowserPort', () => {
   it('group assigns new groupId, sets groupId and makes tabs contiguous', async () => {
     const f = mk([1, 2, 3, 4]);
     const gid = await f.group([1, 3], { windowId: 1 });
-    expect(f.state.tabs.filter((t) => t.groupId === gid).map((t) => t.id).sort()).toEqual([1, 3]);
+    expect(
+      f.state.tabs
+        .filter((t) => t.groupId === gid)
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual([1, 3]);
     expect(order(f)).toEqual([1, 3, 2, 4]);
     expect(f.state.groups.map((g) => g.id)).toEqual([gid]);
     const gid2 = await f.group([4], { windowId: 1 });
@@ -148,7 +172,12 @@ describe('FakeBrowserPort', () => {
     expect(f.state.tabs.find((t) => t.id === 1)!.groupId).toBe(-1);
     await f.group([1], { groupId: g, windowId: 2 });
     expect(order(f, 2)).toEqual([8, 9, 1, 3]);
-    expect(f.state.tabs.filter((t) => t.groupId === g).map((t) => t.id).sort()).toEqual([1, 8, 9]);
+    expect(
+      f.state.tabs
+        .filter((t) => t.groupId === g)
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual([1, 8, 9]);
   });
 
   it('group rejects pinned tabs', async () => {

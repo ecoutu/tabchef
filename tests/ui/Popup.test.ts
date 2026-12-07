@@ -11,9 +11,23 @@ import Popup from '../../src/entrypoints/popup/App.svelte';
 let locked: number[];
 let warning: string | undefined;
 let dryRun: boolean;
-type V = { id: string; tab: string; kind: 'list' | 'duplicates' | 'projects'; actions: string[]; count: number; paused?: string; notice?: string };
+type V = {
+  id: string;
+  tab: string;
+  kind: 'list' | 'duplicates' | 'projects';
+  actions: string[];
+  count: number;
+  paused?: string;
+  notice?: string;
+};
 let views: V[];
-const dupView: V = { id: 'duplicates', tab: 'Duplicates', kind: 'duplicates', actions: ['focus', 'close', 'close-all'], count: 0 };
+const dupView: V = {
+  id: 'duplicates',
+  tab: 'Duplicates',
+  kind: 'duplicates',
+  actions: ['focus', 'close', 'close-all'],
+  count: 0,
+};
 const finView: V = { id: 'finished', tab: 'Finished', kind: 'list', actions: ['focus', 'close', 'keep'], count: 1 };
 const listView = (id: string, count = 0): V => ({ id, tab: id.toUpperCase(), kind: 'list', actions: ['focus'], count });
 
@@ -23,25 +37,60 @@ beforeEach(() => {
   warning = undefined;
   dryRun = false;
   views = [dupView];
-  (vi.spyOn(browser.tabs, 'query') as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue([{ id: 5 }]);
+  (vi.spyOn(browser.tabs, 'query') as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue([
+    { id: 5 },
+  ]);
   send.mockReset();
   send.mockImplementation(async (req: { type: string; tabId?: number; viewId?: string }) => {
     switch (req.type) {
-      case 'views.list': return { ok: true, data: views };
-      case 'view.data': return req.viewId === 'duplicates'
-        ? { ok: true, data: { kind: 'duplicates', sets: [], pending: [] } }
-        : { ok: true, data: { kind: 'list', rows: req.viewId === 'finished' ? [{ tabId: 3, windowId: 1, title: 'Callback', url: 'http://localhost/cb', pinned: false, suggested: true, reason: 'Close OAuth callback tabs' }] : [] } };
-      case 'safety.status': return { ok: true, data: { paused: false, locked } };
-      case 'recent.list': return { ok: true, data: [] };
-      case 'config.get': return { ok: true, data: { config: { dryRun }, rev: 'r' } };
-      case 'config.status': return { ok: true, data: warning ? { syncing: false, warning } : { syncing: false } };
-      case 'tab.lock': locked = [...locked, req.tabId!]; return { ok: true, data: null };
-      case 'tab.unlock': locked = locked.filter((x) => x !== req.tabId); return { ok: true, data: null };
-      default: return { ok: true, data: null };
+      case 'views.list':
+        return { ok: true, data: views };
+      case 'view.data':
+        return req.viewId === 'duplicates'
+          ? { ok: true, data: { kind: 'duplicates', sets: [], pending: [] } }
+          : {
+              ok: true,
+              data: {
+                kind: 'list',
+                rows:
+                  req.viewId === 'finished'
+                    ? [
+                        {
+                          tabId: 3,
+                          windowId: 1,
+                          title: 'Callback',
+                          url: 'http://localhost/cb',
+                          pinned: false,
+                          suggested: true,
+                          reason: 'Close OAuth callback tabs',
+                        },
+                      ]
+                    : [],
+              },
+            };
+      case 'safety.status':
+        return { ok: true, data: { paused: false, locked } };
+      case 'recent.list':
+        return { ok: true, data: [] };
+      case 'config.get':
+        return { ok: true, data: { config: { dryRun }, rev: 'r' } };
+      case 'config.status':
+        return { ok: true, data: warning ? { syncing: false, warning } : { syncing: false } };
+      case 'tab.lock':
+        locked = [...locked, req.tabId!];
+        return { ok: true, data: null };
+      case 'tab.unlock':
+        locked = locked.filter((x) => x !== req.tabId);
+        return { ok: true, data: null };
+      default:
+        return { ok: true, data: null };
     }
   });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('Popup', () => {
   it('shows a one-line sync warning when present (I5)', async () => {
@@ -112,8 +161,13 @@ describe('Popup', () => {
     render(Popup);
     await fireEvent.click(await screen.findByRole('button', { name: /More/ }));
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Show C in tab bar' }));
-    await waitFor(() => expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim().charAt(0))).toEqual(['A', 'C']));
-    expect((await browser.storage.local.get('popup.prefs'))['popup.prefs']).toEqual({ visibleCount: 2, tabOrder: ['a', 'c', 'b'] });
+    await waitFor(() =>
+      expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim().charAt(0))).toEqual(['A', 'C']),
+    );
+    expect((await browser.storage.local.get('popup.prefs'))['popup.prefs']).toEqual({
+      visibleCount: 2,
+      tabOrder: ['a', 'c', 'b'],
+    });
   });
 
   it('popup.prefs that cannot be read fall back to the defaults (5 visible)', async () => {
@@ -132,18 +186,31 @@ describe('Popup', () => {
     expect(tab.getAttribute('title')).toBe('Paused: needs access to meet.google.com');
   });
 
-  it('Close group and Undo on a project card refresh the other tabs\' counts (views.list)', async () => {
+  it("Close group and Undo on a project card refresh the other tabs' counts (views.list)", async () => {
     const projView: V = { id: 'projects', tab: 'Projects', kind: 'projects', actions: [], count: 1 };
     views = [projView, { ...dupView, count: 2 }];
-    const card = { id: 'jira:ABC-1', key: 'ABC-1', title: 'ABC-1 · Login fails', status: { name: 'Done', category: 'done', via: 'api' }, done: true,
-      tabs: [{ tabId: 1, windowId: 1, title: 'ABC-1 ticket', url: 'https://acme.atlassian.net/browse/ABC-1' }], linked: [] };
+    const card = {
+      id: 'jira:ABC-1',
+      key: 'ABC-1',
+      title: 'ABC-1 · Login fails',
+      status: { name: 'Done', category: 'done', via: 'api' },
+      done: true,
+      tabs: [{ tabId: 1, windowId: 1, title: 'ABC-1 ticket', url: 'https://acme.atlassian.net/browse/ABC-1' }],
+      linked: [],
+    };
     const base = send.getMockImplementation()!;
     send.mockImplementation(async (req: { type: string }) => {
       switch (req.type) {
-        case 'projects.list': return { ok: true, data: [card] };
-        case 'projects.closeGroup': views = [projView, { ...dupView, count: 0 }]; return { ok: true, data: { closed: 1, skipped: 0, ids: ['rc-1'] } };
-        case 'recent.undo': views = [projView, { ...dupView, count: 2 }]; return { ok: true, data: null };
-        default: return base(req);
+        case 'projects.list':
+          return { ok: true, data: [card] };
+        case 'projects.closeGroup':
+          views = [projView, { ...dupView, count: 0 }];
+          return { ok: true, data: { closed: 1, skipped: 0, ids: ['rc-1'] } };
+        case 'recent.undo':
+          views = [projView, { ...dupView, count: 2 }];
+          return { ok: true, data: null };
+        default:
+          return base(req);
       }
     });
     await browser.storage.local.set({ 'popup.lastTab': 'projects' });
@@ -156,16 +223,25 @@ describe('Popup', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: /Duplicates/ }).textContent).toContain('2'));
   });
 
-  it('#212: the Projects view marks the card holding the popup\'s active tab as current', async () => {
+  it("#212: the Projects view marks the card holding the popup's active tab as current", async () => {
     const projView: V = { id: 'projects', tab: 'Projects', kind: 'projects', actions: [], count: 2 };
     views = [projView];
-    const card = (n: number) => ({ id: `jira:ABC-${n}`, key: `ABC-${n}`, title: `ABC-${n} · Ticket`, done: false,
-      tabs: [{ tabId: n, windowId: 1, title: `ABC-${n} ticket`, url: `https://acme.atlassian.net/browse/ABC-${n}` }], linked: [] });
+    const card = (n: number) => ({
+      id: `jira:ABC-${n}`,
+      key: `ABC-${n}`,
+      title: `ABC-${n} · Ticket`,
+      done: false,
+      tabs: [{ tabId: n, windowId: 1, title: `ABC-${n} ticket`, url: `https://acme.atlassian.net/browse/ABC-${n}` }],
+      linked: [],
+    });
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.list' ? { ok: true, data: [card(4), card(5)] } : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.list' ? { ok: true, data: [card(4), card(5)] } : base(req),
+    );
     await browser.storage.local.set({ 'popup.lastTab': 'projects' });
     render(Popup);
-    const article = async (n: number) => (await screen.findByRole('heading', { name: `ABC-${n} · Ticket` })).closest('article')!;
+    const article = async (n: number) =>
+      (await screen.findByRole('heading', { name: `ABC-${n} · Ticket` })).closest('article')!;
     await waitFor(async () => expect((await article(5)).getAttribute('aria-current')).toBe('true'));
     expect((await article(4)).hasAttribute('aria-current')).toBe(false);
   });
@@ -173,14 +249,23 @@ describe('Popup', () => {
   it('#324: an epic card says how many of its open tickets its linked-PR search left out (plural and singular)', async () => {
     const projView: V = { id: 'projects', tab: 'Projects', kind: 'projects', actions: [], count: 3 };
     views = [projView];
-    const card = (n: number, unsearched?: number) => ({ id: `jira:ABC-${n}`, key: `ABC-${n}`, title: `ABC-${n} · Epic`, done: false,
+    const card = (n: number, unsearched?: number) => ({
+      id: `jira:ABC-${n}`,
+      key: `ABC-${n}`,
+      title: `ABC-${n} · Epic`,
+      done: false,
       tabs: [{ tabId: n, windowId: 1, title: `ABC-${n} ticket`, url: `https://acme.atlassian.net/browse/ABC-${n}` }],
-      linked: [{ url: `https://github.com/acme/api/pull/${n}`, title: `Fix ${n}`, state: 'open' }], ...(unsearched !== undefined && { unsearched }) });
+      linked: [{ url: `https://github.com/acme/api/pull/${n}`, title: `Fix ${n}`, state: 'open' }],
+      ...(unsearched !== undefined && { unsearched }),
+    });
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.list' ? { ok: true, data: [card(4, 13), card(5, 1), card(6)] } : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.list' ? { ok: true, data: [card(4, 13), card(5, 1), card(6)] } : base(req),
+    );
     await browser.storage.local.set({ 'popup.lastTab': 'projects' });
     render(Popup);
-    const article = async (n: number) => (await screen.findByRole('heading', { name: `ABC-${n} · Epic` })).closest('article')!;
+    const article = async (n: number) =>
+      (await screen.findByRole('heading', { name: `ABC-${n} · Epic` })).closest('article')!;
     const plural = (await article(4)).querySelector('.more')!;
     expect(plural.textContent).toBe('13 more tickets not searched');
     // Under the linked PRs.
@@ -191,11 +276,21 @@ describe('Popup', () => {
 
   it('#195: the Finished view lists done projects; Keep there refreshes the popup', async () => {
     views = [dupView, { ...finView, count: 2 }];
-    const project = { id: 'github-issue:acme/web#12', key: 'acme/web#12', title: 'acme/web#12 · Fix login', status: { name: 'Closed', category: 'done', via: 'api' }, tabCount: 2 };
+    const project = {
+      id: 'github-issue:acme/web#12',
+      key: 'acme/web#12',
+      title: 'acme/web#12 · Fix login',
+      status: { name: 'Closed', category: 'done', via: 'api' },
+      tabCount: 2,
+    };
     const base = send.getMockImplementation()!;
     send.mockImplementation(async (req: { type: string; viewId?: string }) => {
-      if (req.type === 'view.data' && req.viewId === 'finished') return { ok: true, data: { kind: 'list', rows: [], projects: [project] } };
-      if (req.type === 'projects.keepDone') { views = [dupView, { ...finView, count: 0 }]; return { ok: true, data: null }; }
+      if (req.type === 'view.data' && req.viewId === 'finished')
+        return { ok: true, data: { kind: 'list', rows: [], projects: [project] } };
+      if (req.type === 'projects.keepDone') {
+        views = [dupView, { ...finView, count: 0 }];
+        return { ok: true, data: null };
+      }
       return base(req);
     });
     await browser.storage.local.set({ 'popup.lastTab': 'finished' });
@@ -206,20 +301,31 @@ describe('Popup', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: /Finished/ }).textContent).toContain('0'));
   });
 
-  it('#157: the Finished row\'s Keep says what it does, as the card\'s does, from its first render: sync on and the project not saved yet', async () => {
+  it("#157: the Finished row's Keep says what it does, as the card's does, from its first render: sync on and the project not saved yet", async () => {
     views = [dupView, { ...finView, count: 1 }];
-    const project = { id: 'github-issue:acme/web#12', key: 'acme/web#12', title: 'acme/web#12 · Fix login', status: { name: 'Closed', category: 'done', via: 'api' }, tabCount: 2 };
+    const project = {
+      id: 'github-issue:acme/web#12',
+      key: 'acme/web#12',
+      title: 'acme/web#12 · Fix login',
+      status: { name: 'Closed', category: 'done', via: 'api' },
+      tabCount: 2,
+    };
     const base = send.getMockImplementation()!;
     send.mockImplementation(async (req: { type: string; viewId?: string }) => {
-      if (req.type === 'view.data' && req.viewId === 'finished') return { ok: true, data: { kind: 'list', rows: [], projects: [project], syncOn: true } };
+      if (req.type === 'view.data' && req.viewId === 'finished')
+        return { ok: true, data: { kind: 'list', rows: [], projects: [project], syncOn: true } };
       return base(req);
     });
     await browser.storage.local.set({ 'popup.lastTab': 'finished' });
     render(Popup);
     // The first render already says it (sync comes with view.data), and no separate projects.sync.status goes out.
     const row = await screen.findByRole('group', { name: 'acme/web#12 · Fix login' });
-    expect(row.querySelector('button[aria-label^="Keep"]')?.getAttribute('aria-label')).toBe('Keep and save to bookmarks acme/web#12 · Fix login');
-    expect(screen.getByRole('button', { name: 'Keep and save to bookmarks acme/web#12 · Fix login' }).textContent).toBe('Keep and save to bookmarks');
+    expect(row.querySelector('button[aria-label^="Keep"]')?.getAttribute('aria-label')).toBe(
+      'Keep and save to bookmarks acme/web#12 · Fix login',
+    );
+    expect(screen.getByRole('button', { name: 'Keep and save to bookmarks acme/web#12 · Fix login' }).textContent).toBe(
+      'Keep and save to bookmarks',
+    );
     expect(send.mock.calls.filter((c) => c[0].type === 'projects.sync.status')).toEqual([]);
   });
 
@@ -241,7 +347,9 @@ describe('Popup', () => {
 describe('Popup live refresh of the list views', () => {
   const calls = (type: string, viewId?: string) =>
     send.mock.calls.filter((c) => c[0].type === type && (viewId === undefined || c[0].viewId === viewId)).length;
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it('the Finished tab re-lists every 5 s while visible (views.list refreshes the done projects), not while hidden', async () => {
     vi.useFakeTimers();
@@ -288,7 +396,9 @@ describe('Popup live refresh of the list views', () => {
     const projView: V = { id: 'projects', tab: 'Projects', kind: 'projects', actions: [], count: 0 };
     views = [projView, finView];
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.list' ? { ok: true, data: [] } : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.list' ? { ok: true, data: [] } : base(req),
+    );
     render(Popup);
     await vi.advanceTimersByTimeAsync(0);
     const lists = calls('views.list');

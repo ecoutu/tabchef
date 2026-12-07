@@ -34,10 +34,15 @@ export class ProgramCache {
     const paused = [...new Set(this.opts.paused?.() ?? [])].sort();
     const key = `${configRev(config)}\n${JSON.stringify(paused)}`;
     if (this.last?.key === key) return this.last.program;
-    const { program, errors } = compileProgram(config, this.opts.builtins ?? builtinRecipes(), { paused: new Set(paused) });
+    const { program, errors } = compileProgram(config, this.opts.builtins ?? builtinRecipes(), {
+      paused: new Set(paused),
+    });
     if (errors.length) {
       const warn = this.opts.warn ?? ((m: string, e: CompileError[]) => console.warn(m, e));
-      warn(`[tabchef] ${errors.length} rule/recipe problem(s) skipped: ${errors.map((e) => `${e.key}: ${e.error}`).join('; ')}`, errors);
+      warn(
+        `[tabchef] ${errors.length} rule/recipe problem(s) skipped: ${errors.map((e) => `${e.key}: ${e.error}`).join('; ')}`,
+        errors,
+      );
     }
     this.last = { key, program };
     this.opts.onCompile?.(program);

@@ -13,7 +13,10 @@ import { staleText } from '../../src/ui/projects-model';
 
 const ID = 'jira-ticket-either:ABC-1';
 const home = (o: Partial<ProjectHomeData> = {}): ProjectHomeData => ({
-  id: ID, key: 'ABC-1', title: 'ABC-1 · Login fails', done: false,
+  id: ID,
+  key: 'ABC-1',
+  title: 'ABC-1 · Login fails',
+  done: false,
   status: { name: 'In Progress', category: 'indeterminate', via: 'api' },
   tabs: [
     { tabId: 1, windowId: 1, title: 'Login fails - Jira', url: 'https://acme.atlassian.net/browse/ABC-1' },
@@ -25,7 +28,13 @@ const home = (o: Partial<ProjectHomeData> = {}): ProjectHomeData => ({
     { title: 'ABC-1', color: 'blue', windowId: 1, tabIds: [2, 1] },
     { title: 'ABC-1', color: 'blue', windowId: 2, tabIds: [3] },
   ],
-  settings: { container: 'group', placement: ['existing', 'current'], join: ['rules', 'manual'], onOpenElsewhere: 'move-and-follow', onSwitchAway: 'unload' },
+  settings: {
+    container: 'group',
+    placement: ['existing', 'current'],
+    join: ['rules', 'manual'],
+    onOpenElsewhere: 'move-and-follow',
+    onSwitchAway: 'unload',
+  },
   recipeName: 'Jira ticket',
   ...o,
 });
@@ -37,19 +46,30 @@ beforeEach(() => {
   send.mockReset();
   send.mockImplementation(async (req: { type: string }) => {
     switch (req.type) {
-      case 'projects.home': return { ok: true, data };
-      case 'projects.closeGroup': case 'projects.closeAndSave': case 'projects.closeAndArchive':
+      case 'projects.home':
+        return { ok: true, data };
+      case 'projects.closeGroup':
+      case 'projects.closeAndSave':
+      case 'projects.closeAndArchive':
         return { ok: true, data: { closed: 3, skipped: 0, ids: ['rc1', 'rc2', 'rc3'] } };
-      case 'projects.openLinked': return { ok: true, data: { tabId: 9 } };
-      case 'projects.reopen': return { ok: true, data: { opened: 1 } };
-      default: return { ok: true, data: null };
+      case 'projects.openLinked':
+        return { ok: true, data: { tabId: 9 } };
+      case 'projects.reopen':
+        return { ok: true, data: { opened: 1 } };
+      default:
+        return { ok: true, data: null };
     }
   });
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const calls = (type: string) => send.mock.calls.map((c) => c[0] as { type: string }).filter((r) => r.type === type);
-const trigger = (m: unknown) => (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger(m);
+const trigger = (m: unknown) =>
+  (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger(m);
 
 describe('Project home (M4 T4)', () => {
   it('asks for this project, and lays out header → tabs by group → linked not open → settings (D4)', async () => {
@@ -72,8 +92,16 @@ describe('Project home (M4 T4)', () => {
     const tabs = await screen.findByRole('region', { name: 'Open tabs' });
     const groups = within(tabs).getAllByRole('list');
     expect(groups).toHaveLength(2);
-    expect(within(groups[0]!).getAllByRole('button').map((b) => b.textContent)).toEqual(['fix login', 'Login fails - Jira']);
-    expect(within(groups[1]!).getAllByRole('button').map((b) => b.textContent)).toEqual(['web']);
+    expect(
+      within(groups[0]!)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['fix login', 'Login fails - Jira']);
+    expect(
+      within(groups[1]!)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['web']);
     expect(within(tabs).getByRole('img', { name: staleText('GitHub') })).toBeTruthy();
     await fireEvent.click(within(groups[1]!).getByRole('button', { name: 'web' }));
     expect(calls('tab.focus')).toEqual([{ type: 'tab.focus', tabId: 3 }]);
@@ -90,7 +118,9 @@ describe('Project home (M4 T4)', () => {
     expect(screen.getByRole('status').textContent).toContain('Closed 3 tabs');
     data = home();
     await fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(calls('recent.undo').map((r) => (r as unknown as { id: string }).id)).toEqual(['rc1', 'rc2', 'rc3']));
+    await waitFor(() =>
+      expect(calls('recent.undo').map((r) => (r as unknown as { id: string }).id)).toEqual(['rc1', 'rc2', 'rc3']),
+    );
     expect(await screen.findByRole('heading', { level: 2, name: 'ABC-1 · Login fails' })).toBeTruthy();
   });
 
@@ -100,7 +130,9 @@ describe('Project home (M4 T4)', () => {
     expect(within(linked).getByText('ABC-1: tests')).toBeTruthy();
     const before = calls('projects.home').length;
     await fireEvent.click(within(linked).getByRole('button', { name: 'Open ABC-1: tests into project' }));
-    expect(calls('projects.openLinked')).toEqual([{ type: 'projects.openLinked', projectId: ID, url: 'https://github.com/acme/api/pull/6' }]);
+    expect(calls('projects.openLinked')).toEqual([
+      { type: 'projects.openLinked', projectId: ID, url: 'https://github.com/acme/api/pull/6' },
+    ]);
     await waitFor(() => expect(calls('projects.home').length).toBe(before + 1));
   });
 
@@ -176,11 +208,22 @@ describe('Project home (M4 T4)', () => {
 });
 
 describe('Project home lifecycle (M4 T9)', () => {
-  const resting = (o: Partial<ProjectHomeData> = {}): ProjectHomeData => home({
-    tabs: [], groups: [], linked: [], keep: true,
-    saved: { at: 1, closed: true, tabs: [{ url: 'https://acme.atlassian.net/browse/ABC-1', title: 'Login fails - Jira' }, { url: 'https://github.com/acme/api/pull/5', title: 'fix login', group: 'ABC-1' }] },
-    ...o,
-  });
+  const resting = (o: Partial<ProjectHomeData> = {}): ProjectHomeData =>
+    home({
+      tabs: [],
+      groups: [],
+      linked: [],
+      keep: true,
+      saved: {
+        at: 1,
+        closed: true,
+        tabs: [
+          { url: 'https://acme.atlassian.net/browse/ABC-1', title: 'Login fails - Jira' },
+          { url: 'https://github.com/acme/api/pull/5', title: 'fix login', group: 'ABC-1' },
+        ],
+      },
+      ...o,
+    });
   const button = (name: string) => screen.queryByRole('button', { name });
 
   it('an open project: Close group, Close and save, Save project; Close and archive only when the ticket is Done by fresh data', async () => {
@@ -213,7 +256,11 @@ describe('Project home lifecycle (M4 T9)', () => {
     data = resting();
     render(ProjectHome, { id: ID });
     const saved = await screen.findByRole('region', { name: 'Saved tabs' });
-    expect(within(saved).getAllByRole('listitem').map((li) => li.textContent?.trim())).toEqual(['Login fails - Jira', 'fix login']);
+    expect(
+      within(saved)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent?.trim()),
+    ).toEqual(['Login fails - Jira', 'fix login']);
     expect(screen.queryByRole('region', { name: 'Open tabs' })).toBeNull();
     expect(button('Close group')).toBeNull();
     expect(button('Close and save')).toBeNull();
@@ -267,7 +314,8 @@ describe('Project home: save a project (#157)', () => {
   const withSync = (enabled: boolean, wanted = enabled): void => {
     const base = send.getMockImplementation()!;
     send.mockImplementation(async (req: { type: string }) =>
-      req.type === 'projects.sync.status' ? { ok: true, data: { enabled, wanted } } : base(req));
+      req.type === 'projects.sync.status' ? { ok: true, data: { enabled, wanted } } : base(req),
+    );
   };
   const shown = async (name: string): Promise<HTMLElement> => {
     await screen.findByRole('heading', { level: 2, name: 'ABC-1 · Login fails' });
@@ -336,9 +384,14 @@ describe('Project home: save a project (#157)', () => {
 
   it('a failed sync status read keeps the last known wording instead of switching to sync off', async () => {
     vi.useFakeTimers();
-    let status: { ok: true; data: { enabled: boolean; wanted: boolean } } | { ok: false; error: string } = { ok: true, data: { enabled: true, wanted: true } };
+    let status: { ok: true; data: { enabled: boolean; wanted: boolean } } | { ok: false; error: string } = {
+      ok: true,
+      data: { enabled: true, wanted: true },
+    };
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.sync.status' ? status : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.sync.status' ? status : base(req),
+    );
     data = home({ keep: true });
     render(ProjectHome, { id: ID });
     await vi.advanceTimersByTimeAsync(0);
@@ -354,7 +407,9 @@ describe('Project home: save a project (#157)', () => {
 
   it('a failed sync status read on the first load reads as sync off', async () => {
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.sync.status' ? { ok: false, error: 'boom' } : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.sync.status' ? { ok: false, error: 'boom' } : base(req),
+    );
     data = home({ keep: false });
     render(ProjectHome, { id: ID });
     expect(await shown('Save project')).toBeTruthy();
@@ -365,7 +420,8 @@ describe('Project home: save a project (#157)', () => {
     let enabled = true;
     const base = send.getMockImplementation()!;
     send.mockImplementation(async (req: { type: string }) =>
-      req.type === 'projects.sync.status' ? { ok: true, data: { enabled, wanted: enabled } } : base(req));
+      req.type === 'projects.sync.status' ? { ok: true, data: { enabled, wanted: enabled } } : base(req),
+    );
     data = home({ keep: true });
     render(ProjectHome, { id: ID });
     await vi.advanceTimersByTimeAsync(0);
@@ -397,7 +453,14 @@ describe('Project home: save a project (#157)', () => {
 
   it('an archived project offers neither button nor badge', async () => {
     withSync(true);
-    data = home({ tabs: [], groups: [], linked: [], keep: true, archivedAt: 5, saved: { at: 1, tabs: [{ url: 'https://a.example/', title: 'A' }] } });
+    data = home({
+      tabs: [],
+      groups: [],
+      linked: [],
+      keep: true,
+      archivedAt: 5,
+      saved: { at: 1, tabs: [{ url: 'https://a.example/', title: 'A' }] },
+    });
     render(ProjectHome, { id: ID });
     await screen.findByText(/^Archived/);
     expect(button('Remove from bookmarks')).toBeNull();
@@ -408,7 +471,14 @@ describe('Project home: save a project (#157)', () => {
 
 describe('Project home fix round 1 (M4 T9)', () => {
   const resting = (o: Partial<ProjectHomeData> = {}): ProjectHomeData => {
-    const { settings: _s, ...d } = home({ tabs: [], groups: [], linked: [], keep: true, saved: { at: 1, tabs: [{ url: 'https://a.example/', title: 'A' }] }, ...o });
+    const { settings: _s, ...d } = home({
+      tabs: [],
+      groups: [],
+      linked: [],
+      keep: true,
+      saved: { at: 1, tabs: [{ url: 'https://a.example/', title: 'A' }] },
+      ...o,
+    });
     void _s;
     return d as ProjectHomeData;
   };
@@ -419,7 +489,9 @@ describe('Project home fix round 1 (M4 T9)', () => {
     expect(await screen.findByRole('region', { name: 'Saved tabs' })).toBeTruthy();
     const note = screen.getByText(/is turned off/);
     expect(note.textContent).toContain('Manual projects');
-    expect(within(note).getByRole('link', { name: 'Recipes' }).getAttribute('href')).toBe('#/recipes?open=manual-project');
+    expect(within(note).getByRole('link', { name: 'Recipes' }).getAttribute('href')).toBe(
+      '#/recipes?open=manual-project',
+    );
     expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
     expect(screen.queryByText('Settings')).toBeNull();

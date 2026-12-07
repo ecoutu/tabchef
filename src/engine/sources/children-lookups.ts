@@ -21,10 +21,18 @@ import type { HierarchyHooks } from './hierarchy-lookups';
  */
 export const TREE_PAGE_CAP = 10;
 
-type Read = { ok: true; issues: JiraIssue[] } | { ok: false; kind: ConnErrorKind; retryAt?: number; sso?: { org: string; url: string }; untrusted?: true };
+type Read =
+  | { ok: true; issues: JiraIssue[] }
+  | { ok: false; kind: ConnErrorKind; retryAt?: number; sso?: { org: string; url: string }; untrusted?: true };
 
 /** Every page of the children of `parents` (`withSelf`: the parent too), within `pages` (decremented per request). */
-async function children(parents: string[], site: string, send: (req: ApiRequest) => Promise<ApiResult | undefined>, pages: { left: number }, withSelf = false): Promise<Read> {
+async function children(
+  parents: string[],
+  site: string,
+  send: (req: ApiRequest) => Promise<ApiResult | undefined>,
+  pages: { left: number },
+  withSelf = false,
+): Promise<Read> {
   const issues: JiraIssue[] = [];
   let token: string | undefined;
   do {
@@ -40,7 +48,11 @@ async function children(parents: string[], site: string, send: (req: ApiRequest)
 }
 
 /** The tree under `epic`: its children, then their children; each issue once, the epic left out. */
-async function readTree(epic: string, site: string, send: (req: ApiRequest) => Promise<ApiResult | undefined>): Promise<Read> {
+async function readTree(
+  epic: string,
+  site: string,
+  send: (req: ApiRequest) => Promise<ApiResult | undefined>,
+): Promise<Read> {
   const pages = { left: TREE_PAGE_CAP };
   const top = await children([epic], site, send, pages, true);
   if (!top.ok) return top;
@@ -48,7 +60,10 @@ async function readTree(epic: string, site: string, send: (req: ApiRequest) => P
   // session (or no browse permission), never "no children".
   if (top.issues.length === 0) return { ok: false, kind: 'unauthorized', untrusted: true };
   const out = new Map(top.issues.filter((i) => i.key !== epic).map((i) => [i.key, i]));
-  for (const batch of chunks([...out.keys()].filter((k) => KEY_RE.test(k)), SOURCE_QUERIES['jira.children'].batch)) {
+  for (const batch of chunks(
+    [...out.keys()].filter((k) => KEY_RE.test(k)),
+    SOURCE_QUERIES['jira.children'].batch,
+  )) {
     if (pages.left <= 0) break;
     const sub = await children(batch, site, send, pages);
     if (!sub.ok) return sub;
@@ -65,7 +80,11 @@ async function readTree(epic: string, site: string, send: (req: ApiRequest) => P
  * `unauthorized` fetch that also sends one GET /myself, whose 401 flags the connection needs-reauth (as fetchIssues).
  * Undefined without a site, for a key the service cannot look up, or with no tree known yet.
  */
-export async function epicTree(epic: string, h: HierarchyHooks, send: (req: ApiRequest) => Promise<ApiResult | undefined>): Promise<JiraIssue[] | undefined> {
+export async function epicTree(
+  epic: string,
+  h: HierarchyHooks,
+  send: (req: ApiRequest) => Promise<ApiResult | undefined>,
+): Promise<JiraIssue[] | undefined> {
   const { site, now } = h;
   if (!site || !KEY_RE.test(epic)) return undefined;
   const key = cacheKey('jira', 'jira.children', issueId(site, epic));
@@ -82,7 +101,11 @@ export async function epicTree(epic: string, h: HierarchyHooks, send: (req: ApiR
     h.cache.fail(key, r.kind, detailOf(r), now, undefined, true);
     return known;
   }
-  const tree = r.issues.map((i): JiraIssue => ({ key: i.key, url: i.url, ...(i.statusCategory && { statusCategory: i.statusCategory }) }));
+  const tree = r.issues.map((i): JiraIssue => ({
+    key: i.key,
+    url: i.url,
+    ...(i.statusCategory && { statusCategory: i.statusCategory }),
+  }));
   h.cache.put(key, { data: tree, via: 'api', fetchedAt: now, final: false, stale: false }, now);
   return tree;
 }

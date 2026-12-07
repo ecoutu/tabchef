@@ -15,12 +15,15 @@ import { fail, ok, type HandlerShared } from './shared';
 async function compileDraft(cfg: Config, d: NonNullable<HandlerDeps['preview']>): Promise<Program> {
   const first = compileProgram(cfg, d.builtins).program;
   const paused = new Set<string>();
-  if (d.permissions) for (const [k, n] of Object.entries(first.needs)) if (!(await d.permissions.check(n)).ok) paused.add(k);
+  if (d.permissions)
+    for (const [k, n] of Object.entries(first.needs)) if (!(await d.permissions.check(n)).ok) paused.add(k);
   return paused.size ? compileProgram(cfg, d.builtins, { paused }).program : first;
 }
 
 export async function runPreview(
-  req: Extract<Request, { type: 'preview.change' }>, d: NonNullable<HandlerDeps['preview']>, { deps, now }: Pick<HandlerShared, 'deps' | 'now'>,
+  req: Extract<Request, { type: 'preview.change' }>,
+  d: NonNullable<HandlerDeps['preview']>,
+  { deps, now }: Pick<HandlerShared, 'deps' | 'now'>,
 ): Promise<Response> {
   const v = validateConfig(req.config);
   if (!v.ok) return fail('invalid config', v.errors);
@@ -43,7 +46,11 @@ export async function runPreview(
   // against the current Program and the engine's context. Moves: the rule's share of what Save would do; rules above
   // it still get their tabs first, so a rule they fully catch moves none. Closes: what the rule would close.
   const only = req.only;
-  const cfg: Config = { ...v.config, dryRun: false, rules: v.config.rules.map((r) => (userKey(r.id) === only ? { ...r, enabled: true, dryRun: false } : r)) };
+  const cfg: Config = {
+    ...v.config,
+    dryRun: false,
+    rules: v.config.rules.map((r) => (userKey(r.id) === only ? { ...r, enabled: true, dryRun: false } : r)),
+  };
   const p = await compileDraft(cfg, d);
   if (!p.rules.some((r) => r.key === only)) return fail('unknown rule');
   const after: Program = { ...p, rules: p.rules.map((r) => (r.key === only ? { ...r, dryRun: false } : r)) };

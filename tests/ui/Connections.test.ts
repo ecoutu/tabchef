@@ -26,9 +26,17 @@ let request: ReturnType<typeof vi.fn>;
 let granted: boolean;
 
 const gh = (o: Partial<ConnectionDef> = {}): ConnectionDef => ({ ...builtinConnectionDefs().github, ...o });
-const st = (o: Partial<ConnectionStatus> = {}): ConnectionStatus => ({ id: 'github', state: 'not-configured', ssoRequired: [], scopes: [], ...o });
+const st = (o: Partial<ConnectionStatus> = {}): ConnectionStatus => ({
+  id: 'github',
+  state: 'not-configured',
+  ssoRequired: [],
+  scopes: [],
+  ...o,
+});
 /** Queues replies for a request type (the last one repeats). */
-const reply = (type: string, ...r: unknown[]) => { replies[type] = r; };
+const reply = (type: string, ...r: unknown[]) => {
+  replies[type] = r;
+};
 const flush = () => vi.advanceTimersByTimeAsync(0);
 const sent = (type: string) => send.mock.calls.map(([r]) => r as { type: string }).filter((r) => r.type === type);
 
@@ -39,7 +47,10 @@ beforeEach(() => {
   status = [st()];
   replies = {};
   granted = true;
-  request = vi.fn((p: unknown) => { log.push(`request ${JSON.stringify(p)}`); return Promise.resolve(granted); });
+  request = vi.fn((p: unknown) => {
+    log.push(`request ${JSON.stringify(p)}`);
+    return Promise.resolve(granted);
+  });
   (browser.permissions as unknown as { request: typeof request }).request = request;
   send.mockReset();
   send.mockImplementation(async (req: { type: string }) => {
@@ -64,12 +75,26 @@ async function open(props: { config?: Config | null } = {}) {
 describe('Connections page', () => {
   it('names the repositories whose pull requests the GitHub connection cannot read, with what fixes it', async () => {
     status = [st({ state: 'ok' })];
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'connections.list'
-      ? { ok: true, data: { defs, status, unreadable: [{ repo: 'acme/api', error: 'not-found' }, { repo: 'acme/web', error: 'sso-required' }] } }
-      : { ok: true, data: null }));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'connections.list'
+        ? {
+            ok: true,
+            data: {
+              defs,
+              status,
+              unreadable: [
+                { repo: 'acme/api', error: 'not-found' },
+                { repo: 'acme/web', error: 'sso-required' },
+              ],
+            },
+          }
+        : { ok: true, data: null },
+    );
     await open();
     const card = screen.getByRole('region', { name: 'GitHub' });
-    const note = within(card).getByText(/cannot read pull requests in/).closest('p')!;
+    const note = within(card)
+      .getByText(/cannot read pull requests in/)
+      .closest('p')!;
     expect(note.textContent).toContain('acme/api');
     expect(note.textContent).toContain('acme/web');
     expect(note.textContent).toMatch(/install the Tabchef GitHub App|personal access token/);
@@ -83,21 +108,27 @@ describe('Connections page', () => {
 
   it('says why GitHub issue data is missing when the GitHub App lacks the Issues permission, with where to accept it', async () => {
     status = [st({ state: 'ok' })];
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'connections.list'
-      ? { ok: true, data: { defs, status, missingIssues: true } }
-      : { ok: true, data: null }));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'connections.list'
+        ? { ok: true, data: { defs, status, missingIssues: true } }
+        : { ok: true, data: null },
+    );
     await open({ config: withIssueRecipe(true) });
     const card = screen.getByRole('region', { name: 'GitHub' });
-    const note = within(card).getByText(/can't read GitHub issues yet/).closest('p')!;
+    const note = within(card)
+      .getByText(/can't read GitHub issues yet/)
+      .closest('p')!;
     expect(note.textContent).toContain('Issues (read-only) permission');
     expect(within(note).getByRole('link').getAttribute('href')).toBe('https://github.com/settings/installations');
   });
 
   it('no Issues permission note while the GitHub issue projects recipe is off (or the config is not loaded yet)', async () => {
     status = [st({ state: 'ok' })];
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'connections.list'
-      ? { ok: true, data: { defs, status, missingIssues: true } }
-      : { ok: true, data: null }));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'connections.list'
+        ? { ok: true, data: { defs, status, missingIssues: true } }
+        : { ok: true, data: null },
+    );
     for (const config of [withIssueRecipe(false), null]) {
       await open({ config });
       expect(screen.getByRole('region', { name: 'GitHub' })).toBeTruthy();
@@ -156,7 +187,9 @@ describe('Connections page', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
     await flush();
     expect(sent('connections.github.start')).toEqual([]);
-    expect(screen.getByRole('alert').textContent).toContain('Tabchef needs access to github.com and api.github.com to connect GitHub.');
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Tabchef needs access to github.com and api.github.com to connect GitHub.',
+    );
   });
 
   it('a failed start shows its error', async () => {
@@ -169,10 +202,12 @@ describe('Connections page', () => {
 
   it('polls on the interval: pending → slow-down (longer interval) → done (list reloaded)', async () => {
     reply('connections.github.start', { ok: true, data: START });
-    reply('connections.github.poll',
+    reply(
+      'connections.github.poll',
       { ok: true, data: { state: 'pending', interval: 5 } },
       { ok: true, data: { state: 'slow-down', interval: 10 } },
-      { ok: true, data: { state: 'done' } });
+      { ok: true, data: { state: 'done' } },
+    );
     await open();
     await fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
     await flush();
@@ -233,7 +268,11 @@ describe('Connections page', () => {
   });
 
   it('personal access token: a password input; Save sends setToken and clears the field; an error is shown', async () => {
-    reply('connections.setToken', { ok: false, error: 'GitHub rejected this token (401)' }, { ok: true, data: st({ state: 'ok' }) });
+    reply(
+      'connections.setToken',
+      { ok: false, error: 'GitHub rejected this token (401)' },
+      { ok: true, data: st({ state: 'ok' }) },
+    );
     await open();
     const form = screen.getByText('Use a personal access token instead').closest('details')!;
     expect(form.textContent).toContain('Fine-grained token (recommended)');
@@ -280,7 +319,9 @@ describe('Connections page', () => {
     await flush();
     expect(sent('connections.setToken')).toEqual([]);
     expect(input.value).toBe('');
-    expect(screen.getByRole('alert').textContent).toBe('Tabchef needs access to github.com and api.github.com to connect GitHub. Paste the token again to retry.');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Tabchef needs access to github.com and api.github.com to connect GitHub. Paste the token again to retry.',
+    );
     expect(document.body.innerHTML).not.toContain(PAT);
   });
 
@@ -386,7 +427,12 @@ describe('Connections page', () => {
 
   it('T7 fix: a permission prompt answered after the page closed sends no start', async () => {
     let answer!: (v: boolean) => void;
-    request.mockImplementation(() => new Promise<boolean>((res) => { answer = res; }));
+    request.mockImplementation(
+      () =>
+        new Promise<boolean>((res) => {
+          answer = res;
+        }),
+    );
     const r = await open();
     await fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
     r.unmount();
@@ -447,7 +493,10 @@ describe('Connections page', () => {
   it('a connections.changed broadcast reloads the list', async () => {
     await open();
     status = [st({ state: 'needs-reauth' })];
-    await (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({ type: 'connections.changed', id: 'github' });
+    await (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({
+      type: 'connections.changed',
+      id: 'github',
+    });
     await flush();
     expect(screen.getByText('Sign in to GitHub again')).toBeTruthy();
   });
@@ -466,7 +515,10 @@ describe('Connections page: Jira', () => {
   const SCOPED_HOSTS = ['https://acme.atlassian.net/*', 'https://api.atlassian.com/*'];
   const SITE_HOSTS = ['https://acme.atlassian.net/*'];
   const js = (o: Partial<ConnectionStatus> = {}): ConnectionStatus => st({ id: 'jira', ...o });
-  const jd = (mode: 'scoped' | 'classic' | 'session', o: Partial<NonNullable<ConnectionDef['jira']>> = {}): ConnectionDef => {
+  const jd = (
+    mode: 'scoped' | 'classic' | 'session',
+    o: Partial<NonNullable<ConnectionDef['jira']>> = {},
+  ): ConnectionDef => {
     const d = jiraDef(SITE, mode, mode === 'scoped' ? '00000000-0000-4000-8000-000000000000' : undefined);
     return { ...d, jira: { ...d.jira!, ...(mode !== 'session' && { email: EMAIL }), ...o } };
   };
@@ -477,7 +529,8 @@ describe('Connections page: Jira', () => {
     await fireEvent.input(field('Atlassian account email'), { target: { value: o.email ?? EMAIL } });
     await fireEvent.input(field('API token'), { target: { value: o.token ?? JTOKEN } });
     if (o.classic) await fireEvent.click(field('Classic API token'));
-    if (o.expiry !== undefined) await fireEvent.input(field('Token expiry (optional)'), { target: { value: o.expiry } });
+    if (o.expiry !== undefined)
+      await fireEvent.input(field('Token expiry (optional)'), { target: { value: o.expiry } });
   }
   const connect = () => fireEvent.click(card().getByRole('button', { name: 'Connect Jira' }));
 
@@ -495,7 +548,9 @@ describe('Connections page: Jira', () => {
     expect(field('Scoped API token — recommended').checked).toBe(true);
     expect(field('Classic API token').type).toBe('radio');
     expect(field('Token expiry (optional)').type).toBe('date');
-    expect(card().getByRole('button', { name: 'Use my browser session instead (read-only, best effort)' })).toBeTruthy();
+    expect(
+      card().getByRole('button', { name: 'Use my browser session instead (read-only, best effort)' }),
+    ).toBeTruthy();
     const create = card().getByRole('link', { name: /Create a token/ }) as HTMLAnchorElement;
     expect(create.href).toBe('https://id.atlassian.com/manage-profile/security/api-tokens');
     expect(card().queryByRole('button', { name: 'Disconnect' })).toBeNull();
@@ -504,8 +559,13 @@ describe('Connections page: Jira', () => {
 
   it('help: scopes, where to create tokens, why the expiry, and what session mode is', async () => {
     await open();
-    const tips = [...document.querySelectorAll('section[aria-labelledby="conn-jira"] [role="tooltip"], section[aria-labelledby="conn-jira"] .help-tip')]
-      .map((e) => e.textContent).join(' ');
+    const tips = [
+      ...document.querySelectorAll(
+        'section[aria-labelledby="conn-jira"] [role="tooltip"], section[aria-labelledby="conn-jira"] .help-tip',
+      ),
+    ]
+      .map((e) => e.textContent)
+      .join(' ');
     expect(tips).toContain('read:jira-work');
     expect(tips).toContain('read:jira-user');
     expect(tips).toContain('https://id.atlassian.com/manage-profile/security/api-tokens');
@@ -523,7 +583,14 @@ describe('Connections page: Jira', () => {
     expect(field('API token').value).toBe('');
     await flush();
     expect(log.slice(0, 2)).toEqual([`request ${JSON.stringify({ origins: SCOPED_HOSTS })}`, 'connections.setToken']);
-    expect(sent('connections.setToken')).toEqual([{ type: 'connections.setToken', id: 'jira', token: JTOKEN, jira: { site: SITE, email: EMAIL, tokenKind: 'scoped' } }]);
+    expect(sent('connections.setToken')).toEqual([
+      {
+        type: 'connections.setToken',
+        id: 'jira',
+        token: JTOKEN,
+        jira: { site: SITE, email: EMAIL, tokenKind: 'scoped' },
+      },
+    ]);
     expect(screen.getByRole('status').textContent).toContain('Connected to Jira.');
     expect(document.body.innerHTML).not.toContain(JTOKEN);
   });
@@ -537,7 +604,14 @@ describe('Connections page: Jira', () => {
     expect(request).toHaveBeenCalledWith({ origins: SITE_HOSTS });
     await flush();
     const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
-    expect(sent('connections.setToken')).toEqual([{ type: 'connections.setToken', id: 'jira', token: JTOKEN, jira: { site: SITE, email: EMAIL, tokenKind: 'classic', expiresAt: end } }]);
+    expect(sent('connections.setToken')).toEqual([
+      {
+        type: 'connections.setToken',
+        id: 'jira',
+        token: JTOKEN,
+        jira: { site: SITE, email: EMAIL, tokenKind: 'classic', expiresAt: end },
+      },
+    ]);
   });
 
   it.each([
@@ -563,7 +637,9 @@ describe('Connections page: Jira', () => {
     await connect();
     await flush();
     expect(sent('connections.setToken')).toEqual([]);
-    expect(screen.getByRole('alert').textContent).toContain('Tabchef needs access to acme.atlassian.net and api.atlassian.com to connect Jira.');
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Tabchef needs access to acme.atlassian.net and api.atlassian.com to connect Jira.',
+    );
   });
 
   it('a rejected token shows its error', async () => {
@@ -581,7 +657,9 @@ describe('Connections page: Jira', () => {
     await open();
     await fireEvent.input(field('Jira site'), { target: { value: SITE } });
     log = [];
-    await fireEvent.click(card().getByRole('button', { name: 'Use my browser session instead (read-only, best effort)' }));
+    await fireEvent.click(
+      card().getByRole('button', { name: 'Use my browser session instead (read-only, best effort)' }),
+    );
     expect(request).toHaveBeenCalledWith({ origins: SITE_HOSTS });
     await flush();
     expect(log.slice(0, 2)).toEqual([`request ${JSON.stringify({ origins: SITE_HOSTS })}`, 'connections.setSession']);
@@ -590,16 +668,22 @@ describe('Connections page: Jira', () => {
 
   it('browser session with an invalid site or a denied permission: nothing sent', async () => {
     await open();
-    await fireEvent.click(card().getByRole('button', { name: 'Use my browser session instead (read-only, best effort)' }));
+    await fireEvent.click(
+      card().getByRole('button', { name: 'Use my browser session instead (read-only, best effort)' }),
+    );
     await flush();
     expect(request).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toContain('Enter your Jira site, like your-site.atlassian.net.');
     granted = false;
     await fireEvent.input(field('Jira site'), { target: { value: SITE } });
-    await fireEvent.click(card().getByRole('button', { name: 'Use my browser session instead (read-only, best effort)' }));
+    await fireEvent.click(
+      card().getByRole('button', { name: 'Use my browser session instead (read-only, best effort)' }),
+    );
     await flush();
     expect(sent('connections.setSession')).toEqual([]);
-    expect(screen.getByRole('alert').textContent).toContain('Tabchef needs access to acme.atlassian.net to connect Jira.');
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Tabchef needs access to acme.atlassian.net to connect Jira.',
+    );
   });
 
   it('connected (scoped token): site, mode, email, last used, Test, Disconnect and the revoke link; no form', async () => {
@@ -612,7 +696,9 @@ describe('Connections page: Jira', () => {
     expect(card().getByText('Scoped token')).toBeTruthy();
     expect(card().getByText(EMAIL)).toBeTruthy();
     expect(card().getByText('just now')).toBeTruthy();
-    expect((card().getByRole('link', { name: 'Revoke on Atlassian' }) as HTMLAnchorElement).href).toBe('https://id.atlassian.com/manage-profile/security/api-tokens');
+    expect((card().getByRole('link', { name: 'Revoke on Atlassian' }) as HTMLAnchorElement).href).toBe(
+      'https://id.atlassian.com/manage-profile/security/api-tokens',
+    );
     expect(card().queryByRole('button', { name: 'Connect Jira' })).toBeNull();
     await fireEvent.click(card().getByRole('button', { name: 'Test connection' }));
     await flush();
@@ -669,7 +755,10 @@ describe('Connections page: Jira', () => {
     await fireEvent.click(card().getByRole('button', { name: 'Grant access' }));
     expect(request).toHaveBeenCalledWith({ origins: ['https://api.atlassian.com/*'] });
     await flush();
-    expect(log).toEqual([`request ${JSON.stringify({ origins: ['https://api.atlassian.com/*'] })}`, 'connections.list']);
+    expect(log).toEqual([
+      `request ${JSON.stringify({ origins: ['https://api.atlassian.com/*'] })}`,
+      'connections.list',
+    ]);
     expect(sent('connections.setToken')).toEqual([]);
   });
 });

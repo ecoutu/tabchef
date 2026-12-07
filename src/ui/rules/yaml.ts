@@ -16,7 +16,8 @@ const unescapePointer = (s: string): string => s.replace(/~1/g, '/').replace(/~0
 
 /** Line of the deepest node along a JSON pointer (map keys point at the key's line). */
 function lineOfPath(doc: ReturnType<typeof parseDocument>, segs: string[], lc: LineCounter): number {
-  const lineOf = (n: YamlNode | null | undefined): number | undefined => (n?.range ? lc.linePos(n.range[0]).line : undefined);
+  const lineOf = (n: YamlNode | null | undefined): number | undefined =>
+    n?.range ? lc.linePos(n.range[0]).line : undefined;
   let node: unknown = doc.contents;
   let line = lineOf(doc.contents as YamlNode) ?? 1;
   for (const seg of segs) {
@@ -43,9 +44,16 @@ export function yamlToRule(s: string): YamlRuleResult {
   const lc = new LineCounter();
   const doc = parseDocument(s, { lineCounter: lc, prettyErrors: false, uniqueKeys: true });
   if (doc.errors.length) {
-    return { ok: false, errors: doc.errors.map((e) => ({ line: lc.linePos(e.pos[0]).line, message: e.message.split('\n')[0]! })) };
+    return {
+      ok: false,
+      errors: doc.errors.map((e) => ({ line: lc.linePos(e.pos[0]).line, message: e.message.split('\n')[0]! })),
+    };
   }
-  if (!isMap(doc.contents)) return { ok: false, errors: [{ line: 1, message: 'A rule must be a mapping (id, name, enabled, match, actions)' }] };
+  if (!isMap(doc.contents))
+    return {
+      ok: false,
+      errors: [{ line: 1, message: 'A rule must be a mapping (id, name, enabled, match, actions)' }],
+    };
   const r = validateRule(doc.toJS({ maxAliasCount: 100 }));
   const user = r.ok ? userRuleProblems(r.rule) : []; // EG-R20: a user rule never carries rollUp
   const v = r.ok && user.length ? { ok: false as const, errors: user } : r;
@@ -53,7 +61,11 @@ export function yamlToRule(s: string): YamlRuleResult {
   return {
     ok: false,
     errors: v.errors.map((p) => {
-      const segs = p.path.split('/').slice(1).filter((x) => x !== '').map(unescapePointer);
+      const segs = p.path
+        .split('/')
+        .slice(1)
+        .filter((x) => x !== '')
+        .map(unescapePointer);
       const extra = /additional propert(?:y|ies): (\S+)/.exec(p.message)?.[1];
       const at = p.path === '/' || p.path === '' ? '' : `${p.path.slice(1)}: `;
       return { line: lineOfPath(doc, extra ? [...segs, extra] : segs, lc), message: `${at}${p.message}` };

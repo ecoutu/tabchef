@@ -13,14 +13,27 @@
   let error = $state('');
 
   const nameOf = (key: string): string => view?.rules.find((r) => r.key === key)?.name ?? key;
-  const KIND: Record<string, string> = { group: 'group', dedupe: 'duplicates', close: 'close', showInView: 'view', assignProject: 'project' };
+  const KIND: Record<string, string> = {
+    group: 'group',
+    dedupe: 'duplicates',
+    close: 'close',
+    showInView: 'view',
+    assignProject: 'project',
+  };
   const kinds = (ks: string[]): string => ks.map((k) => KIND[k] ?? k).join(', ');
-  const lost = (e: ExplainEntry): [string, string][] => Object.entries(e.lostTo).filter((x): x is [string, string] => typeof x[1] === 'string');
+  const lost = (e: ExplainEntry): [string, string][] =>
+    Object.entries(e.lostTo).filter((x): x is [string, string] => typeof x[1] === 'string');
 
   async function load(): Promise<void> {
-    if (!Number.isInteger(tabId)) { error = 'Unknown tab.'; return; }
+    if (!Number.isInteger(tabId)) {
+      error = 'Unknown tab.';
+      return;
+    }
     const r = await send({ type: 'explain.tab', tabId });
-    if (r.ok) { view = r.data; error = ''; } else error = r.error;
+    if (r.ok) {
+      view = r.data;
+      error = '';
+    } else error = r.error;
   }
   onMount(load);
 </script>
@@ -32,7 +45,9 @@
     <div class="tab">
       <span class="title">{view.tab.title || view.tab.url}</span>
       <span class="meta">{view.tab.url}</span>
-      <span class="meta">{view.tab.groupTitle !== undefined ? `In group "${view.tab.groupTitle}"` : 'Not in a group'} · tab {view.tab.id}</span>
+      <span class="meta">
+        {view.tab.groupTitle !== undefined ? `In group "${view.tab.groupTitle}"` : 'Not in a group'} · tab {view.tab.id}
+      </span>
     </div>
     <button type="button" onclick={load}>Refresh</button>
     {#if view.rules.length === 0}
@@ -67,18 +82,74 @@
 </section>
 
 <style>
-  h2 { font-size: 15px; margin: 0 0 8px; }
-  .tab { display: flex; flex-direction: column; margin-bottom: 8px; }
-  .title { overflow-wrap: anywhere; }
-  .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-  ol { padding: 0; margin: 10px 0 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-  li { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 6px 8px; }
-  li.inactive { opacity: 0.7; }
-  .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .key { color: var(--muted); font-size: 11px; font-family: monospace; }
-  .won { color: var(--accent); font-size: 12px; }
-  .lost { font-size: 12px; }
-  .chip { display: inline-block; border: 1px solid var(--border); background: var(--hover); color: var(--muted); border-radius: 8px; padding: 0 6px; font-size: 11px; }
-  .empty { color: var(--muted); }
-  .err { color: var(--danger); }
+  h2 {
+    font-size: 15px;
+    margin: 0 0 8px;
+  }
+  .tab {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 8px;
+  }
+  .title {
+    overflow-wrap: anywhere;
+  }
+  .meta {
+    color: var(--muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  ol {
+    padding: 0;
+    margin: 10px 0 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+  li.inactive {
+    opacity: 0.7;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .key {
+    color: var(--muted);
+    font-size: 11px;
+    font-family: monospace;
+  }
+  .won {
+    color: var(--accent);
+    font-size: 12px;
+  }
+  .lost {
+    font-size: 12px;
+  }
+  .chip {
+    display: inline-block;
+    border: 1px solid var(--border);
+    background: var(--hover);
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .empty {
+    color: var(--muted);
+  }
+  .err {
+    color: var(--danger);
+  }
 </style>

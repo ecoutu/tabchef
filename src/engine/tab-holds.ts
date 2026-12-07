@@ -42,10 +42,13 @@ export class TabHolds {
     const left = this.left(tabId);
     if (left <= 0) return false;
     if (!this.timers.has(tabId)) {
-      this.timers.set(tabId, setTimeout(() => {
-        this.timers.delete(tabId);
-        this.onExpired();
-      }, left));
+      this.timers.set(
+        tabId,
+        setTimeout(() => {
+          this.timers.delete(tabId);
+          this.onExpired();
+        }, left),
+      );
     }
     return true;
   }

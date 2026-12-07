@@ -7,8 +7,18 @@ import { programOf } from '../../helpers/config';
 // Effective settings of the default program: the github-prs recipe supplies the PR urlTransform.
 const s = (o: Partial<DedupeSettings> = {}): DedupeSettings => ({ ...programOf(defaultConfig()).dedupe, ...o });
 const tab = (id: number, url: string, o: Partial<TabSnap> = {}): TabSnap => ({
-  id, windowId: 1, index: id, url, title: `t${id}`, pinned: false, groupId: -1, incognito: false,
-  discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  index: id,
+  url,
+  title: `t${id}`,
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 const PR = 'https://github.com/acme/api/pull/123';
 
@@ -62,8 +72,9 @@ describe('findDuplicate', () => {
   it('incognito excluded unless includeIncognito', () => {
     expect(findDuplicate(tab(2, PR), [tab(1, PR, { incognito: true })], s())).toBeNull();
     expect(findDuplicate(tab(2, PR, { incognito: true }), [tab(1, PR)], s())).toBeNull();
-    expect(findDuplicate(tab(2, PR), [tab(1, PR, { incognito: true })], s({ includeIncognito: true }))?.existing.id)
-      .toBe(1);
+    expect(
+      findDuplicate(tab(2, PR), [tab(1, PR, { incognito: true })], s({ includeIncognito: true }))?.existing.id,
+    ).toBe(1);
   });
 
   it('scope same-window only considers the candidate window', () => {
@@ -101,7 +112,9 @@ describe('findDuplicate: Tab Deduper parity (T18)', () => {
   it('matchTitle: true makes the same URL with different titles not duplicates', () => {
     const u = 'https://a.com/x';
     expect(findDuplicate(tab(2, u, { title: 'B' }), [tab(1, u, { title: 'A' })], s({ matchTitle: true }))).toBeNull();
-    expect(findDuplicate(tab(2, u, { title: 'A' }), [tab(1, u, { title: 'A' })], s({ matchTitle: true }))?.existing.id).toBe(1);
+    expect(
+      findDuplicate(tab(2, u, { title: 'A' }), [tab(1, u, { title: 'A' })], s({ matchTitle: true }))?.existing.id,
+    ).toBe(1);
     expect(findDuplicate(tab(2, u, { title: 'B' }), [tab(1, u, { title: 'A' })], s())?.existing.id).toBe(1);
   });
 
@@ -115,7 +128,13 @@ describe('findDuplicate: Tab Deduper parity (T18)', () => {
     const u = 'https://github.com/acme/x';
     const diff = (st: DedupeSettings, o?: { matchTitle?: boolean }) =>
       findDuplicate(tab(2, u, { title: 'B' }), [tab(1, u, { title: 'A' })], st, o)?.existing.id ?? null;
-    const ov = s({ matchTitle: true, titleOverrides: [{ pattern: 'github.com/acme*', matchTitle: false }, { pattern: 'github.com/*', matchTitle: true }] });
+    const ov = s({
+      matchTitle: true,
+      titleOverrides: [
+        { pattern: 'github.com/acme*', matchTitle: false },
+        { pattern: 'github.com/*', matchTitle: true },
+      ],
+    });
     expect(diff(ov)).toBe(1); // override beats the global setting
     expect(diff(ov, { matchTitle: true })).toBe(1); // ...and the per-rule setting
     expect(diff(s({ matchTitle: false }), { matchTitle: true })).toBeNull(); // per-rule beats global
@@ -127,12 +146,20 @@ describe('findDuplicate: Tab Deduper parity (T18)', () => {
 describe('findDuplicateSets', () => {
   it('groups 3 copies into one set, oldest first, sorted by size', () => {
     const tabs = [
-      tab(7, `${PR}/files`), tab(3, PR), tab(5, `${PR}#x`),
-      tab(1, 'https://a.com/'), tab(2, 'https://a.com'),
-      tab(4, 'https://solo.com/'), tab(6, 'chrome://newtab'), tab(8, 'chrome://newtab'),
+      tab(7, `${PR}/files`),
+      tab(3, PR),
+      tab(5, `${PR}#x`),
+      tab(1, 'https://a.com/'),
+      tab(2, 'https://a.com'),
+      tab(4, 'https://solo.com/'),
+      tab(6, 'chrome://newtab'),
+      tab(8, 'chrome://newtab'),
     ];
     const sets = findDuplicateSets(tabs, s());
-    expect(sets.map((x) => x.tabs.map((t) => t.id))).toEqual([[3, 5, 7], [1, 2]]);
+    expect(sets.map((x) => x.tabs.map((t) => t.id))).toEqual([
+      [3, 5, 7],
+      [1, 2],
+    ]);
     expect(sets[0]!.key).toBe(PR);
   });
 
@@ -143,34 +170,63 @@ describe('findDuplicateSets', () => {
   });
 
   it('per-tab dedupe overrides (R25, T17): mode off leaves the tab out; keepFragment keys that tab with its fragment', () => {
-    const tabs = [tab(1, 'https://a.com/x'), tab(2, 'https://a.com/x'), tab(3, 'https://a.com/x#f'), tab(4, 'https://a.com/x#f')];
+    const tabs = [
+      tab(1, 'https://a.com/x'),
+      tab(2, 'https://a.com/x'),
+      tab(3, 'https://a.com/x#f'),
+      tab(4, 'https://a.com/x#f'),
+    ];
     const off = findDuplicateSets(tabs, s(), (t) => (t.id === 2 ? { mode: 'off' } : undefined));
     expect(off.map((x) => x.tabs.map((t) => t.id))).toEqual([[1, 3, 4]]);
     const frag = findDuplicateSets(tabs, s(), (t) => (t.id >= 3 ? { keepFragment: true } : undefined));
-    expect(frag.map((x) => x.tabs.map((t) => t.id))).toEqual([[1, 2], [3, 4]]);
+    expect(frag.map((x) => x.tabs.map((t) => t.id))).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
   });
 
   it('title-aware (T18): same URL with different titles splits into separate sets with distinct keys', () => {
     const u = 'https://a.com/x';
-    const tabs = [tab(1, u, { title: 'A' }), tab(2, u, { title: 'B' }), tab(3, u, { title: 'A' }), tab(4, u, { title: 'B' }), tab(5, u, { title: '' })];
+    const tabs = [
+      tab(1, u, { title: 'A' }),
+      tab(2, u, { title: 'B' }),
+      tab(3, u, { title: 'A' }),
+      tab(4, u, { title: 'B' }),
+      tab(5, u, { title: '' }),
+    ];
     const sets = findDuplicateSets(tabs, s({ matchTitle: true }));
-    expect(sets.map((x) => x.tabs.map((t) => t.id))).toEqual([[1, 3], [2, 4]]);
+    expect(sets.map((x) => x.tabs.map((t) => t.id))).toEqual([
+      [1, 3],
+      [2, 4],
+    ]);
     expect(new Set(sets.map((x) => x.key)).size).toBe(2);
-    expect(findDuplicateSets(tabs, s(), () => ({ matchTitle: true })).map((x) => x.tabs.map((t) => t.id))).toEqual([[1, 3], [2, 4]]);
+    expect(findDuplicateSets(tabs, s(), () => ({ matchTitle: true })).map((x) => x.tabs.map((t) => t.id))).toEqual([
+      [1, 3],
+      [2, 4],
+    ]);
   });
 
   /** Every extra of every set is a findDuplicate of the set's KEPT tab (tabs[0]) under the extra's own override. */
-  const expectExtrasMatchKept = (sets: { tabs: TabSnap[] }[], st: DedupeSettings, ov: (t: TabSnap) => { keepFragment?: boolean; matchTitle?: boolean } | undefined) => {
+  const expectExtrasMatchKept = (
+    sets: { tabs: TabSnap[] }[],
+    st: DedupeSettings,
+    ov: (t: TabSnap) => { keepFragment?: boolean; matchTitle?: boolean } | undefined,
+  ) => {
     for (const x of sets) {
-      for (const t of x.tabs.slice(1)) expect([t.id, findDuplicate(t, [x.tabs[0]!], st, ov(t))?.existing.id]).toEqual([t.id, x.tabs[0]!.id]);
+      for (const t of x.tabs.slice(1))
+        expect([t.id, findDuplicate(t, [x.tabs[0]!], st, ov(t))?.existing.id]).toEqual([t.id, x.tabs[0]!.id]);
     }
   };
 
   it('agrees with findDuplicate pairwise: every extra is a findDuplicate of the kept tab, with its own override', () => {
     const u = 'https://a.com/x';
     const tabs = [
-      tab(1, `${u}#a`, { title: 'A' }), tab(2, `${u}#b`, { title: 'A' }), tab(3, `${u}#a`, { title: 'A' }),
-      tab(4, u, { title: 'C' }), tab(5, u, { title: 'A' }), tab(6, `${u}#b`, { title: 'Z' }),
+      tab(1, `${u}#a`, { title: 'A' }),
+      tab(2, `${u}#b`, { title: 'A' }),
+      tab(3, `${u}#a`, { title: 'A' }),
+      tab(4, u, { title: 'C' }),
+      tab(5, u, { title: 'A' }),
+      tab(6, `${u}#b`, { title: 'Z' }),
     ];
     const st = s({ titleOverrides: [{ pattern: 'a.com/*', matchTitle: true }] });
     const ov = (t: TabSnap) => (t.id % 2 === 0 ? { keepFragment: true } : undefined);
@@ -198,7 +254,12 @@ describe('findDuplicateSets', () => {
 
   it('an unlinked tab can still keep its own set for later tabs', () => {
     const u = 'https://a.com/y';
-    const tabs = [tab(1, u, { title: 'One' }), tab(2, u, { title: 'Two' }), tab(3, u, { title: 'Two' }), tab(4, u, { title: 'Two' })];
+    const tabs = [
+      tab(1, u, { title: 'One' }),
+      tab(2, u, { title: 'Two' }),
+      tab(3, u, { title: 'Two' }),
+      tab(4, u, { title: 'Two' }),
+    ];
     const ov = (t: TabSnap) => (t.id >= 2 ? { matchTitle: true } : undefined);
     const sets = findDuplicateSets(tabs, s(), ov);
     expectExtrasMatchKept(sets, s(), ov);
@@ -208,7 +269,10 @@ describe('findDuplicateSets', () => {
   it('same-window scope: sets with the same URL in two windows get distinct keys', () => {
     const tabs = [tab(1, PR), tab(2, PR), tab(3, PR, { windowId: 2 }), tab(4, PR, { windowId: 2 })];
     const sets = findDuplicateSets(tabs, s({ scope: 'same-window' }));
-    expect(sets.map((x) => x.tabs.map((t) => t.id))).toEqual([[1, 2], [3, 4]]);
+    expect(sets.map((x) => x.tabs.map((t) => t.id))).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
     expect(new Set(sets.map((x) => x.key)).size).toBe(2);
   });
 });

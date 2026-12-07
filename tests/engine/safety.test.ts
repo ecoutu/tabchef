@@ -14,8 +14,16 @@ import { withGroupRules, programOf } from '../helpers/config';
 type NewTab = Omit<TabSnap, 'index' | 'groupId'> & Partial<Pick<TabSnap, 'index' | 'groupId'>>;
 const PR = 'https://github.com/acme/api/pull/1';
 const tab = (id: number, url: string, o: Partial<NewTab> = {}): NewTab => ({
-  id, windowId: 1, url, title: `t${id}`, pinned: false, incognito: false, discarded: false,
-  active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `t${id}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 
 function setup(over: Partial<SafetyDeps> = {}, clock = { t: 1_000_000 }) {
@@ -33,8 +41,19 @@ function setup(over: Partial<SafetyDeps> = {}, clock = { t: 1_000_000 }) {
     createNotification: vi.fn(async () => {}),
   };
   const deps: SafetyDeps = {
-    recentlyClosed, log: { add: (e) => { logs.push(e); } }, schedule, exemptOnce, armExemption, api,
-    bannerFile: '/content-scripts/banner.js', now: () => clock.t, ...over,
+    recentlyClosed,
+    log: {
+      add: (e) => {
+        logs.push(e);
+      },
+    },
+    schedule,
+    exemptOnce,
+    armExemption,
+    api,
+    bannerFile: '/content-scripts/banner.js',
+    now: () => clock.t,
+    ...over,
   };
   const svc = new SafetyService(port, deps);
   return { deps, armExemption, port, svc, recentlyClosed, schedule, exemptOnce, api, logs, clock };
@@ -90,8 +109,11 @@ describe('SafetyService', () => {
       w.port.addTab(tab(1, PR, { windowId: 2 }));
       w.port.addTab(tab(2, PR));
       const h = new DedupeHandler(w.port, async () => programOf(defaultConfig()), {
-        recentlyClosed: w.recentlyClosed, log: new WhyLog(), ask: async () => {},
-        isPaused: () => w.svc.isPaused(), isLocked: (id) => w.svc.isLocked(id),
+        recentlyClosed: w.recentlyClosed,
+        log: new WhyLog(),
+        ask: async () => {},
+        isPaused: () => w.svc.isPaused(),
+        isLocked: (id) => w.svc.isLocked(id),
         beforeDecide: () => w.svc.ready,
       });
       h.recordCreated(2);
@@ -165,7 +187,9 @@ describe('SafetyService', () => {
       await w2.svc.ready;
       expect(w2.svc.lockedTabIds()).toEqual([5]);
       await w2.svc.idle();
-      expect((await browser.storage.local.get('locks')).locks).toEqual([{ url: 'https://b.com/moved', windowId: 1, tabId: 5 }]);
+      expect((await browser.storage.local.get('locks')).locks).toEqual([
+        { url: 'https://b.com/moved', windowId: 1, tabId: 5 },
+      ]);
     });
 
     it('parked records survive mid-session restarts, then attach only in the next browser-start window', async () => {
@@ -185,8 +209,10 @@ describe('SafetyService', () => {
       await w2.svc.idle();
       w2.svc.onTabSeen({ id: 77, url: 'https://b.com/', windowId: 1 });
       expect(w2.svc.isLocked(77)).toBe(false);
-      expect(((await browser.storage.local.get('locks')).locks as { url: string }[]).map((r) => r.url).sort())
-        .toEqual(['https://b.com/', PR]);
+      expect(((await browser.storage.local.get('locks')).locks as { url: string }[]).map((r) => r.url).sort()).toEqual([
+        'https://b.com/',
+        PR,
+      ]);
       // Browser restart: session storage is cleared.
       await browser.storage.session.remove('tabchef.locksAttachStarted');
       clock.t += 60 * 60_000;
@@ -236,7 +262,9 @@ describe('SafetyService', () => {
       expect(w.svc.isLocked(9)).toBe(true);
       w.svc.onTabSeen({ id: 9, url: 'https://x.com/', windowId: 1 });
       await w.svc.idle();
-      expect((await browser.storage.local.get('locks')).locks).toEqual([{ url: 'https://x.com/', windowId: 1, tabId: 9 }]);
+      expect((await browser.storage.local.get('locks')).locks).toEqual([
+        { url: 'https://x.com/', windowId: 1, tabId: 9 },
+      ]);
     });
 
     it('closing a locked tab drops its lock; closing with its window keeps it stored', async () => {
@@ -254,12 +282,17 @@ describe('SafetyService', () => {
 
     it('a locked tab reaches the planner as leaveAlone (not persisted in rt)', async () => {
       const w = setup();
-      const cfg: Config = withGroupRules([{ id: 'a', name: 'a', enabled: true, match: { url: 'https://a.com/**' }, group: { title: 'A', color: 'red' } }]);
+      const cfg: Config = withGroupRules([
+        { id: 'a', name: 'a', enabled: true, match: { url: 'https://a.com/**' }, group: { title: 'A', color: 'red' } },
+      ]);
       w.port.addTab(tab(1, 'https://a.com/1'));
       w.port.addTab(tab(2, 'https://a.com/2'));
       w.svc.lock(1);
       await w.svc.idle();
-      const r = new Reconciler(w.port, async () => programOf(cfg), { extraLeaveAlone: () => w.svc.lockedTabIds(), debounceMs: 0 });
+      const r = new Reconciler(w.port, async () => programOf(cfg), {
+        extraLeaveAlone: () => w.svc.lockedTabIds(),
+        debounceMs: 0,
+      });
       await r.flush();
       expect(w.port.state.tabs.find((t) => t.id === 1)!.groupId).toBe(-1);
       expect(w.port.state.tabs.find((t) => t.id === 2)!.groupId).not.toBe(-1);
@@ -274,8 +307,11 @@ describe('SafetyService', () => {
       w.port.addTab(tab(2, `${PR}/files`));
       w.svc.lock(2);
       const h = new DedupeHandler(w.port, async () => programOf(defaultConfig()), {
-        recentlyClosed: w.recentlyClosed, log: new WhyLog(), ask: async () => {},
-        isPaused: () => w.svc.isPaused(), isLocked: (id) => w.svc.isLocked(id),
+        recentlyClosed: w.recentlyClosed,
+        log: new WhyLog(),
+        ask: async () => {},
+        isPaused: () => w.svc.isPaused(),
+        isLocked: (id) => w.svc.isLocked(id),
       });
       h.recordCreated(2);
       await h.onCandidate(2, `${PR}/files`, 'pending');
@@ -288,8 +324,11 @@ describe('SafetyService', () => {
       w.port.addTab(tab(2, `${PR}/files`));
       w.svc.lock(1);
       const h = new DedupeHandler(w.port, async () => programOf(defaultConfig()), {
-        recentlyClosed: w.recentlyClosed, log: new WhyLog(), ask: async () => {},
-        isPaused: () => false, isLocked: (id) => w.svc.isLocked(id),
+        recentlyClosed: w.recentlyClosed,
+        log: new WhyLog(),
+        ask: async () => {},
+        isPaused: () => false,
+        isLocked: (id) => w.svc.isLocked(id),
       });
       h.recordCreated(2);
       await h.onCandidate(2, `${PR}/files`, 'pending');
@@ -372,12 +411,20 @@ describe('SafetyService', () => {
           w.port.addTab(tab(1, PR, { windowId: 1 }));
           const ask = vi.fn(async () => {});
           const handler = new DedupeHandler(w.port, async () => programOf(cfg), {
-            recentlyClosed: w.recentlyClosed, log: new WhyLog(), ask, isPaused: () => false, isLocked: () => false,
+            recentlyClosed: w.recentlyClosed,
+            log: new WhyLog(),
+            ask,
+            isPaused: () => false,
+            isLocked: () => false,
           });
           const svc = new SafetyService(w.port, {
-            recentlyClosed: w.recentlyClosed, log: new WhyLog(), schedule: () => {},
-            exemptOnce: (id) => handler.exemptOnce(id), armExemption: (u, win) => handler.armExemption(u, win),
-            api: w.api, bannerFile: 'b.js',
+            recentlyClosed: w.recentlyClosed,
+            log: new WhyLog(),
+            schedule: () => {},
+            exemptOnce: (id) => handler.exemptOnce(id),
+            armExemption: (u, win) => handler.armExemption(u, win),
+            api: w.api,
+            bannerFile: 'b.js',
           });
           const inflight: Promise<void>[] = [];
           const orig = w.port.createTab.bind(w.port);
@@ -410,16 +457,32 @@ describe('SafetyService', () => {
 
     it('end-to-end: restoring a closed duplicate is not closed again, then regrouped', async () => {
       const w = setup();
-      const cfg: Config = withGroupRules([{ id: 'gh', name: 'gh', enabled: true, match: { url: 'https://github.com/**' }, group: { title: 'GH', color: 'blue' } }]);
+      const cfg: Config = withGroupRules([
+        {
+          id: 'gh',
+          name: 'gh',
+          enabled: true,
+          match: { url: 'https://github.com/**' },
+          group: { title: 'GH', color: 'blue' },
+        },
+      ]);
       w.port.addTab(tab(1, PR, { windowId: 1 }));
       const handler = new DedupeHandler(w.port, async () => programOf(cfg), {
-        recentlyClosed: w.recentlyClosed, log: new WhyLog(), ask: async () => {},
-        isPaused: () => false, isLocked: () => false,
+        recentlyClosed: w.recentlyClosed,
+        log: new WhyLog(),
+        ask: async () => {},
+        isPaused: () => false,
+        isLocked: () => false,
       });
       const rec = new Reconciler(w.port, async () => programOf(cfg), { debounceMs: 0 });
       const svc = new SafetyService(w.port, {
-        recentlyClosed: w.recentlyClosed, log: new WhyLog(), schedule: (r) => rec.schedule(r),
-        exemptOnce: (id) => handler.exemptOnce(id), armExemption: (u, win) => handler.armExemption(u, win), api: w.api, bannerFile: 'b.js',
+        recentlyClosed: w.recentlyClosed,
+        log: new WhyLog(),
+        schedule: (r) => rec.schedule(r),
+        exemptOnce: (id) => handler.exemptOnce(id),
+        armExemption: (u, win) => handler.armExemption(u, win),
+        api: w.api,
+        bannerFile: 'b.js',
       });
       const id = w.recentlyClosed.add({ ...closedEntry, windowId: 1 });
       await svc.undo(id);
@@ -441,11 +504,18 @@ describe('SafetyService', () => {
   describe('group undo (M3-R84)', () => {
     it('one id undoes every entry of a group close; beforeUndo runs for each entry before its tab is created', async () => {
       const order: string[] = [];
-      const w = setup({ beforeUndo: async (id) => { order.push(`before:${id}`); } });
+      const w = setup({
+        beforeUndo: async (id) => {
+          order.push(`before:${id}`);
+        },
+      });
       const a = w.recentlyClosed.add({ ...closedEntry, url: 'https://a.example/' });
       const b = w.recentlyClosed.add({ ...closedEntry, url: 'https://b.example/' });
       const create = w.port.createTab.bind(w.port);
-      vi.spyOn(w.port, 'createTab').mockImplementation(async (o) => { order.push(`create:${o.url}`); return create(o); });
+      vi.spyOn(w.port, 'createTab').mockImplementation(async (o) => {
+        order.push(`create:${o.url}`);
+        return create(o);
+      });
       expect(groupUndoId([a])).toBe(a);
       await w.svc.undo(groupUndoId([a, b]));
       expect(order).toEqual([`before:${a}`, 'create:https://a.example/', `before:${b}`, 'create:https://b.example/']);
@@ -458,10 +528,18 @@ describe('SafetyService', () => {
       const t = { ...tab(1, PR), groupId: -1, index: 0 } as TabSnap;
       await w.svc.toastGroup(['rc1', 'rc2'], 'Closed 2 tabs of ABC-1 (project-closed).', t);
       expect(w.api.sendMessage).toHaveBeenCalledWith(1, {
-        type: 'banner.show', payload: { kind: 'undo', entryId: groupUndoId(['rc1', 'rc2']), text: 'Closed 2 tabs of ABC-1 (project-closed).' },
+        type: 'banner.show',
+        payload: {
+          kind: 'undo',
+          entryId: groupUndoId(['rc1', 'rc2']),
+          text: 'Closed 2 tabs of ABC-1 (project-closed).',
+        },
       });
       await w.svc.toastGroup(['rc3', 'rc4'], 'x', undefined);
-      expect(w.api.createNotification).toHaveBeenCalledWith(`undo:${groupUndoId(['rc3', 'rc4'])}`, expect.objectContaining({ message: 'x' }));
+      expect(w.api.createNotification).toHaveBeenCalledWith(
+        `undo:${groupUndoId(['rc3', 'rc4'])}`,
+        expect.objectContaining({ message: 'x' }),
+      );
     });
   });
 
@@ -475,7 +553,8 @@ describe('SafetyService', () => {
       await w.svc.toast('rc1', closedEntry, focused());
       expect(w.api.executeScript).toHaveBeenCalledWith(1, '/content-scripts/banner.js');
       expect(w.api.sendMessage).toHaveBeenCalledWith(1, {
-        type: 'banner.show', payload: { kind: 'undo', entryId: 'rc1', text: expect.stringContaining('PR') },
+        type: 'banner.show',
+        payload: { kind: 'undo', entryId: 'rc1', text: expect.stringContaining('PR') },
       });
       expect(w.api.createNotification).not.toHaveBeenCalled();
     });
@@ -486,13 +565,18 @@ describe('SafetyService', () => {
       await w.svc.toast('rc1', closedEntry, focused({ discarded: true }));
       await w.svc.toast('rc2', closedEntry, focused({ frozen: true }));
       expect(w.api.executeScript).not.toHaveBeenCalled();
-      expect(w.api.createNotification).toHaveBeenCalledWith('undo:rc1', expect.objectContaining({ buttons: [{ title: 'Undo' }] }));
+      expect(w.api.createNotification).toHaveBeenCalledWith(
+        'undo:rc1',
+        expect.objectContaining({ buttons: [{ title: 'Undo' }] }),
+      );
       expect(w.api.createNotification).toHaveBeenCalledWith('undo:rc2', expect.anything());
     });
 
     it('notification when the banner is not acked; nothing when no permissions', async () => {
       const w = setup();
-      vi.spyOn(w.port, 'hasPermission').mockImplementation(async (p) => !p.origins && !p.permissions?.includes('scripting'));
+      vi.spyOn(w.port, 'hasPermission').mockImplementation(
+        async (p) => !p.origins && !p.permissions?.includes('scripting'),
+      );
       await w.svc.toast('rc1', closedEntry, focused());
       expect(w.api.createNotification).toHaveBeenCalledTimes(1);
       vi.spyOn(w.port, 'hasPermission').mockResolvedValue(false);
@@ -522,7 +606,10 @@ describe('SafetyService', () => {
 
     it('isActiveFocused: the active tab of the focused window only', () => {
       const w = setup();
-      const windows = [{ id: 1, type: 'normal' as const, focused: true }, { id: 2, type: 'normal' as const, focused: false }];
+      const windows = [
+        { id: 1, type: 'normal' as const, focused: true },
+        { id: 2, type: 'normal' as const, focused: false },
+      ];
       expect(w.svc.isActiveFocused(snap({ active: true }), windows)).toBe(true);
       expect(w.svc.isActiveFocused(snap({ active: false }), windows)).toBe(false);
       expect(w.svc.isActiveFocused(snap({ active: true, windowId: 2 }), windows)).toBe(false);
@@ -532,7 +619,10 @@ describe('SafetyService', () => {
       const w = setup();
       vi.spyOn(w.port, 'hasPermission').mockResolvedValue(true);
       expect(await w.svc.protectedCloseBanner(snap())).toBe(true);
-      expect(w.api.sendMessage).toHaveBeenCalledWith(1, { type: 'banner.show', payload: { kind: 'protected-close', text: 'Close this tab?' } });
+      expect(w.api.sendMessage).toHaveBeenCalledWith(1, {
+        type: 'banner.show',
+        payload: { kind: 'protected-close', text: 'Close this tab?' },
+      });
       w.api.sendMessage.mockResolvedValueOnce(undefined as never);
       expect(await w.svc.protectedCloseBanner(snap())).toBe(false);
       w.api.executeScript.mockRejectedValueOnce(new Error('x'));

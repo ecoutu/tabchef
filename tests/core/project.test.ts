@@ -16,7 +16,11 @@ describe('project facts (src/core/project.json)', () => {
     } catch {
       return; // no git checkout (e.g. a source tarball)
     }
-    const slug = (u: string) => u.replace(/^git@github\.com:/, 'https://github.com/').replace(/\.git$/, '').toLowerCase();
+    const slug = (u: string) =>
+      u
+        .replace(/^git@github\.com:/, 'https://github.com/')
+        .replace(/\.git$/, '')
+        .toLowerCase();
     expect(slug(origin)).toBe(REPO_URL.toLowerCase());
   });
 

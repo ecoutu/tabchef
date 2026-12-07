@@ -28,26 +28,52 @@ function program(): Program {
   return p;
 }
 const tab = (id: number, url: string, o: Partial<TabSnap> = {}) => ({
-  id, windowId: 1, url, title: `T ${url}`, pinned: false, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `T ${url}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 const memoryArea = () => {
   const data = new Map<string, unknown>();
   return {
-    get: vi.fn(async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]))),
-    set: vi.fn(async (items: Record<string, unknown>) => { for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v)); }),
+    get: vi.fn(async (k: string | string[]) =>
+      Object.fromEntries(
+        (Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]),
+      ),
+    ),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v));
+    }),
   };
 };
 
 /** The engine's storage.session seam (background.ts): get returns the value. */
 const sessionArea = () => {
   const m = new Map<string, unknown>();
-  return { get: async (k: string) => structuredClone(m.get(k)), set: async (k: string, v: unknown) => { m.set(k, structuredClone(v)); } };
+  return {
+    get: async (k: string) => structuredClone(m.get(k)),
+    set: async (k: string, v: unknown) => {
+      m.set(k, structuredClone(v));
+    },
+  };
 };
 
 /** `o` shares the browser, the project store and storage.session with an earlier harness: a worker restart. */
 function harness(o: { f?: FakeBrowserPort; store?: ProjectStore; session?: ReturnType<typeof sessionArea> } = {}) {
   const p = program();
-  const f = o.f ?? (() => { const x = new FakeBrowserPort(); x.addWindow(1, { focused: true }); return x; })();
+  const f =
+    o.f ??
+    (() => {
+      const x = new FakeBrowserPort();
+      x.addWindow(1, { focused: true });
+      return x;
+    })();
   const store = o.store ?? new ProjectStore(memoryArea());
   const session = o.session ?? sessionArea();
   const rc = new RecentlyClosed();
@@ -56,22 +82,45 @@ function harness(o: { f?: FakeBrowserPort; store?: ProjectStore; session?: Retur
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
   let r: Reconciler;
   const svc = new ProjectService({
-    store, port: f, getProgram: async () => p,
-    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(), hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }), queueHierarchy: async () => true },
-    facts: { get: () => undefined }, log: { add: () => {} }, recentlyClosed: rc,
-    safety: { isProtected: (t) => t.pinned || locked.has(t.id) }, state: () => r.liveState(), schedule: vi.fn(), now: () => NOW,
+    store,
+    port: f,
+    getProgram: async () => p,
+    sources: {
+      factsFor: () => undefined,
+      issues: async () => new Map(),
+      linkedFor: async () => new Map(),
+      jiraSite: async () => undefined,
+      githubIssues: async () => new Map(),
+      hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }),
+      queueHierarchy: async () => true,
+    },
+    facts: { get: () => undefined },
+    log: { add: () => {} },
+    recentlyClosed: rc,
+    safety: { isProtected: (t) => t.pinned || locked.has(t.id) },
+    state: () => r.liveState(),
+    schedule: vi.fn(),
+    now: () => NOW,
     session,
   });
   r = new Reconciler(f, async () => p, { projects: svc, now: () => NOW, log: { add: () => {} } });
   const safety = new SafetyService(f, {
-    recentlyClosed: rc, log: { add: () => {} }, schedule: () => {}, exemptOnce: () => {}, armExemption: () => () => {},
+    recentlyClosed: rc,
+    log: { add: () => {} },
+    schedule: () => {},
+    exemptOnce: () => {},
+    armExemption: () => () => {},
     api: { executeScript: async () => {}, sendMessage: async () => ({ ok: true }), createNotification: async () => {} },
-    bannerFile: 'b.js', now: () => NOW,
+    bannerFile: 'b.js',
+    now: () => NOW,
     // As background.ts wires them.
     beforeUndo: (entryId) => svc.onUndo(entryId),
-    onUndone: (tabId, url, closedTabId) => { if (closedTabId !== undefined) binds.push(svc.bindUndone(closedTabId, tabId, url)); },
+    onUndone: (tabId, url, closedTabId) => {
+      if (closedTabId !== undefined) binds.push(svc.bindUndone(closedTabId, tabId, url));
+    },
   });
-  const groupOf = (id: number | undefined) => f.state.groups.find((g) => g.id === f.state.tabs.find((t) => t.id === id)?.groupId)?.title;
+  const groupOf = (id: number | undefined) =>
+    f.state.groups.find((g) => g.id === f.state.tabs.find((t) => t.id === id)?.groupId)?.title;
   const tabAt = (url: string) => f.state.tabs.filter((t) => t.url === url).map((t) => t.id);
   /** Undo `id` (one entry or a groupUndoId), as the toast or Recently closed does; then the reconciler's pass. */
   const undo = async (id: string): Promise<void> => {
@@ -80,10 +129,23 @@ function harness(o: { f?: FakeBrowserPort; store?: ProjectStore; session?: Retur
     await r.flush();
   };
   /** What CloseExecutor.close, DedupeHandler, the popup's Close duplicates and a popup view close do: add the entry, close. */
-  const tabchefCloses = async (t: number, reason: string, extra: Partial<RecentlyClosedInput> = {}): Promise<string> => {
+  const tabchefCloses = async (
+    t: number,
+    reason: string,
+    extra: Partial<RecentlyClosedInput> = {},
+  ): Promise<string> => {
     const s = f.state.tabs.find((x) => x.id === t)!;
     const groupTitle = f.state.groups.find((g) => g.id === s.groupId)?.title;
-    const id = rc.add({ url: s.url!, title: s.title, windowId: s.windowId, tabId: t, reason, at: NOW, ...(groupTitle && { groupTitle }), ...extra });
+    const id = rc.add({
+      url: s.url!,
+      title: s.title,
+      windowId: s.windowId,
+      tabId: t,
+      reason,
+      at: NOW,
+      ...(groupTitle && { groupTitle }),
+      ...extra,
+    });
     await f.closeTab(t);
     await r.flush();
     return id;
@@ -103,7 +165,9 @@ async function taxes(h: ReturnType<typeof harness>): Promise<string> {
 }
 
 describe('#150: undo rejoins a Manual project for every Tabchef close', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('control: undo of a Close group that closed every tab rejoins', async () => {
     const h = harness();
@@ -161,7 +225,11 @@ describe('#150: undo rejoins a Manual project for every Tabchef close', () => {
     const id = await h.svc.create(MANUAL, 'Taxes', [1, 2, 3]);
     await h.r.flush();
     // In tab-bar order: the restored tabs come back after C.
-    const saved = async () => (await h.store.list()).find((x) => x.id === id)?.saved?.tabs.map((t) => t.url).sort();
+    const saved = async () =>
+      (await h.store.list())
+        .find((x) => x.id === id)
+        ?.saved?.tabs.map((t) => t.url)
+        .sort();
     const before = await saved();
     expect(before).toEqual([A, B, C]);
     h.locked.add(3);
@@ -183,7 +251,7 @@ describe('#150: undo rejoins a Manual project for every Tabchef close', () => {
     expect((await h.store.list()).find((x) => x.id === id)!.manual.map((m) => m.tabId)).toEqual([...h.tabAt(A), 2]);
   });
 
-  it('undo of a tab that joined Taxes at another of its pages binds that page\'s entry; the old-page entry keeps no id', async () => {
+  it("undo of a tab that joined Taxes at another of its pages binds that page's entry; the old-page entry keeps no id", async () => {
     const h = harness();
     const id = await taxes(h);
     const DOCS = 'https://docs.example/page';
@@ -196,12 +264,21 @@ describe('#150: undo rejoins a Manual project for every Tabchef close', () => {
     await h.undo(groupUndoId(ids));
     const [docs, b] = [h.tabAt(DOCS)[0], h.tabAt(B)[0]];
     const manual = (await h.store.list()).find((x) => x.id === id)!.manual.map((m) => [m.url, m.tabId]);
-    expect({ g: [docs, b].map(h.groupOf), manual }).toEqual({ g: ['Taxes', 'Taxes'], manual: [[A, undefined], [B, b], [DOCS, docs]] });
+    expect({ g: [docs, b].map(h.groupOf), manual }).toEqual({
+      g: ['Taxes', 'Taxes'],
+      manual: [
+        [A, undefined],
+        [B, b],
+        [DOCS, docs],
+      ],
+    });
   });
 });
 
 describe('#150: ProjectService.bindUndone', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('binds only the entry that held the closed tab, at that URL, without bumping updatedAt', async () => {
     const h = harness();
@@ -216,7 +293,11 @@ describe('#150: ProjectService.bindUndone', () => {
     await h.svc.bindUndone(1, 20, A);
     await h.r.flush();
     const p = (await h.store.list()).find((x) => x.id === id)!;
-    expect({ ids: p.manual.map((m) => m.tabId), updatedAt: p.updatedAt, group: h.groupOf(20) }).toEqual({ ids: [20, 2], updatedAt, group: 'Taxes' });
+    expect({ ids: p.manual.map((m) => m.tabId), updatedAt: p.updatedAt, group: h.groupOf(20) }).toEqual({
+      ids: [20, 2],
+      updatedAt,
+      group: 'Taxes',
+    });
   });
 
   it('binds nothing while the closed tab id is open again', async () => {
@@ -263,6 +344,10 @@ describe('#150: ProjectService.bindUndone', () => {
     await h.svc.bindUndone(2, 20, A);
     await h.r.flush();
     const ids = async (pid: string) => (await h.store.list()).find((x) => x.id === pid)!.manual.map((m) => m.tabId);
-    expect({ taxes: await ids(taxesId), other: await ids(otherId), group: h.groupOf(20) }).toEqual({ taxes: [1], other: [20], group: 'Other' });
+    expect({ taxes: await ids(taxesId), other: await ids(otherId), group: h.groupOf(20) }).toEqual({
+      taxes: [1],
+      other: [20],
+      group: 'Other',
+    });
   });
 });

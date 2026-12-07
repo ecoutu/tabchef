@@ -4,7 +4,17 @@ import type { Config, DedupeMode, GroupColor, GroupRule } from '../types';
 import type { Rule } from '../lang/types';
 import { userKey } from './migrate';
 
-const COLORS = new Set<string>(['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'] satisfies GroupColor[]);
+const COLORS = new Set<string>([
+  'grey',
+  'blue',
+  'red',
+  'yellow',
+  'green',
+  'pink',
+  'purple',
+  'cyan',
+  'orange',
+] satisfies GroupColor[]);
 const RULE_KEYS = new Set(['id', 'name', 'enabled', 'match', 'actions']);
 const GROUP_KEYS = new Set(['title', 'color', 'collapsed', 'sortGroups', 'strict', 'merge']);
 const onlyKeys = (o: object, allowed: Set<string>): boolean => Object.keys(o).every((k) => allowed.has(k));
@@ -24,8 +34,15 @@ export function asGroupRule(r: Rule): GroupRule | null {
   const d = dedupes[0]?.dedupe;
   if (d && !onlyKeys(d, new Set(['mode']))) return null;
   return {
-    id: r.id, name: r.name, enabled: r.enabled, match: { url: r.match.url },
-    group: { title: g.title, color: g.color as GroupColor, ...(g.collapsed !== undefined && { collapsed: g.collapsed }) },
+    id: r.id,
+    name: r.name,
+    enabled: r.enabled,
+    match: { url: r.match.url },
+    group: {
+      title: g.title,
+      color: g.color as GroupColor,
+      ...(g.collapsed !== undefined && { collapsed: g.collapsed }),
+    },
     ...(g.sortGroups !== undefined && { sortGroups: g.sortGroups }),
     ...(d?.mode !== undefined && { dedupe: d.mode as DedupeMode }),
     ...(g.strict !== undefined && { strict: g.strict }),
@@ -39,7 +56,10 @@ export function orderedUserRules(c: Config): Rule[] {
   const out: Rule[] = [];
   for (const k of c.order) {
     const r = byKey.get(k);
-    if (r) { out.push(r); byKey.delete(k); }
+    if (r) {
+      out.push(r);
+      byKey.delete(k);
+    }
   }
   return [...out, ...byKey.values()];
 }

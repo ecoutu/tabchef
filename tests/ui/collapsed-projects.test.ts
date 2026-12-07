@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
-  allCollapsed, collapseIds, COLLAPSED_PROJECTS_KEY, expandIds, parseCollapsed, pruneCollapsed, sameIds,
+  allCollapsed,
+  collapseIds,
+  COLLAPSED_PROJECTS_KEY,
+  expandIds,
+  parseCollapsed,
+  pruneCollapsed,
+  sameIds,
 } from '../../src/ui/collapsed-projects';
 
 describe('collapsed projects (#151)', () => {

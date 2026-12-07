@@ -15,7 +15,11 @@ export const GITHUB_ISSUE_PAGE = {
   selectors: {
     // The header state label: data-status "issueOpened" / "issueClosed" / "issueClosedNotPlanned", text "Open" /
     // "Closed" / "Closed as not planned".
-    state: [{ selector: '[data-testid="header-state"]' }, { selector: 'span[data-status^="issue"]' }, { selector: '[data-status^="issue"]', attr: 'data-status' }],
+    state: [
+      { selector: '[data-testid="header-state"]' },
+      { selector: 'span[data-status^="issue"]' },
+      { selector: '[data-status^="issue"]', attr: 'data-status' },
+    ],
   },
   parse: parseIssuePage,
   /** The GithubIssueInfo key each field's extract value is. */
@@ -29,9 +33,13 @@ const CLOSED_RE = /^(closed|completed|not planned|duplicate|issueclosed)\b|^issu
  * The issue's state fields in the watch's page.facts extracts (key `adapter:github.issuePage.state`). `{}` for a
  * missing or unrecognized label, so a page that is not read never claims a state.
  */
-export function parseIssuePage(extracts: Record<string, string>): Partial<Pick<GithubIssueInfo, 'status' | 'statusCategory'>> {
+export function parseIssuePage(
+  extracts: Record<string, string>,
+): Partial<Pick<GithubIssueInfo, 'status' | 'statusCategory'>> {
   const k = adapterKey(GITHUB_ISSUE_PAGE.id, 'state');
-  const s = cleanText(Object.hasOwn(extracts, k) ? extracts[k] : undefined)?.toLowerCase().replace(/^status:\s*/, '');
+  const s = cleanText(Object.hasOwn(extracts, k) ? extracts[k] : undefined)
+    ?.toLowerCase()
+    .replace(/^status:\s*/, '');
   if (s === undefined) return {};
   if (OPEN_RE.test(s)) return { status: 'Open', statusCategory: 'new' };
   return CLOSED_RE.test(s) ? { status: 'Closed', statusCategory: 'done' } : {};

@@ -27,8 +27,11 @@ export function reorderRules(c: Config, from: number, to: number): Config {
 export function addRule(c: Config, partial: Partial<GroupRule> = {}): Config {
   const id = sanitizeRuleId(crypto.randomUUID(), new Set(c.rules.map((r) => r.id)));
   const g: GroupRule = {
-    id, name: 'New rule', enabled: true,
-    match: { url: '' }, group: { title: 'New group', color: 'blue' },
+    id,
+    name: 'New rule',
+    enabled: true,
+    match: { url: '' },
+    group: { title: 'New group', color: 'blue' },
     ...partial,
   };
   const rule = groupRuleToRule(g, id);
@@ -47,15 +50,28 @@ export function updateRule(c: Config, id: string, patch: Partial<GroupRule>): Co
 
 export function removeRule(c: Config, id: string): Config {
   const out = { ...c, rules: c.rules.filter((r) => r.id !== id), order: c.order.filter((k) => k !== userKey(id)) };
-  return c.sections ? { ...out, sections: c.sections.map((s) => (s.rules.includes(id) ? { ...s, rules: s.rules.filter((x) => x !== id) } : s)) } : out;
+  return c.sections
+    ? {
+        ...out,
+        sections: c.sections.map((s) => (s.rules.includes(id) ? { ...s, rules: s.rules.filter((x) => x !== id) } : s)),
+      }
+    : out;
 }
 
 /** Replaces user rule `id` with `rule` (from the YAML view); a new id renames its `order` key. */
-export function replaceRule(c: Config, id: string, rule: Rule): { ok: true; config: Config } | { ok: false; error: string } {
-  if (rule.id !== id && c.rules.some((r) => r.id === rule.id)) return { ok: false, error: `Another rule already has id "${rule.id}"` };
+export function replaceRule(
+  c: Config,
+  id: string,
+  rule: Rule,
+): { ok: true; config: Config } | { ok: false; error: string } {
+  if (rule.id !== id && c.rules.some((r) => r.id === rule.id))
+    return { ok: false, error: `Another rule already has id "${rule.id}"` };
   const rules = c.rules.map((r) => (r.id === id ? rule : r));
   const order = c.order.map((k) => (k === userKey(id) ? userKey(rule.id) : k));
   const out = { ...c, rules, order };
-  if (rule.id !== id && c.sections) out.sections = c.sections.map((s) => (s.rules.includes(id) ? { ...s, rules: s.rules.map((x) => (x === id ? rule.id : x)) } : s));
+  if (rule.id !== id && c.sections)
+    out.sections = c.sections.map((s) =>
+      s.rules.includes(id) ? { ...s, rules: s.rules.map((x) => (x === id ? rule.id : x)) } : s,
+    );
   return { ok: true, config: out };
 }

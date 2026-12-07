@@ -19,7 +19,11 @@ export interface ProjectServiceDeps {
   port: Pick<BrowserPort, 'snapshot' | 'createTab' | 'closeTab' | 'ungroup'>;
   getProgram: () => Promise<Program>;
   /** `treeOf` (#324): without it an epic's card searches its member keys only. */
-  sources: Pick<SourceService, 'factsFor' | 'issues' | 'linkedFor' | 'jiraSite' | 'githubIssues' | 'hierarchy' | 'queueHierarchy'> & Partial<Pick<SourceService, 'treeOf'>>;
+  sources: Pick<
+    SourceService,
+    'factsFor' | 'issues' | 'linkedFor' | 'jiraSite' | 'githubIssues' | 'hierarchy' | 'queueHierarchy'
+  > &
+    Partial<Pick<SourceService, 'treeOf'>>;
   facts: Pick<PageFacts, 'get'>;
   log: WhyLog;
   recentlyClosed: Pick<RecentlyClosed, 'add'>;
@@ -50,7 +54,11 @@ export interface ProjectServiceDeps {
 }
 
 export interface Resolved {
-  program: Program; defs: ProjectDef[]; projects: Project[]; assignments: Map<number, ProjectAssignment>; held: Map<string, number[]>;
+  program: Program;
+  defs: ProjectDef[];
+  projects: Project[];
+  assignments: Map<number, ProjectAssignment>;
+  held: Map<string, number[]>;
   /** Run's heldTabIds: the tab ids stored manual entries hold (tombstoned and archived ones included). */
   heldTabIds: ReadonlySet<number>;
 }
@@ -92,6 +100,12 @@ export class ProjectContext {
   }
 }
 
-export function log(ctx: ProjectContext, tabId: number, detail: string, ruleId?: string, action = 'project-join'): void {
+export function log(
+  ctx: ProjectContext,
+  tabId: number,
+  detail: string,
+  ruleId?: string,
+  action = 'project-join',
+): void {
   ctx.deps.log.add({ tabId, ...(ruleId !== undefined && { ruleId }), action, detail, at: ctx.now() });
 }

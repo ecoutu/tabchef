@@ -3,7 +3,10 @@
 
 export type AdapterId = 'github.prPage' | 'github.issuePage' | 'jira.issuePage';
 /** One CSS selector the watch content script reads: the element's text, or the attribute `attr`. */
-export interface AdapterSelector { selector: string; attr?: string }
+export interface AdapterSelector {
+  selector: string;
+  attr?: string;
+}
 
 export interface Adapter {
   id: AdapterId;

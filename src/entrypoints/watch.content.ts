@@ -9,6 +9,11 @@ export default defineContentScript({
     if (w.__tabchefWatch) return; // injected twice: keep the single watcher
     w.__tabchefWatch = true;
     // runtime.id is undefined once the extension was reloaded or updated under this page (the context is invalidated).
-    startPageWatch({ doc: document, win: window, send: (m) => browser.runtime.sendMessage(m), alive: () => browser.runtime?.id !== undefined });
+    startPageWatch({
+      doc: document,
+      win: window,
+      send: (m) => browser.runtime.sendMessage(m),
+      alive: () => browser.runtime?.id !== undefined,
+    });
   },
 });

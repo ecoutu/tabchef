@@ -23,7 +23,10 @@ export const ERROR_RETRY_KEY = 'sources.retry';
 /** Minutes before each retry; Chrome's shortest alarm is 30 s. */
 export const ERROR_RETRY_STEPS = [0.5, 1, 2, 4] as const;
 
-interface ConnState { id: string; state: ConnectionState }
+interface ConnState {
+  id: string;
+  state: ConnectionState;
+}
 interface Outage {
   /** The connections in error it retries for. */
   ids: string[];

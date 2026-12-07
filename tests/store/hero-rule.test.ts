@@ -25,7 +25,13 @@ function yamlBlock(md: string, after = ''): unknown {
 
 const demo = GROUP_RULES[0]!;
 /** The demo rule as the Rules page shows it (screenshot 1): the store's capture saves it through the e2e helper's shape. */
-const shown: Rule = groupRuleToRule({ id: demo.id, name: demo.title, enabled: true, match: { url: demo.url }, group: { title: demo.title, color: demo.color } });
+const shown: Rule = groupRuleToRule({
+  id: demo.id,
+  name: demo.title,
+  enabled: true,
+  match: { url: demo.url },
+  group: { title: demo.title, color: demo.color },
+});
 const excerpt = { match: shown.match, actions: shown.actions };
 
 describe('the rule up front', () => {
@@ -47,9 +53,12 @@ describe('the rule up front', () => {
     expect(parse(smallTileRule(demo))).toEqual(excerpt);
   });
 
-  it('is the small tile\'s two lines that the launch copy quotes', () => {
+  it("is the small tile's two lines that the launch copy quotes", () => {
     const launch = read('docs/launch.md');
-    const section = launch.slice(launch.indexOf('## The rule up front'), launch.indexOf('\n## ', launch.indexOf('## The rule up front') + 3));
+    const section = launch.slice(
+      launch.indexOf('## The rule up front'),
+      launch.indexOf('\n## ', launch.indexOf('## The rule up front') + 3),
+    );
     for (const line of smallTileRule(demo).split('\n')) expect(section).toContain(`\`${line}\``);
   });
 
@@ -65,11 +74,16 @@ describe('the rule up front', () => {
     const at = (text: string, indent = '') => {
       const i = text.indexOf(`${indent}${lines[0]}\n`);
       expect(i, `the excerpt is missing from:\n${text.slice(0, 200)}`).toBeGreaterThanOrEqual(0);
-      return text.slice(i).split('\n').slice(0, lines.length).map((l) => l.slice(indent.length));
+      return text
+        .slice(i)
+        .split('\n')
+        .slice(0, lines.length)
+        .map((l) => l.slice(indent.length));
     };
     expect(at(description)).toEqual(lines);
     const launch = read('docs/launch.md');
-    const section = (h: string) => launch.slice(launch.indexOf(`## ${h}`), launch.indexOf('\n## ', launch.indexOf(`## ${h}`) + 3));
+    const section = (h: string) =>
+      launch.slice(launch.indexOf(`## ${h}`), launch.indexOf('\n## ', launch.indexOf(`## ${h}`) + 3));
     expect(at(section('Social post'))).toEqual(lines);
     expect(at(section('Longer social post'))).toEqual(lines);
     // HN shows lines indented by two spaces as code.

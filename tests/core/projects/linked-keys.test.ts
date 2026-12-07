@@ -9,8 +9,9 @@ const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => `
 
 describe('linkedSearchKeys', () => {
   it('the epic first, then the members, then the other open children; each key once', () => {
-    expect(linkedSearchKeys('E-1', ['E-3', 'E-1', 'E-9', 'E-3'], [open('E-2'), open('E-3'), open('E-4'), open('E-2')]))
-      .toEqual({ keys: ['E-1', 'E-3', 'E-9', 'E-2', 'E-4'], unsearched: 0 });
+    expect(
+      linkedSearchKeys('E-1', ['E-3', 'E-1', 'E-9', 'E-3'], [open('E-2'), open('E-3'), open('E-4'), open('E-2')]),
+    ).toEqual({ keys: ['E-1', 'E-3', 'E-9', 'E-2', 'E-4'], unsearched: 0 });
   });
 
   it('skips the done children, and does not count them as unsearched', () => {
@@ -49,11 +50,16 @@ describe('linkedSearchKeys', () => {
 
 describe('searchKeysOf', () => {
   it('with a tree, the tree search (capped)', () => {
-    expect(searchKeysOf('E-1', ['E-5'], true, range(100, 40).map(open))).toEqual(linkedSearchKeys('E-1', ['E-5'], range(100, 40).map(open)));
+    expect(searchKeysOf('E-1', ['E-5'], true, range(100, 40).map(open))).toEqual(
+      linkedSearchKeys('E-1', ['E-5'], range(100, 40).map(open)),
+    );
   });
 
   it('without a tree, a roll-up project searches its key and its members, uncapped', () => {
-    expect(searchKeysOf('E-1', ['E-5', 'E-1', ...range(100, 35)], true)).toEqual({ keys: ['E-1', 'E-5', ...range(100, 35)], unsearched: 0 });
+    expect(searchKeysOf('E-1', ['E-5', 'E-1', ...range(100, 35)], true)).toEqual({
+      keys: ['E-1', 'E-5', ...range(100, 35)],
+      unsearched: 0,
+    });
   });
 
   it('a project that does not roll up searches its own key alone', () => {

@@ -3,12 +3,24 @@ import { LOAD_HOLD_MS, LoadHold, TITLE_WAIT_MS } from '../../src/engine/load-hol
 import type { TabSnap } from '../../src/core/types';
 
 const tab = (id: number, status?: TabSnap['status']): TabSnap => ({
-  id, windowId: 1, index: 0, url: 'https://a.com/', title: '', pinned: false, groupId: -1, incognito: false,
-  discarded: false, active: false, audible: false, ...(status && { status }),
+  id,
+  windowId: 1,
+  index: 0,
+  url: 'https://a.com/',
+  title: '',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...(status && { status }),
 });
 
 describe('LoadHold', () => {
-  beforeEach(() => { vi.useFakeTimers(); });
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
   afterEach(() => vi.useRealTimers());
 
   it('holds a loading tab, never a loaded, unloaded or status-less one', () => {

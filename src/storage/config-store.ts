@@ -5,7 +5,8 @@ import { repairConfig, validateConfig } from '../core/config/schema';
 import type { Config, ConfigV1 } from '../core/types';
 
 export const QUOTA_WARNING = 'Config too large to sync; saved on this device only.';
-export const ADOPTED_REMOTE_WARNING = 'Synced settings were found and loaded; your change on this device was saved as a backup.';
+export const ADOPTED_REMOTE_WARNING =
+  'Synced settings were found and loaded; your change on this device was saved as a backup.';
 const META_KEY = 'cfg:meta';
 const LAST_GOOD_KEY = 'cfg:lastGood';
 const BACKUPS_KEY = 'cfg:backups';
@@ -18,10 +19,22 @@ const MAX_SYNC_BYTES = 90_000;
 const MAX_BACKUPS = 20;
 const MAX_RETRIES = 3;
 
-interface Meta { v: 1; n: number; sha: string; at: number }
+interface Meta {
+  v: 1;
+  n: number;
+  sha: string;
+  at: number;
+}
 /** Backups are mixed: a v1 copy is kept when a stored M1 config is migrated (restore() migrates it again). */
-export interface Backup { at: number; config: ConfigV1 | Config }
-export interface ConfigStoreOptions { debounceMs?: number; retryMs?: number; backoffMs?: number }
+export interface Backup {
+  at: number;
+  config: ConfigV1 | Config;
+}
+export interface ConfigStoreOptions {
+  debounceMs?: number;
+  retryMs?: number;
+  backoffMs?: number;
+}
 const MAX_BACKOFF_MS = 600_000;
 
 type ReadResult =
@@ -185,7 +198,10 @@ export class ConfigStore {
       backups.unshift({ at: this.nextAt(backups), config: c });
       backups.length = Math.min(backups.length, MAX_BACKUPS);
       await browser.storage.local.set({
-        [LAST_GOOD_KEY]: c, [BACKUPS_KEY]: backups, [PENDING_KEY]: !tooBig, [LOCAL_ONLY_KEY]: tooBig,
+        [LAST_GOOD_KEY]: c,
+        [BACKUPS_KEY]: backups,
+        [PENDING_KEY]: !tooBig,
+        [LOCAL_ONLY_KEY]: tooBig,
       });
     });
     if (!tooBig) this.scheduleWrite();
@@ -271,7 +287,9 @@ export class ConfigStore {
     return Array.isArray(v) ? (v as Backup[]) : [];
   }
 
-  private async readLastGood(): Promise<{ config: Config; original: ConfigV1 | Config; warnings: string[]; migratedFrom?: 1 } | undefined> {
+  private async readLastGood(): Promise<
+    { config: Config; original: ConfigV1 | Config; warnings: string[]; migratedFrom?: 1 } | undefined
+  > {
     const v = (await browser.storage.local.get(LAST_GOOD_KEY))[LAST_GOOD_KEY];
     if (v === undefined) return undefined;
     const r = loadStored(v);
@@ -281,7 +299,14 @@ export class ConfigStore {
   private async readSync(): Promise<ReadResult> {
     const meta = (await browser.storage.sync.get(META_KEY))[META_KEY] as Meta | undefined;
     if (meta === undefined) return { kind: 'none' };
-    if (!isObj(meta) || meta.v !== 1 || !Number.isInteger(meta.n) || meta.n < 1 || meta.n > 500 || typeof meta.sha !== 'string') {
+    if (
+      !isObj(meta) ||
+      meta.v !== 1 ||
+      !Number.isInteger(meta.n) ||
+      meta.n < 1 ||
+      meta.n > 500 ||
+      typeof meta.sha !== 'string'
+    ) {
       return { kind: 'bad', reason: 'bad meta' };
     }
     const keys = Array.from({ length: meta.n }, (_, i) => chunkKey(i));
@@ -296,7 +321,14 @@ export class ConfigStore {
     if (sha !== meta.sha) return { kind: 'bad', reason: 'checksum mismatch' };
     const p = parseConfig(json);
     return p.ok
-      ? { kind: 'ok', config: p.config, original: p.original, sha, warnings: p.warnings, ...(p.migratedFrom && { migratedFrom: p.migratedFrom }) }
+      ? {
+          kind: 'ok',
+          config: p.config,
+          original: p.original,
+          sha,
+          warnings: p.warnings,
+          ...(p.migratedFrom && { migratedFrom: p.migratedFrom }),
+        }
       : { kind: 'bad', reason: p.reason };
   }
 
@@ -340,7 +372,10 @@ export class ConfigStore {
           backups.length = Math.min(backups.length, MAX_BACKUPS);
         }
         await browser.storage.local.set({
-          [LAST_GOOD_KEY]: r.config, [BACKUPS_KEY]: backups, [SYNCED_SHA_KEY]: r.sha, [FRESH_KEY]: false,
+          [LAST_GOOD_KEY]: r.config,
+          [BACKUPS_KEY]: backups,
+          [SYNCED_SHA_KEY]: r.sha,
+          [FRESH_KEY]: false,
           ...(migrated && { [PENDING_KEY]: true }),
         });
       });
@@ -376,7 +411,11 @@ export class ConfigStore {
         backups.unshift({ at: this.nextAt(backups), config: v1 });
         backups.length = Math.min(backups.length, MAX_BACKUPS);
       }
-      await browser.storage.local.set({ [LAST_GOOD_KEY]: v2, [BACKUPS_KEY]: backups, ...(pending && { [PENDING_KEY]: true }) });
+      await browser.storage.local.set({
+        [LAST_GOOD_KEY]: v2,
+        [BACKUPS_KEY]: backups,
+        ...(pending && { [PENDING_KEY]: true }),
+      });
     });
   }
 
@@ -410,7 +449,12 @@ export class ConfigStore {
   }
 
   /** `original` (default: config) is what the backup holds: the v1 when another, older device wrote one to sync. */
-  private async applyRemote(config: Config, sha: string, warnings: string[], original: ConfigV1 | Config = config): Promise<void> {
+  private async applyRemote(
+    config: Config,
+    sha: string,
+    warnings: string[],
+    original: ConfigV1 | Config = config,
+  ): Promise<void> {
     if (this.disposed || this.dirty !== undefined || this.localOnly || sha === this.syncedSha) return;
     this.syncedSha = sha;
     this.freshDevice = false;
@@ -421,7 +465,12 @@ export class ConfigStore {
       const backups = await this.readBackups();
       backups.unshift({ at: this.nextAt(backups), config: original });
       backups.length = Math.min(backups.length, MAX_BACKUPS);
-      await browser.storage.local.set({ [LAST_GOOD_KEY]: config, [BACKUPS_KEY]: backups, [SYNCED_SHA_KEY]: sha, [FRESH_KEY]: false });
+      await browser.storage.local.set({
+        [LAST_GOOD_KEY]: config,
+        [BACKUPS_KEY]: backups,
+        [SYNCED_SHA_KEY]: sha,
+        [FRESH_KEY]: false,
+      });
     });
     this.emit(config);
   }
@@ -430,7 +479,10 @@ export class ConfigStore {
    * First write from a device that never synced (e.g. a fresh install whose account data arrived after load):
    * the synced config wins and becomes current; the local edit stays restorable as a backup.
    */
-  private async adoptRemoteOverLocal(localJson: string, remote: { config: Config; sha: string; warnings: string[] }): Promise<void> {
+  private async adoptRemoteOverLocal(
+    localJson: string,
+    remote: { config: Config; sha: string; warnings: string[] },
+  ): Promise<void> {
     this.dirty = undefined;
     this.syncedSha = remote.sha;
     this.freshDevice = false;
@@ -447,8 +499,12 @@ export class ConfigStore {
         backups.length = Math.min(backups.length, MAX_BACKUPS);
       }
       await browser.storage.local.set({
-        [LAST_GOOD_KEY]: remote.config, [BACKUPS_KEY]: backups, [PENDING_KEY]: false, [LOCAL_ONLY_KEY]: false,
-        [SYNCED_SHA_KEY]: remote.sha, [FRESH_KEY]: false,
+        [LAST_GOOD_KEY]: remote.config,
+        [BACKUPS_KEY]: backups,
+        [PENDING_KEY]: false,
+        [LOCAL_ONLY_KEY]: false,
+        [SYNCED_SHA_KEY]: remote.sha,
+        [FRESH_KEY]: false,
       });
     });
     if (!same) this.emit(remote.config);
@@ -482,7 +538,9 @@ export class ConfigStore {
       this.syncedSha = sha; // set before writing so our own onChanged echo is recognised
       this.freshDevice = false;
       const items: Record<string, string> = {};
-      chunks.forEach((c, i) => { items[chunkKey(i)] = c; });
+      chunks.forEach((c, i) => {
+        items[chunkKey(i)] = c;
+      });
       await browser.storage.sync.set(items);
       if (this.disposed) return;
       await browser.storage.sync.set({ [META_KEY]: meta });
@@ -496,7 +554,14 @@ export class ConfigStore {
       if (this.dirty === json) {
         this.dirty = undefined;
         this.warning = undefined;
-        await this.enqueueLocal(() => browser.storage.local.set({ [PENDING_KEY]: false, [LOCAL_ONLY_KEY]: false, [SYNCED_SHA_KEY]: sha, [FRESH_KEY]: false }));
+        await this.enqueueLocal(() =>
+          browser.storage.local.set({
+            [PENDING_KEY]: false,
+            [LOCAL_ONLY_KEY]: false,
+            [SYNCED_SHA_KEY]: sha,
+            [FRESH_KEY]: false,
+          }),
+        );
       } else {
         await this.enqueueLocal(() => browser.storage.local.set({ [SYNCED_SHA_KEY]: sha, [FRESH_KEY]: false }));
       }

@@ -14,21 +14,41 @@ import { matchPatternProblem } from '../core/lang/schema';
  */
 export function requestedNeeds(item: RecipeListItem): Needs {
   const rules = Object.values(item.rules);
-  const all = [item.needs, ...rules.map((r) => r.needs), ...rules.filter((r) => !r.status.ok).map((r) => r.status.missing)];
-  return { origins: [...new Set(all.flatMap((n) => n.origins))], permissions: [...new Set(all.flatMap((n) => n.permissions))] };
+  const all = [
+    item.needs,
+    ...rules.map((r) => r.needs),
+    ...rules.filter((r) => !r.status.ok).map((r) => r.status.missing),
+  ];
+  return {
+    origins: [...new Set(all.flatMap((n) => n.origins))],
+    permissions: [...new Set(all.flatMap((n) => n.permissions))],
+  };
 }
 
 /**
  * `c` with recipe `id`'s ref patched: the config that enable / disable / setParams would store. Enabling (with the
  * built-in bodies) also turns off the recipes it conflicts with, as recipes.enable does (M3-R17).
  */
-export function withRecipe(c: Config, id: string, patch: Partial<Pick<RecipeRef, 'enabled' | 'params'>>, builtins?: Record<string, Recipe>): Config {
+export function withRecipe(
+  c: Config,
+  id: string,
+  patch: Partial<Pick<RecipeRef, 'enabled' | 'params'>>,
+  builtins?: Record<string, Recipe>,
+): Config {
   const off = patch.enabled === true && builtins ? conflictingRecipes(c, id, builtins) : [];
-  return { ...c, recipes: c.recipes.map((r) => (r.id === id ? { ...r, ...patch } : off.includes(r.id) ? { ...r, enabled: false } : r)) };
+  return {
+    ...c,
+    recipes: c.recipes.map((r) =>
+      r.id === id ? { ...r, ...patch } : off.includes(r.id) ? { ...r, enabled: false } : r,
+    ),
+  };
 }
 
 /** The complete params object (user values, else defaults): setParams / enable replace the whole object (T8). */
-export function completeParams(defs: Record<string, ParamDef>, params: Record<string, unknown>): Record<string, unknown> {
+export function completeParams(
+  defs: Record<string, ParamDef>,
+  params: Record<string, unknown>,
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [name, def] of Object.entries(defs)) {
     const v = Object.hasOwn(params, name) ? params[name] : def.default;
@@ -58,15 +78,27 @@ export function hostParams(body: Recipe | undefined): Set<string> {
  * Client-side param errors by name: the ParamDef check the background runs (type, enum), plus, for host params, the
  * match-pattern check compileProgram does not run on user values (T10 carry). The background re-checks on send.
  */
-export function paramErrors(defs: Record<string, ParamDef>, values: Record<string, unknown>, hosts: Set<string>): Record<string, string> {
+export function paramErrors(
+  defs: Record<string, ParamDef>,
+  values: Record<string, unknown>,
+  hosts: Set<string>,
+): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, def] of Object.entries(defs)) {
     const v = values[name];
     const m = paramProblem(def, v);
-    if (m) { out[name] = m; continue; }
+    if (m) {
+      out[name] = m;
+      continue;
+    }
     if (hosts.has(name)) {
-      const bad = (Array.isArray(v) ? v : [v]).filter((h): h is string => typeof h === 'string')
-        .map((h) => { const p = matchPatternProblem(h); return p ? `${h}: ${p}` : ''; }).filter((x) => x !== '');
+      const bad = (Array.isArray(v) ? v : [v])
+        .filter((h): h is string => typeof h === 'string')
+        .map((h) => {
+          const p = matchPatternProblem(h);
+          return p ? `${h}: ${p}` : '';
+        })
+        .filter((x) => x !== '');
       if (bad.length) out[name] = bad.join('; ');
     }
   }

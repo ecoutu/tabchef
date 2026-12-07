@@ -1,4 +1,10 @@
-import { JIRA_TOKEN_EXPIRED, UNSUPPORTED_HOST_MESSAGE, isJiraSite, jiraDef, jiraTokenExpiresInDays } from '../../core/connections/builtin';
+import {
+  JIRA_TOKEN_EXPIRED,
+  UNSUPPORTED_HOST_MESSAGE,
+  isJiraSite,
+  jiraDef,
+  jiraTokenExpiresInDays,
+} from '../../core/connections/builtin';
 import { base64Utf8, redact } from '../../core/connections/redact';
 import type { ConnectionDef } from '../../core/connections/types';
 import { REQUEST_TIMEOUT_MS, ReauthRequiredError, type AuthProvider } from './manager';
@@ -33,7 +39,11 @@ export class JiraAuth implements AuthProvider {
   /** The site's cloudId from `GET https://<site>/_edge/tenant_info` (unauthenticated). Throws for a site outside *.atlassian.net, before any fetch. */
   async discoverCloudId(site: string): Promise<string> {
     if (!isJiraSite(site)) throw new Error(UNSUPPORTED_HOST_MESSAGE);
-    const res = await timed(this.deps.fetch, `https://${site}/_edge/tenant_info`, { method: 'GET', headers: { Accept: 'application/json' }, credentials: 'omit' });
+    const res = await timed(this.deps.fetch, `https://${site}/_edge/tenant_info`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'omit',
+    });
     if (!res.ok) throw new Error(`Could not look up the Jira site ${site} (${res.status})`);
     let cloudId: unknown;
     try {
@@ -41,7 +51,8 @@ export class JiraAuth implements AuthProvider {
     } catch {
       cloudId = undefined;
     }
-    if (typeof cloudId !== 'string' || !CLOUD_ID.test(cloudId)) throw new Error(`Could not look up the Jira site ${site}`);
+    if (typeof cloudId !== 'string' || !CLOUD_ID.test(cloudId))
+      throw new Error(`Could not look up the Jira site ${site}`);
     return cloudId;
   }
 }
@@ -70,7 +81,13 @@ async function timed(f: typeof fetch, url: string, init: RequestInit): Promise<R
   }
 }
 
-export interface JiraTokenInput { site: string; email: string; token: string; tokenKind: 'scoped' | 'classic'; expiresAt?: number }
+export interface JiraTokenInput {
+  site: string;
+  email: string;
+  token: string;
+  tokenKind: 'scoped' | 'classic';
+  expiresAt?: number;
+}
 export interface JiraSetDeps extends SetTokenDeps {
   jira: Pick<JiraAuth, 'discoverCloudId'>;
   now?: () => number;
@@ -123,7 +140,8 @@ export async function setJiraToken(deps: JiraSetDeps, input: JiraTokenInput): Pr
   const site = siteOf(input.site);
   if (!site) return fail(UNSUPPORTED_HOST_MESSAGE);
   const email = typeof input.email === 'string' ? input.email.trim() : '';
-  if (email.length > MAX_EMAIL_LENGTH || !EMAIL.test(email)) return fail('Enter the email address of your Atlassian account');
+  if (email.length > MAX_EMAIL_LENGTH || !EMAIL.test(email))
+    return fail('Enter the email address of your Atlassian account');
   const token = typeof input.token === 'string' ? input.token.trim() : '';
   if (token === '') return fail('Enter a token');
   if (token.length > MAX_TOKEN_LENGTH) return fail('The token is too long');
@@ -134,13 +152,18 @@ export async function setJiraToken(deps: JiraSetDeps, input: JiraTokenInput): Pr
     return fail('Enter an expiry date in the future');
   }
 
-  const known = async () => [token, `${email}:${token}`, ...(await deps.secrets.knownSecrets().catch(() => [] as string[]))];
+  const known = async () => [
+    token,
+    `${email}:${token}`,
+    ...(await deps.secrets.knownSecrets().catch(() => [] as string[])),
+  ];
   const clean = async (m: string) => redact(m, await known());
 
   let def = jiraDef(site, input.tokenKind);
   if (input.tokenKind === 'scoped') {
     // tenant_info lives on the site: ask for both hosts before the first request.
-    if (!(await deps.port.hasPermission({ origins: def.hosts }))) return fail(`Tabchef needs access to ${hostList(def)}`);
+    if (!(await deps.port.hasPermission({ origins: def.hosts })))
+      return fail(`Tabchef needs access to ${hostList(def)}`);
     try {
       def = jiraDef(site, 'scoped', await deps.jira.discoverCloudId(site));
     } catch (e) {
@@ -150,7 +173,10 @@ export async function setJiraToken(deps: JiraSetDeps, input: JiraTokenInput): Pr
   def = { ...def, jira: { ...def.jira!, email, ...(expiresAt !== undefined && { tokenExpiresAt: expiresAt }) } };
 
   // Deliberately no limiter check: a new token must not inherit the old one's block (as setGitHubToken, M3-R52).
-  const res = await myself(deps, def, { headers: { Accept: 'application/json', ...jiraBasic(email, token) }, credentials: 'omit' });
+  const res = await myself(deps, def, {
+    headers: { Accept: 'application/json', ...jiraBasic(email, token) },
+    credentials: 'omit',
+  });
   if (typeof res === 'string') return fail(await clean(res));
   if (res.status === 429) return fail('Jira rate limit reached; try again later');
   if (res.status === 401 || res.status === 403) return fail(`Jira rejected this token (${res.status})`);
@@ -159,7 +185,11 @@ export async function setJiraToken(deps: JiraSetDeps, input: JiraTokenInput): Pr
   try {
     await replaceCredentials(deps, def, { token });
   } catch (e) {
-    return fail(await clean(`Could not save the token; the previous connection was kept: ${e instanceof Error ? e.message : String(e)}`));
+    return fail(
+      await clean(
+        `Could not save the token; the previous connection was kept: ${e instanceof Error ? e.message : String(e)}`,
+      ),
+    );
   }
   const [status] = await deps.manager.status(def.id);
   return { ok: true, status: status! };
@@ -179,13 +209,18 @@ export async function setJiraSession(deps: JiraSetDeps, input: { site: string })
   const res = await myself(deps, def, { headers: { Accept: 'application/json' }, credentials: 'include' });
   if (typeof res === 'string') return fail(await clean(res));
   if (res.status === 429) return fail('Jira rate limit reached; try again later');
-  if (res.status === 401 || res.status === 403) return fail(`Not signed in to ${site} in this browser; sign in to Jira and try again`);
+  if (res.status === 401 || res.status === 403)
+    return fail(`Not signed in to ${site} in this browser; sign in to Jira and try again`);
   if (!res.ok || !(await isAccount(res))) return fail(`Jira returned an unexpected response (${res.status})`);
 
   try {
     await replaceCredentials(deps, def, null);
   } catch (e) {
-    return fail(await clean(`Could not save the connection; the previous one was kept: ${e instanceof Error ? e.message : String(e)}`));
+    return fail(
+      await clean(
+        `Could not save the connection; the previous one was kept: ${e instanceof Error ? e.message : String(e)}`,
+      ),
+    );
   }
   const [status] = await deps.manager.status(def.id);
   return { ok: true, status: status! };

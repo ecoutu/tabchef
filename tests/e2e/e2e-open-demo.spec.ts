@@ -18,15 +18,23 @@ import { EXT_PATH, isE2eBuild } from './helpers';
 const DEMO_READY_WAIT_MS = READY_WAIT_MS + 30_000;
 
 /** The demo tabs loadDemo opens: the projects, preview and group tabs, each URL once. */
-const DEMO_URLS = [...new Set([...demo.PROJECT_TABS, ...demo.PREVIEW_TABS, ...demo.GROUP_EXTRA_TABS].map((p) => p.url))];
+const DEMO_URLS = [
+  ...new Set([...demo.PROJECT_TABS, ...demo.PREVIEW_TABS, ...demo.GROUP_EXTRA_TABS].map((p) => p.url)),
+];
 
 test.afterEach(stopRun);
 test.setTimeout(DEMO_READY_WAIT_MS + 2 * 15_000 + EXIT_WAIT_MS + 30_000); // + the groups and connections polls
 
 test.beforeEach(() => {
   // Under e2e:m3 a missing build fails (as in m3.spec.ts); elsewhere it skips.
-  test.skip(!existsSync(join(EXT_PATH, 'manifest.json')) && process.env.WXT_E2E_LOCALHOST !== '1', 'no build in .output/chrome-mv3: run `npm run e2e:m3`');
-  test.skip(!isE2eBuild && process.env.WXT_E2E_LOCALHOST !== '1', 'needs the WXT_E2E_LOCALHOST=1 build: run npm run e2e:m3');
+  test.skip(
+    !existsSync(join(EXT_PATH, 'manifest.json')) && process.env.WXT_E2E_LOCALHOST !== '1',
+    'no build in .output/chrome-mv3: run `npm run e2e:m3`',
+  );
+  test.skip(
+    !isE2eBuild && process.env.WXT_E2E_LOCALHOST !== '1',
+    'needs the WXT_E2E_LOCALHOST=1 build: run npm run e2e:m3',
+  );
   // e2e:m3 asked for the e2e build: a build without the localhost grant is a failure here, not a skip.
   expect(isE2eBuild, '.output/chrome-mv3 is not the WXT_E2E_LOCALHOST=1 build').toBe(true);
 });
@@ -43,9 +51,12 @@ test('e2e:open --demo: the demo tabs, groups and connections on the mock service
   await ui.goto(state.urls.options);
 
   // The demo tabs, each URL once.
-  const webTabs = () => ui.evaluate(async () => (await chrome.tabs.query({}))
-    .filter((t) => !/^(chrome-extension:|about:)/.test(t.url ?? ''))
-    .map((t) => ({ url: t.url ?? '', title: t.title ?? '', groupId: t.groupId })));
+  const webTabs = () =>
+    ui.evaluate(async () =>
+      (await chrome.tabs.query({}))
+        .filter((t) => !/^(chrome-extension:|about:)/.test(t.url ?? ''))
+        .map((t) => ({ url: t.url ?? '', title: t.title ?? '', groupId: t.groupId })),
+    );
   const tabs = await webTabs();
   expect(tabs.map((t) => t.url).sort(), run.output()).toEqual([...DEMO_URLS].sort());
 
@@ -57,27 +68,53 @@ test('e2e:open --demo: the demo tabs, groups and connections on the mock service
   const groupedUrls = async () => {
     const groups = await ui.evaluate(() => chrome.tabGroups.query({}));
     const ts = await webTabs();
-    return Object.fromEntries(demo.GROUP_RULES.map((r) => {
-      const ids = groups.filter((g) => g.title === r.title).map((g) => g.id);
-      return [r.title, ts.filter((t) => ids.includes(t.groupId)).map((t) => t.url).sort()];
-    }));
+    return Object.fromEntries(
+      demo.GROUP_RULES.map((r) => {
+        const ids = groups.filter((g) => g.title === r.title).map((g) => g.id);
+        return [
+          r.title,
+          ts
+            .filter((t) => ids.includes(t.groupId))
+            .map((t) => t.url)
+            .sort(),
+        ];
+      }),
+    );
   };
-  const expected = Object.fromEntries(demo.GROUP_RULES.map((r) =>
-    [r.title, DEMO_URLS.filter((u) => matchesPattern(r.url, u)).sort()]));
+  const expected = Object.fromEntries(
+    demo.GROUP_RULES.map((r) => [r.title, DEMO_URLS.filter((u) => matchesPattern(r.url, u)).sort()]),
+  );
   expect(Object.values(expected).every((urls) => urls.length > 0)).toBe(true);
   await expect.poll(groupedUrls, { message: 'the demo groups', timeout: 15_000 }).toEqual(expected);
 
   // Both connections point at the mock and have answered a request there (github: the setup's connection test;
   // jira: a ticket lookup).
-  const defs = await ui.evaluate(async (k) => (await chrome.storage.local.get(k))[k], CONNECTIONS_KEY) as ConnectionDef[];
-  expect(Object.fromEntries(defs.map((d) => [d.id, d.apiBaseUrl]))).toEqual({ github: state.mockOrigin, jira: state.mockOrigin });
-  await expect.poll(async () => {
-    const list = await ui.evaluate(() => chrome.runtime.sendMessage({ type: 'connections.list' })) as
-      { ok: boolean; data: { status: ConnectionStatus[] } };
-    return list.ok && Object.fromEntries(list.data.status.map((s) => [s.id, { state: s.state, used: s.lastUsedAt !== undefined }]));
-  }, { message: 'both connections used on the mock', timeout: 15_000 }).toEqual({
-    github: { state: 'ok', used: true }, jira: { state: 'ok', used: true },
+  const defs = (await ui.evaluate(
+    async (k) => (await chrome.storage.local.get(k))[k],
+    CONNECTIONS_KEY,
+  )) as ConnectionDef[];
+  expect(Object.fromEntries(defs.map((d) => [d.id, d.apiBaseUrl]))).toEqual({
+    github: state.mockOrigin,
+    jira: state.mockOrigin,
   });
+  await expect
+    .poll(
+      async () => {
+        const list = (await ui.evaluate(() => chrome.runtime.sendMessage({ type: 'connections.list' }))) as {
+          ok: boolean;
+          data: { status: ConnectionStatus[] };
+        };
+        return (
+          list.ok &&
+          Object.fromEntries(list.data.status.map((s) => [s.id, { state: s.state, used: s.lastUsedAt !== undefined }]))
+        );
+      },
+      { message: 'both connections used on the mock', timeout: 15_000 },
+    )
+    .toEqual({
+      github: { state: 'ok', used: true },
+      jira: { state: 'ok', used: true },
+    });
 
   // A page a second client opens goes through the demo's routes too: never the real github.com. Its URL is no demo
   // tab's: once the startup grace is over, the extension closes a new tab that duplicates one.

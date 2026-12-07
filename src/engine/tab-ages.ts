@@ -9,7 +9,10 @@ export const TAB_AGES_KEY = 'tabAges';
 /** The 1-minute browser.alarms alarm that re-evaluates age conditions while a Program rule uses one (M3-R5). */
 export const AGE_TICK_ALARM = 'age.tick';
 
-export interface KeyValueArea { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> }
+export interface KeyValueArea {
+  get(k: string): Promise<unknown>;
+  set(k: string, v: unknown): Promise<void>;
+}
 export type TabCreated = NonNullable<TabSnap['created']>;
 
 export interface TabAgesDeps {
@@ -53,7 +56,9 @@ export class TabAges {
 
   /** Apply a change once loaded (in event order); persist when it changed something. */
   private apply(fn: () => boolean): void {
-    void this.ready.then(() => { if (fn()) this.save(); });
+    void this.ready.then(() => {
+      if (fn()) this.save();
+    });
   }
 
   /** Wire to tabs.onCreated. Restored tabs (discarded / unloaded, or created in the startup grace) are not new. */

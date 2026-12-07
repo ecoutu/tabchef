@@ -7,17 +7,32 @@ const send = vi.fn();
 vi.mock('../../src/ui/send', () => ({ send: (r: unknown) => send(r) }));
 import { previewThenApply } from '../../src/ui/preview-flow';
 
-const effects: PreviewResult = { moves: [{ tabId: 1, title: 't', to: 'ex' }], closes: [], groupsCreated: ['ex'], unchanged: 0, anchorsOpened: 0, dryRun: false };
+const effects: PreviewResult = {
+  moves: [{ tabId: 1, title: 't', to: 'ex' }],
+  closes: [],
+  groupsCreated: ['ex'],
+  unchanged: 0,
+  anchorsOpened: 0,
+  dryRun: false,
+};
 const none: PreviewResult = { moves: [], closes: [], groupsCreated: [], unchanged: 3, anchorsOpened: 0, dryRun: false };
 
-beforeEach(() => { send.mockReset(); });
+beforeEach(() => {
+  send.mockReset();
+});
 
 describe('previewThenApply', () => {
   it('sends preview.change, asks, then applies on confirm', async () => {
     send.mockResolvedValue({ ok: true, data: effects });
     const order: string[] = [];
-    const confirm = vi.fn(async () => { order.push('confirm'); return true; });
-    const apply = vi.fn(async () => { order.push('apply'); return 'done'; });
+    const confirm = vi.fn(async () => {
+      order.push('confirm');
+      return true;
+    });
+    const apply = vi.fn(async () => {
+      order.push('apply');
+      return 'done';
+    });
     expect(await previewThenApply(defaultConfig(), confirm, apply)).toEqual({ status: 'applied', value: 'done' });
     expect(send).toHaveBeenCalledWith({ type: 'preview.change', config: defaultConfig() });
     expect(confirm).toHaveBeenCalledWith(effects);
@@ -32,9 +47,17 @@ describe('previewThenApply', () => {
   });
 
   it('no effects, only dry-run entries (R52), or an invalid config: applies straight away without asking', async () => {
-    const dryOnly: PreviewResult = { ...none, moves: [{ tabId: 1, title: 't', to: 'ex', dryRun: true }], closes: [{ tabId: 2, title: 'c', ruleKey: 'user/c', afterMs: 1, dryRun: true }] };
+    const dryOnly: PreviewResult = {
+      ...none,
+      moves: [{ tabId: 1, title: 't', to: 'ex', dryRun: true }],
+      closes: [{ tabId: 2, title: 'c', ruleKey: 'user/c', afterMs: 1, dryRun: true }],
+    };
     // invalid config: the apply request (config.set) reports the field errors.
-    for (const r of [{ ok: true, data: none }, { ok: true, data: dryOnly }, { ok: false, error: 'invalid config', errors: ['/rules/0/name x'] }]) {
+    for (const r of [
+      { ok: true, data: none },
+      { ok: true, data: dryOnly },
+      { ok: false, error: 'invalid config', errors: ['/rules/0/name x'] },
+    ]) {
       send.mockResolvedValue(r);
       const confirm = vi.fn();
       const apply = vi.fn(async () => 1);
@@ -44,7 +67,11 @@ describe('previewThenApply', () => {
   });
 
   it('any other preview failure: nothing is applied, the error is returned', async () => {
-    for (const error of ['planContext exploded', 'Could not establish connection. Receiving end does not exist.', 'preview unavailable']) {
+    for (const error of [
+      'planContext exploded',
+      'Could not establish connection. Receiving end does not exist.',
+      'preview unavailable',
+    ]) {
       send.mockResolvedValue({ ok: false, error });
       const confirm = vi.fn();
       const apply = vi.fn(async () => 1);

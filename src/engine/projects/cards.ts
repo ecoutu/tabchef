@@ -10,7 +10,19 @@ import type { GithubIssueInfo, JiraIssue, PrInfo, PrState, SourceEntry } from '.
 import type { Snapshot, TabSnap } from '../../core/types';
 import type { ProjectContext } from './context';
 import { isJiraTicketPage } from '../../core/url/jira-ticket';
-import { hostOf, isArchived, isObj, LINKED_REFRESH_MS, norm, openPrefixes, prTitleOf, strings, tabBarOrder, ticketSites, urlOf } from './helpers';
+import {
+  hostOf,
+  isArchived,
+  isObj,
+  LINKED_REFRESH_MS,
+  norm,
+  openPrefixes,
+  prTitleOf,
+  strings,
+  tabBarOrder,
+  ticketSites,
+  urlOf,
+} from './helpers';
 import { resolve } from './resolve';
 
 const PILLS = new Set<PrState>(['open', 'draft', 'merged', 'closed']);
@@ -44,7 +56,10 @@ export async function home(ctx: ProjectContext, id: string): Promise<ProjectHome
   const members = new Set(card.tabs.map((t) => t.tabId));
   // Tabs in tab-bar order, so each group (window + Chrome group; -1: not in one) is first seen at its lowest index.
   const byGroup = new Map<string, TabSnap[]>();
-  for (const t of tabBarOrder(snap, snap.tabs.filter((x) => members.has(x.id)))) {
+  for (const t of tabBarOrder(
+    snap,
+    snap.tabs.filter((x) => members.has(x.id)),
+  )) {
     const k = `${t.windowId}:${t.groupId}`;
     byGroup.set(k, [...(byGroup.get(k) ?? []), t]);
   }
@@ -65,16 +80,35 @@ export function doneProjects(ctx: ProjectContext): Promise<DoneProject[]> {
  * stored data, no tabs, no groups. With its recipe off (or gone) it still has one, from what is stored: titled by its
  * name else its key, no settings, `recipeOff` (it can be deleted or unarchived, not reopened).
  */
-async function restingHome(ctx: ProjectContext, id: string, defOf: Map<string, ProjectDef>, held: number): Promise<ProjectHomeData | undefined> {
+async function restingHome(
+  ctx: ProjectContext,
+  id: string,
+  defOf: Map<string, ProjectDef>,
+  held: number,
+): Promise<ProjectHomeData | undefined> {
   const p = (await ctx.deps.store.list()).find((x) => x.id === id);
   if (!p || !(p.keep || p.saved || isArchived(p))) return undefined;
   const def = defOf.get(p.recipeId);
   const recipe = def
     ? await homeOf(ctx, def)
-    : { recipeName: (await ctx.deps.recipeName?.(p.recipeId)) ?? p.recipeId, recipeOff: true as const, recipeId: p.recipeId };
+    : {
+        recipeName: (await ctx.deps.recipeName?.(p.recipeId)) ?? p.recipeId,
+        recipeOff: true as const,
+        recipeId: p.recipeId,
+      };
   return {
-    id: p.id, key: p.key, title: def ? projectGroupTitle(def, p) : (p.name ?? p.key), ...(p.summary !== undefined && { summary: p.summary }), ...prTitleOf(p),
-    ...(p.status && { status: p.status }), done: false, tabs: [], linked: p.linked, groups: [], ...recipe, ...kept(p),
+    id: p.id,
+    key: p.key,
+    title: def ? projectGroupTitle(def, p) : (p.name ?? p.key),
+    ...(p.summary !== undefined && { summary: p.summary }),
+    ...prTitleOf(p),
+    ...(p.status && { status: p.status }),
+    done: false,
+    tabs: [],
+    linked: p.linked,
+    groups: [],
+    ...recipe,
+    ...kept(p),
     ...(isArchived(p) && { archivedAt: p.archivedAt, held }),
   };
 }
@@ -89,7 +123,16 @@ async function homeOf(ctx: ProjectContext, def: ProjectDef): Promise<Pick<Projec
  * The cards of the open projects (`only`: of that project alone, so only its ticket and linked PRs are fetched), with
  * the snapshot and the plan they were built from.
  */
-async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: ProjectCardData[]; snap: Snapshot; open: Project[]; defOf: Map<string, ProjectDef>; held: Map<string, number[]> }> {
+async function collect(
+  ctx: ProjectContext,
+  only?: string,
+): Promise<{
+  cards: ProjectCardData[];
+  snap: Snapshot;
+  open: Project[];
+  defOf: Map<string, ProjectDef>;
+  held: Map<string, number[]>;
+}> {
   const plan = await ctx.serial(async () => {
     const snap = await ctx.deps.port.snapshot();
     const { program, defs, projects, assignments, held } = await resolve(ctx, snap);
@@ -99,15 +142,29 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
       if (id !== undefined) tabsOf.set(id, [...(tabsOf.get(id) ?? []), t]);
     }
     const defOf = new Map(defs.map((d) => [d.recipeId, d]));
-    const open = projects.filter((p) => (only === undefined || p.id === only) && tabsOf.has(p.id) && defOf.has(p.recipeId));
+    const open = projects.filter(
+      (p) => (only === undefined || p.id === only) && tabsOf.has(p.id) && defOf.has(p.recipeId),
+    );
     // Titled as the planner titles their groups: against every open project, not only the one asked for.
     const prefixes = openPrefixes(projects, new Set(tabsOf.keys()));
     // Jira epic grouping: the own keys of the tickets and PRs that rolled up into each project (its linked PR search keys).
     const ownKeys = new Map<string, string[]>();
-    for (const a of assignments.values()) if (a.ownKey !== undefined) ownKeys.set(a.projectId, [...(ownKeys.get(a.projectId) ?? []), a.ownKey]);
+    for (const a of assignments.values())
+      if (a.ownKey !== undefined) ownKeys.set(a.projectId, [...(ownKeys.get(a.projectId) ?? []), a.ownKey]);
     // Tabs that rolled up from another key: their page's status is their own ticket's, never the project's (R32).
     const rolled = new Set([...assignments].flatMap(([tabId, a]) => (a.ownKey !== undefined ? [tabId] : [])));
-    return { snap, program, defOf, tabsOf, sites: ticketSites(program, snap, assignments), open, held, prefixes, ownKeys, rolled };
+    return {
+      snap,
+      program,
+      defOf,
+      tabsOf,
+      sites: ticketSites(program, snap, assignments),
+      open,
+      held,
+      prefixes,
+      ownKeys,
+      rolled,
+    };
   });
   const { snap, program, defOf, tabsOf, sites, open, held, prefixes, ownKeys, rolled } = plan;
   if (open.length === 0) return { cards: [], snap, open, defOf, held };
@@ -117,11 +174,14 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
   // The tree check (EG-R73) waits for this pass's ticket lookup: it alone caches an epic with no tab open.
   const tickets = fetchIssues(ctx, open, tabsOf, sites);
   const [{ linked, unsearched }, { issues, asked }, ghIssues] = await Promise.all([
-    fetchLinked(ctx, program, open, tabsOf, ownKeys, now, gh, tickets), tickets, gh,
+    fetchLinked(ctx, program, open, tabsOf, ownKeys, now, gh, tickets),
+    tickets,
+    gh,
   ]);
   return ctx.serial(async () => {
     const current = new Map((await ctx.deps.store.list()).map((p) => [p.id, p]));
-    const factsOf = (t: TabSnap): SourceEntry<Record<string, unknown>>[] => Object.values(ctx.deps.sources.factsFor(t.id, urlOf(t)) ?? {});
+    const factsOf = (t: TabSnap): SourceEntry<Record<string, unknown>>[] =>
+      Object.values(ctx.deps.sources.factsFor(t.id, urlOf(t)) ?? {});
     const changed: Project[] = [];
     let renamed = false;
     const cards = open.flatMap((o): ProjectCardData[] => {
@@ -148,29 +208,48 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
       // group title follows on the next pass, through the reconciler's rename (M3-R41).
       const summary = issue?.data?.summary?.trim() ? issue.data.summary : undefined;
       const fresh = issue !== undefined && !issue.stale && (issue.via === 'api' || issue.via === 'page');
-      if (summary !== undefined && summary !== p.summary && (fresh || p.summary === undefined)) { p.summary = summary; renamed = true; }
+      if (summary !== undefined && summary !== p.summary && (fresh || p.summary === undefined)) {
+        p.summary = summary;
+        renamed = true;
+      }
       // M3-R90: the status shown may be last known (a stale entry, else the stored one), but only a fresh entry
       // (via api or page, not stale) says Done: stale or unknown data never drives the close prompt. A rolled-up
       // tab's page is another ticket's, so an epic's status is the epic's lookup's, else the stored one.
-      const src = [issue, ...tabs.filter((t) => !rolled.has(t.id)).flatMap(factsOf)].find((e) => e && statusOf(e.data, e.via));
+      const src = [issue, ...tabs.filter((t) => !rolled.has(t.id)).flatMap(factsOf)].find(
+        (e) => e && statusOf(e.data, e.via),
+      );
       const status = (src && statusOf(src.data, src.via)) ?? p.status;
       const done = src !== undefined && !src.stale && status?.category === 'done';
       if (status) p.status = status;
       if (JSON.stringify(p) !== before) changed.push(p);
       const openUrls = new Set(tabs.map((t) => norm(program, urlOf(t))));
-      return [{
-        id: p.id, key: p.key, title: projectGroupTitle(defOf.get(p.recipeId)!, p, prefixes), ...(p.summary !== undefined && { summary: p.summary }), ...prTitleOf(p),
-        ...(status && { status }), done, ...(p.keep && { keep: true }), ...(unsearched.has(p.id) && { unsearched: unsearched.get(p.id) }),
-        tabs: tabs.map((t) => {
-          const pr = factsOf(t).find((e) => PILLS.has(e.data?.state as PrState));
-          return {
-            tabId: t.id, windowId: t.windowId, title: t.title, url: urlOf(t),
-            ...(t.favIconUrl !== undefined && { favIconUrl: t.favIconUrl }), ...(t.lastAccessed !== undefined && { lastAccessed: t.lastAccessed }),
-            ...(pr && { pill: pr.data!.state as PrState }), ...(pr?.stale && { stale: true }),
-          };
-        }),
-        linked: p.linked.filter((x) => !openUrls.has(norm(program, x.url))),
-      }];
+      return [
+        {
+          id: p.id,
+          key: p.key,
+          title: projectGroupTitle(defOf.get(p.recipeId)!, p, prefixes),
+          ...(p.summary !== undefined && { summary: p.summary }),
+          ...prTitleOf(p),
+          ...(status && { status }),
+          done,
+          ...(p.keep && { keep: true }),
+          ...(unsearched.has(p.id) && { unsearched: unsearched.get(p.id) }),
+          tabs: tabs.map((t) => {
+            const pr = factsOf(t).find((e) => PILLS.has(e.data?.state as PrState));
+            return {
+              tabId: t.id,
+              windowId: t.windowId,
+              title: t.title,
+              url: urlOf(t),
+              ...(t.favIconUrl !== undefined && { favIconUrl: t.favIconUrl }),
+              ...(t.lastAccessed !== undefined && { lastAccessed: t.lastAccessed }),
+              ...(pr && { pill: pr.data!.state as PrState }),
+              ...(pr?.stale && { stale: true }),
+            };
+          }),
+          linked: p.linked.filter((x) => !openUrls.has(norm(program, x.url))),
+        },
+      ];
     });
     if (changed.length) await ctx.deps.store.put(...changed);
     if (renamed) ctx.deps.schedule?.('project'); // a group titled with the summary takes the new one
@@ -184,10 +263,26 @@ async function collect(ctx: ProjectContext, only?: string): Promise<{ cards: Pro
  * none is known (a PR-only project). Any other page of that site (a dashboard) says nothing about the ticket. A
  * same-key ticket on another site is another issue: its status comes from its own tab's page.
  */
-async function fetchIssues(ctx: ProjectContext, open: Project[], tabsOf: Map<string, TabSnap[]>, sites: Map<string, string>): Promise<{ issues: Map<string, SourceEntry<JiraIssue>>; asked: Set<string> }> {
+async function fetchIssues(
+  ctx: ProjectContext,
+  open: Project[],
+  tabsOf: Map<string, TabSnap[]>,
+  sites: Map<string, string>,
+): Promise<{ issues: Map<string, SourceEntry<JiraIssue>>; asked: Set<string> }> {
   const site = await ctx.deps.sources.jiraSite();
-  const on = site === undefined ? [] : open.filter((p) => !parseIssueKey(p.key)).filter((p) => tabsOf.get(p.id)!.some((t) => hostOf(urlOf(t)) === site && isJiraTicketPage(urlOf(t), p.key)) || (p.site ?? sites.get(p.id) ?? site) === site);
-  const issues = on.length ? await ctx.deps.sources.issues(on.map((p) => p.key)) : new Map<string, SourceEntry<JiraIssue>>();
+  const on =
+    site === undefined
+      ? []
+      : open
+          .filter((p) => !parseIssueKey(p.key))
+          .filter(
+            (p) =>
+              tabsOf.get(p.id)!.some((t) => hostOf(urlOf(t)) === site && isJiraTicketPage(urlOf(t), p.key)) ||
+              (p.site ?? sites.get(p.id) ?? site) === site,
+          );
+  const issues = on.length
+    ? await ctx.deps.sources.issues(on.map((p) => p.key))
+    : new Map<string, SourceEntry<JiraIssue>>();
   return { issues, asked: new Set(on.map((p) => p.id)) };
 }
 
@@ -214,9 +309,16 @@ async function fetchGhIssues(ctx: ProjectContext, open: Project[]): Promise<Map<
  * `unsearched`: per such project, how many keys the cap left out (only above 0), on every pass, searched or not.
  * Without a tree (no connection, a failed lookup) it searches its member keys alone.
  */
-async function fetchLinked(ctx: ProjectContext, program: Program, open: Project[], tabsOf: Map<string, TabSnap[]>, ownKeys: Map<string, string[]>,
-  now: number, ghIssueEntries: Promise<Map<string, SourceEntry<GithubIssueInfo>>>,
-  tickets: Promise<{ asked: Set<string> }>): Promise<{ linked: Map<string, Linked>; unsearched: Map<string, number> }> {
+async function fetchLinked(
+  ctx: ProjectContext,
+  program: Program,
+  open: Project[],
+  tabsOf: Map<string, TabSnap[]>,
+  ownKeys: Map<string, string[]>,
+  now: number,
+  ghIssueEntries: Promise<Map<string, SourceEntry<GithubIssueInfo>>>,
+  tickets: Promise<{ asked: Set<string> }>,
+): Promise<{ linked: Map<string, Linked>; unsearched: Map<string, number> }> {
   const byOrgs = new Map<string, { p: Project; keys: string[] }[]>();
   const unsearched = new Map<string, number>();
   const trees = await treesOf(ctx, program, open, tickets);
@@ -226,9 +328,20 @@ async function fetchLinked(ctx: ProjectContext, program: Program, open: Project[
     const { keys: search, unsearched: left } = searchKeysOf(p.key, ownKeys.get(p.id) ?? [], rollsUp, trees.get(p.id));
     if (left > 0) unsearched.set(p.id, left);
     const searched = new Set(p.linkedKeys ?? [p.key]);
-    if (p.linkedFetchedAt !== undefined && now - p.linkedFetchedAt < LINKED_REFRESH_MS && search.every((k) => searched.has(k))) continue;
-    if (parseIssueKey(p.key)) { ghIssues.push(p); continue; }
-    const orgs = [...tabsOf.get(p.id)!.flatMap((t) => PR_OWNER.exec(urlOf(t))?.[1] ?? []), ...strings(program.params?.[p.recipeId]?.githubOrgs)];
+    if (
+      p.linkedFetchedAt !== undefined &&
+      now - p.linkedFetchedAt < LINKED_REFRESH_MS &&
+      search.every((k) => searched.has(k))
+    )
+      continue;
+    if (parseIssueKey(p.key)) {
+      ghIssues.push(p);
+      continue;
+    }
+    const orgs = [
+      ...tabsOf.get(p.id)!.flatMap((t) => PR_OWNER.exec(urlOf(t))?.[1] ?? []),
+      ...strings(program.params?.[p.recipeId]?.githubOrgs),
+    ];
     const k = [...new Set(orgs.map((o) => o.toLowerCase()))].sort().join(',');
     byOrgs.set(k, [...(byOrgs.get(k) ?? []), { p, keys: search }]);
   }
@@ -239,7 +352,11 @@ async function fetchLinked(ctx: ProjectContext, program: Program, open: Project[
       const known = keys.filter((x) => found.has(x));
       // Its PRs: the union found for its keys, deduped by URL.
       const prs = [...new Map(known.flatMap((x) => found.get(x)!).map((pr) => [pr.url, pr])).values()];
-      out.set(p.id, { keys, ...(known.length > 0 && { prs }), ...(known.length > 0 && known.length < keys.length && { partial: true }) });
+      out.set(p.id, {
+        keys,
+        ...(known.length > 0 && { prs }),
+        ...(known.length > 0 && known.length < keys.length && { partial: true }),
+      });
     }
   }
   // A GitHub issue's linked PRs are the ones GitHub links to it (closing references), not a key search.
@@ -262,7 +379,12 @@ async function fetchLinked(ctx: ProjectContext, program: Program, open: Project[
  * after another: SourceService runs its calls one at a time, so they would not overlap anyway (EG-R92). A tree is read
  * from Jira at most once per epic per jira.children TTL; otherwise this is a cache read.
  */
-async function treesOf(ctx: ProjectContext, program: Program, open: Project[], tickets: Promise<{ asked: Set<string> }>): Promise<Map<string, JiraIssue[]>> {
+async function treesOf(
+  ctx: ProjectContext,
+  program: Program,
+  open: Project[],
+  tickets: Promise<{ asked: Set<string> }>,
+): Promise<Map<string, JiraIssue[]>> {
   const trees = new Map<string, JiraIssue[]>();
   const rolls = open.filter((p) => program.rollUp?.[p.recipeId] && !parseIssueKey(p.key));
   if (rolls.length === 0) return trees;
@@ -276,7 +398,11 @@ async function treesOf(ctx: ProjectContext, program: Program, open: Project[], t
 }
 
 /** One project's linked-PR search (fetchLinked). */
-interface Linked { prs?: PrInfo[]; keys: string[]; partial?: true }
+interface Linked {
+  prs?: PrInfo[];
+  keys: string[];
+  partial?: true;
+}
 
 /** A project's Keep and saved tab list, as the Project home shows them (M4 T7). */
 function kept(p: Project): Pick<ProjectHomeData, 'keep' | 'saved'> {
@@ -285,6 +411,12 @@ function kept(p: Project): Pick<ProjectHomeData, 'keep' | 'saved'> {
 
 /** A Jira status from source data (`status` + `statusCategory`), or undefined when either is missing. */
 function statusOf(data: unknown, via: SourceEntry['via'] | undefined): Project['status'] {
-  if (!isObj(data) || typeof data.status !== 'string' || !CATEGORIES.has(data.statusCategory as string) || (via !== 'api' && via !== 'page')) return undefined;
+  if (
+    !isObj(data) ||
+    typeof data.status !== 'string' ||
+    !CATEGORIES.has(data.statusCategory as string) ||
+    (via !== 'api' && via !== 'page')
+  )
+    return undefined;
   return { name: data.status, category: data.statusCategory as 'new' | 'indeterminate' | 'done', via };
 }

@@ -5,7 +5,9 @@ import { buildIssueSearch, parseIssueSearch, resolveInHalves, type ResolveResult
 import { detailOf } from './helpers';
 
 /** One fetchIssues call's /myself verdict (M3-R100): asked at most once per call. */
-export interface JiraSession { signedIn?: boolean }
+export interface JiraSession {
+  signedIn?: boolean;
+}
 
 /** EG-R88: a proven session's search left these keys out: they are not-found, not unauthorized. */
 function absentAreNotFound(batch: readonly string[], r: ResolveResult): void {
@@ -17,13 +19,22 @@ function absentAreNotFound(batch: readonly string[], r: ResolveResult): void {
  * M3-R100: an answer without one requested key may be an anonymous / expired session; /myself tells (a 401 there
  * flags needs-reauth), once per `session`. EG-R88: a 200 proves the session: the absent keys are not-found, else pending.
  */
-export async function searchIssues(batch: string[], site: string, send: (req: ApiRequest) => Promise<ApiResult | undefined>,
-  session: JiraSession): Promise<ResolveResult | undefined> {
+export async function searchIssues(
+  batch: string[],
+  site: string,
+  send: (req: ApiRequest) => Promise<ApiResult | undefined>,
+  session: JiraSession,
+): Promise<ResolveResult | undefined> {
   let spent = false;
   const r = await resolveInHalves(batch, async (ks) => {
     const res = await send(buildIssueSearch(ks));
-    if (!res) { spent = true; return { ok: true, issues: new Map() }; }
-    return res.ok ? { ok: true, issues: parseIssueSearch(res.data, site) } : { ok: false, kind: res.kind, ...detailOf(res) };
+    if (!res) {
+      spent = true;
+      return { ok: true, issues: new Map() };
+    }
+    return res.ok
+      ? { ok: true, issues: parseIssueSearch(res.data, site) }
+      : { ok: false, kind: res.kind, ...detailOf(res) };
   });
   if (spent) return undefined;
   if (r.untrusted) {

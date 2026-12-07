@@ -10,9 +10,23 @@ import type { BrowserPort } from '../platform/browser-port';
 import { SESSION_MARKER, STARTUP_GRACE_MS } from './dedupe-constants';
 
 export interface RecentlyClosedEntry {
-  url: string; title: string; groupTitle?: string; windowId: number; reason: string; ruleId?: string; at: number; tabId?: number;
+  url: string;
+  title: string;
+  groupTitle?: string;
+  windowId: number;
+  reason: string;
+  ruleId?: string;
+  at: number;
+  tabId?: number;
 }
-export interface LogEntry { tabId?: number; ruleId?: string; action: string; detail: string; at: number; dryRun?: true }
+export interface LogEntry {
+  tabId?: number;
+  ruleId?: string;
+  action: string;
+  detail: string;
+  at: number;
+  dryRun?: true;
+}
 
 export interface DedupeDeps {
   recentlyClosed: { add(e: RecentlyClosedEntry): string };
@@ -122,8 +136,13 @@ export class DedupeHandler {
   /** Evaluated lazily so it holds however the startup signals and onCreated events are ordered. */
   private createdInGrace(tabId: number): boolean {
     const at = this.created.get(tabId);
-    return at !== undefined && this.graceStart !== undefined && this.graceEnd !== undefined
-      && at >= this.graceStart && at < this.graceEnd;
+    return (
+      at !== undefined &&
+      this.graceStart !== undefined &&
+      this.graceEnd !== undefined &&
+      at >= this.graceStart &&
+      at < this.graceEnd
+    );
   }
 
   /** Call from tabs.onCreated. Restored (discarded/unloaded) tabs and tabs created during the startup grace are not new. */
@@ -165,8 +184,9 @@ export class DedupeHandler {
   private consumePending(tabId: number, key: string, windowId: number, p: Program): boolean {
     const t = this.now();
     this.pendingExempt = this.pendingExempt.filter((e) => e.expires > t);
-    const i = this.pendingExempt.findIndex((e) =>
-      (e.windowId === undefined || e.windowId === windowId) && normalizeUrl(e.url, p.dedupe)?.key === key);
+    const i = this.pendingExempt.findIndex(
+      (e) => (e.windowId === undefined || e.windowId === windowId) && normalizeUrl(e.url, p.dedupe)?.key === key,
+    );
     if (i < 0) return false;
     this.pendingExempt.splice(i, 1);
     this.exempt.set(tabId, key);
@@ -220,7 +240,8 @@ export class DedupeHandler {
       if (!oldest.done) this.awaitingTitle.delete(oldest.value);
     }
     // Keep the first record's time: the tab stays "young" for NEW_TAB_AGE_MS from when it first waited.
-    const at = this.awaitingTitle.get(tabId)?.key === key ? (this.awaitingTitle.get(tabId) as { at: number }).at : this.now();
+    const at =
+      this.awaitingTitle.get(tabId)?.key === key ? (this.awaitingTitle.get(tabId) as { at: number }).at : this.now();
     this.awaitingTitle.set(tabId, { key, at });
   }
 
@@ -278,11 +299,19 @@ export class DedupeHandler {
   }
 
   /** Queues `handle` for a candidate that is new (young, fresh before this navigation, or awaiting its title). */
-  private async consider(tabId: number, url: string, wasFresh: boolean, source: CandidateSource | 'title'): Promise<void> {
+  private async consider(
+    tabId: number,
+    url: string,
+    wasFresh: boolean,
+    source: CandidateSource | 'title',
+  ): Promise<void> {
     await this.ready;
     await this.deps.beforeDecide?.();
     if (this.inStartupGrace() || this.deps.isPaused()) return;
-    const isNew = this.isYoung(tabId) || (wasFresh && !this.createdInGrace(tabId)) || (source === 'title' && this.awaiting(tabId) !== undefined);
+    const isNew =
+      this.isYoung(tabId) ||
+      (wasFresh && !this.createdInGrace(tabId)) ||
+      (source === 'title' && this.awaiting(tabId) !== undefined);
     if (!isNew || this.kept(tabId)) return;
     const program = await this.getProgram();
     const key = normalizeUrl(url, program.dedupe)?.key;
@@ -309,7 +338,13 @@ export class DedupeHandler {
    * decided with the winning rule's dedupe override (R25), whose key can differ (keepFragment). With title matching, a
    * 'pending' candidate is only recorded as awaiting its title (R63).
    */
-  private async handle(tabId: number, url: string, key: string, p: Program, source: CandidateSource | 'title'): Promise<void> {
+  private async handle(
+    tabId: number,
+    url: string,
+    key: string,
+    p: Program,
+    source: CandidateSource | 'title',
+  ): Promise<void> {
     if (this.handled.get(tabId) === key || this.isExempt(tabId, key)) return;
     const s = p.dedupe;
     const snap = await this.port.snapshot();
@@ -341,10 +376,15 @@ export class DedupeHandler {
         this.wouldLogged.set(tabId, memo);
         const { existing } = would.dup;
         this.deps.log.add({
-          tabId, action: 'would-close', at: this.now(), dryRun: true, ...(dry.ruleId !== undefined ? { ruleId: dry.ruleId } : {}),
-          detail: would.mode === 'ask'
-            ? `Would ask about closing duplicate of tab ${existing.id} (${existing.title}) (dry run)`
-            : `Would close duplicate of tab ${existing.id} (${existing.title}) (dry run)`,
+          tabId,
+          action: 'would-close',
+          at: this.now(),
+          dryRun: true,
+          ...(dry.ruleId !== undefined ? { ruleId: dry.ruleId } : {}),
+          detail:
+            would.mode === 'ask'
+              ? `Would ask about closing duplicate of tab ${existing.id} (${existing.title}) (dry run)`
+              : `Would close duplicate of tab ${existing.id} (${existing.title}) (dry run)`,
         });
       }
     }
@@ -386,16 +426,28 @@ export class DedupeHandler {
     const at = this.now();
     const groupTitle = fresh.groups.find((g) => g.id === cand.groupId)?.title;
     const entry: RecentlyClosedEntry = {
-      url, title: cand.title, windowId: cand.windowId, reason: 'duplicate', at, tabId,
+      url,
+      title: cand.title,
+      windowId: cand.windowId,
+      reason: 'duplicate',
+      at,
+      tabId,
       ...(groupTitle !== undefined ? { groupTitle } : {}),
       ...(ruleId !== undefined ? { ruleId } : {}),
     };
     const entryId = this.deps.recentlyClosed.add(entry);
     await this.port.closeTab(tabId);
     const follow = o?.followFragment ?? s.followFragment;
-    await this.port.focusTab(existing.id, existing.windowId, follow ? withFragment(tabUrl(existing), dup.fragment) : undefined);
+    await this.port.focusTab(
+      existing.id,
+      existing.windowId,
+      follow ? withFragment(tabUrl(existing), dup.fragment) : undefined,
+    );
     this.deps.log.add({
-      tabId, action: 'dedupe-close', detail: `Closed duplicate of tab ${existing.id} (${existing.title})`, at,
+      tabId,
+      action: 'dedupe-close',
+      detail: `Closed duplicate of tab ${existing.id} (${existing.title})`,
+      at,
       ...(ruleId !== undefined ? { ruleId } : {}),
     });
     this.deps.onClosed?.(entryId, entry, existing);
@@ -422,7 +474,11 @@ export function dedupeDecision(p: Program, f: TabFacts, now: number): { o?: Dedu
  * The decision only logged as would-close (M2 T12): under global dry run the whole Program's; otherwise the winning
  * dedupe action's, when that rule is dry-run. Undefined when nothing is dry-run for this tab.
  */
-export function dryDedupeDecision(p: Program, f: TabFacts, now: number): { o?: DedupeOverride; ruleId?: string } | undefined {
+export function dryDedupeDecision(
+  p: Program,
+  f: TabFacts,
+  now: number,
+): { o?: DedupeOverride; ruleId?: string } | undefined {
   if (p.dryRun) return decisionOf(p, f, now);
   const d = evaluateTab(p, f, now).dedupe;
   return d && isDryRunRule(p, d.key) ? { o: d, ruleId: d.key } : undefined;

@@ -1,14 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import raw from '../../../fixtures/auto-group-tabs.json?raw';
 import { importAutoGroupTabs } from '../../../src/core/import/auto-group-tabs';
-import { fillConfigDefaults, groupRuleToRule, migrateConfig, sanitizeRuleId, RULE_ID_PATTERN } from '../../../src/core/config/migrate';
+import {
+  fillConfigDefaults,
+  groupRuleToRule,
+  migrateConfig,
+  sanitizeRuleId,
+  RULE_ID_PATTERN,
+} from '../../../src/core/config/migrate';
 import { defaultConfig } from '../../../src/core/config/defaults';
 import { validateConfig } from '../../../src/core/config/schema';
 import type { ConfigV2, GroupRule } from '../../../src/core/types';
 import { v1Config } from '../../helpers/config';
 
 const gr = (id: string, o: Partial<GroupRule> = {}): GroupRule => ({
-  id, name: `Rule ${id}`, enabled: true, match: { url: `https://${id}.example/*` }, group: { title: id, color: 'blue' }, ...o,
+  id,
+  name: `Rule ${id}`,
+  enabled: true,
+  match: { url: `https://${id}.example/*` },
+  group: { title: id, color: 'blue' },
+  ...o,
 });
 const ok = (input: unknown): { config: ConfigV2; migratedFrom?: 1 } => {
   const r = migrateConfig(input);
@@ -26,23 +37,45 @@ describe('migrateConfig v1 -> v2', () => {
     expect(r.config.rules.map((x) => x.id)).toEqual(rules.map((x) => x.id));
     const first = r.config.rules[0]!;
     expect(first.match).toEqual({ url: rules[0]!.match.url });
-    expect(first.actions).toEqual([{ group: { title: rules[0]!.group.title, color: rules[0]!.group.color, strict: true, merge: true } }]);
+    expect(first.actions).toEqual([
+      { group: { title: rules[0]!.group.title, color: rules[0]!.group.color, strict: true, merge: true } },
+    ]);
     expect(r.config.order[0]).toBe(`user/${rules[0]!.id}`);
     expect(r.config.order.slice(0, 13)).toEqual(rules.map((x) => `user/${x.id}`));
     expect(validateConfig(r.config).ok).toBe(true);
   });
 
   it('maps every GroupRule field, and a per-rule dedupe override to a dedupe action', () => {
-    const g = gr('a', { group: { title: 'A', color: 'red', collapsed: true }, sortGroups: 'alphabetical', dedupe: 'off', strict: false, merge: true });
+    const g = gr('a', {
+      group: { title: 'A', color: 'red', collapsed: true },
+      sortGroups: 'alphabetical',
+      dedupe: 'off',
+      strict: false,
+      merge: true,
+    });
     expect(groupRuleToRule(g)).toEqual({
-      id: 'a', name: 'Rule a', enabled: true, match: { url: 'https://a.example/*' },
-      actions: [{ group: { title: 'A', color: 'red', collapsed: true, sortGroups: 'alphabetical', strict: false, merge: true } }, { dedupe: { mode: 'off' } }],
+      id: 'a',
+      name: 'Rule a',
+      enabled: true,
+      match: { url: 'https://a.example/*' },
+      actions: [
+        {
+          group: { title: 'A', color: 'red', collapsed: true, sortGroups: 'alphabetical', strict: false, merge: true },
+        },
+        { dedupe: { mode: 'off' } },
+      ],
     });
   });
 
   it('copies dedupe and adds the new fields with defaults; tables empty; dryRun false', () => {
     const r = ok(v1Config([], { stripParams: ['x'], mode: 'ask' }));
-    expect(r.config.dedupe).toMatchObject({ stripParams: ['x'], mode: 'ask', fragmentOverrides: [], matchTitle: false, titleOverrides: [] });
+    expect(r.config.dedupe).toMatchObject({
+      stripParams: ['x'],
+      mode: 'ask',
+      fragmentOverrides: [],
+      matchTitle: false,
+      titleOverrides: [],
+    });
     expect(r.config.tables).toEqual({});
     expect(r.config.dryRun).toBe(false);
   });
@@ -81,7 +114,9 @@ describe('migrateConfig v1 -> v2', () => {
   });
 
   it('sanitizeRuleId truncates long ids and keeps valid ones', () => {
-    expect(sanitizeRuleId('9ff676fe-3457-5e15-bcb0-4bd9b62ed494', new Set())).toBe('9ff676fe-3457-5e15-bcb0-4bd9b62ed494');
+    expect(sanitizeRuleId('9ff676fe-3457-5e15-bcb0-4bd9b62ed494', new Set())).toBe(
+      '9ff676fe-3457-5e15-bcb0-4bd9b62ed494',
+    );
     expect(sanitizeRuleId('x'.repeat(100), new Set()).length).toBeLessThanOrEqual(64);
   });
 
@@ -112,9 +147,15 @@ describe('defaultConfig v2', () => {
     expect(c.rules).toEqual([]);
     expect(c.dryRun).toBe(false);
     expect(c.recipes.map((r) => [r.id, r.enabled, r.source])).toEqual([
-      ['duplicates', true, 'builtin'], ['github-prs', true, 'builtin'], ['finished', false, 'builtin'], ['merged-prs', false, 'builtin'],
-      ['jira-ticket-title', false, 'builtin'], ['jira-ticket-branch', false, 'builtin'], ['jira-ticket-either', false, 'builtin'],
-      ['github-issue', false, 'builtin'], ['manual-project', true, 'builtin'],
+      ['duplicates', true, 'builtin'],
+      ['github-prs', true, 'builtin'],
+      ['finished', false, 'builtin'],
+      ['merged-prs', false, 'builtin'],
+      ['jira-ticket-title', false, 'builtin'],
+      ['jira-ticket-branch', false, 'builtin'],
+      ['jira-ticket-either', false, 'builtin'],
+      ['github-issue', false, 'builtin'],
+      ['manual-project', true, 'builtin'],
     ]);
     expect(c.dedupe).toMatchObject({ fragmentOverrides: [], matchTitle: false, titleOverrides: [] });
   });
@@ -125,8 +166,18 @@ describe('fillConfigDefaults: built-in recipes added later (M2, R68)', () => {
     const d = defaultConfig();
     const user = { id: 'mine', enabled: true, params: {}, source: 'user' as const, body: {} };
     const out = fillConfigDefaults({ ...d, recipes: [user, d.recipes.find((r) => r.id === 'finished')!] }) as ConfigV2;
-    expect(out.recipes.map((r) => [r.id, r.enabled])).toEqual([['mine', true], ['finished', false], ['duplicates', false], ['github-prs', false], ['merged-prs', false],
-      ['jira-ticket-title', false], ['jira-ticket-branch', false], ['jira-ticket-either', false], ['github-issue', false], ['manual-project', false]]);
+    expect(out.recipes.map((r) => [r.id, r.enabled])).toEqual([
+      ['mine', true],
+      ['finished', false],
+      ['duplicates', false],
+      ['github-prs', false],
+      ['merged-prs', false],
+      ['jira-ticket-title', false],
+      ['jira-ticket-branch', false],
+      ['jira-ticket-either', false],
+      ['github-issue', false],
+      ['manual-project', false],
+    ]);
     expect(out.recipes[2]).toEqual({ id: 'duplicates', enabled: false, params: {}, source: 'builtin' });
   });
   it('returns the stored recipes array untouched when none is missing, and never mutates the input', () => {
@@ -143,4 +194,3 @@ describe('fillConfigDefaults: built-in recipes added later (M2, R68)', () => {
     expect((fillConfigDefaults(d) as ConfigV2).recipes).toEqual(defaultConfig().recipes);
   });
 });
-

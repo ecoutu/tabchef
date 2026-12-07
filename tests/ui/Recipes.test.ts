@@ -16,12 +16,23 @@ vi.mock('../../src/ui/send', () => ({ send: (r: unknown) => send(r) }));
 const permListeners = vi.hoisted(() => ({ list: [] as (() => void)[] }));
 vi.mock('../../src/ui/permissions', async (orig) => ({
   ...(await orig<typeof import('../../src/ui/permissions')>()),
-  onPermissionsChanged: (cb: () => void) => { permListeners.list.push(cb); return () => { permListeners.list = permListeners.list.filter((x) => x !== cb); }; },
+  onPermissionsChanged: (cb: () => void) => {
+    permListeners.list.push(cb);
+    return () => {
+      permListeners.list = permListeners.list.filter((x) => x !== cb);
+    };
+  },
 }));
 const ruleRowsCalls = vi.hoisted(() => ({ n: 0 }));
 vi.mock('../../src/ui/rules/rows', async (orig) => {
   const m = await orig<typeof import('../../src/ui/rules/rows')>();
-  return { ...m, ruleRows: (...a: Parameters<typeof m.ruleRows>) => { ruleRowsCalls.n++; return m.ruleRows(...a); } };
+  return {
+    ...m,
+    ruleRows: (...a: Parameters<typeof m.ruleRows>) => {
+      ruleRowsCalls.n++;
+      return m.ruleRows(...a);
+    },
+  };
 });
 import Recipes from '../../src/entrypoints/options/Recipes.svelte';
 import { RECIPES_GUIDE_URL } from '../../src/ui/routes';
@@ -30,36 +41,76 @@ const MEET = 'https://meet.google.com/*';
 const PAUSED = 'Paused: needs access to meet.google.com';
 const none = { origins: [] as string[], permissions: [] as string[] };
 const finishedDefaults = {
-  delay: '3s', mode: 'auto',
-  callbackPatterns: ['http://localhost:*/*callback*', 'http://127.0.0.1:*/*callback*', '*/oauth/*/success*', '*/oauth2/*/callback*'],
+  delay: '3s',
+  mode: 'auto',
+  callbackPatterns: [
+    'http://localhost:*/*callback*',
+    'http://127.0.0.1:*/*callback*',
+    '*/oauth/*/success*',
+    '*/oauth2/*/callback*',
+  ],
   meetEndedTexts: ['You left the meeting', "You've left the call", 'The call has ended'],
   redirectPatterns: [],
 };
 
 function finishedItem(over: Partial<RecipeListItem> = {}, meetOk = false): RecipeListItem {
   return {
-    id: 'finished', source: 'builtin', enabled: false, params: {}, name: 'Finished',
+    id: 'finished',
+    source: 'builtin',
+    enabled: false,
+    params: {},
+    name: 'Finished',
     description: 'Closes OAuth callback tabs, redirect tabs you listed, and Google Meet tabs once the call has ended.',
     paramDefs: {
       delay: { type: 'duration', default: '3s', label: 'Close after' },
-      mode: { type: 'string', default: 'auto', enum: ['auto', 'suggest'], label: 'Close automatically or suggest in the Finished list' },
-      callbackPatterns: { type: 'string[]', default: finishedDefaults.callbackPatterns, label: 'OAuth callback URL patterns' },
-      meetEndedTexts: { type: 'string[]', default: finishedDefaults.meetEndedTexts, label: 'Page text that means a Meet call has ended' },
+      mode: {
+        type: 'string',
+        default: 'auto',
+        enum: ['auto', 'suggest'],
+        label: 'Close automatically or suggest in the Finished list',
+      },
+      callbackPatterns: {
+        type: 'string[]',
+        default: finishedDefaults.callbackPatterns,
+        label: 'OAuth callback URL patterns',
+      },
+      meetEndedTexts: {
+        type: 'string[]',
+        default: finishedDefaults.meetEndedTexts,
+        label: 'Page text that means a Meet call has ended',
+      },
       redirectPatterns: { type: 'string[]', default: [], label: 'Redirect landing URL patterns (none by default)' },
     },
-    needs: none, status: { ok: true, missing: none },
+    needs: none,
+    status: { ok: true, missing: none },
     rules: {
       'finished/meet-ended': {
         needs: { origins: [MEET], permissions: ['scripting'] },
-        status: meetOk ? { ok: true, missing: none } : { ok: false, missing: { origins: [MEET], permissions: ['scripting'] }, reason: PAUSED },
+        status: meetOk
+          ? { ok: true, missing: none }
+          : { ok: false, missing: { origins: [MEET], permissions: ['scripting'] }, reason: PAUSED },
       },
     },
     ...over,
   };
 }
 
-const effects: PreviewResult = { moves: [], closes: [{ tabId: 3, title: 'Callback', ruleKey: 'finished/oauth-callback', afterMs: 3000 }], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false };
-const noEffects: PreviewResult = { moves: [], closes: [], groupsCreated: [], unchanged: 2, anchorsOpened: 0, dryRun: false };
+const effects: PreviewResult = {
+  moves: [],
+  closes: [{ tabId: 3, title: 'Callback', ruleKey: 'finished/oauth-callback', afterMs: 3000 }],
+  groupsCreated: [],
+  unchanged: 0,
+  anchorsOpened: 0,
+  dryRun: false,
+};
+const noEffects: PreviewResult = {
+  moves: [],
+  closes: [],
+  groupsCreated: [],
+  unchanged: 2,
+  anchorsOpened: 0,
+  dryRun: false,
+};
 
 let log: string[];
 let items: RecipeListItem[];
@@ -70,7 +121,10 @@ beforeEach(() => {
   log = [];
   items = [finishedItem()];
   previewReply = { ok: true, data: noEffects };
-  request = vi.fn((p: unknown) => { log.push(`request ${JSON.stringify(p)}`); return Promise.resolve(true); });
+  request = vi.fn((p: unknown) => {
+    log.push(`request ${JSON.stringify(p)}`);
+    return Promise.resolve(true);
+  });
   (browser.permissions as unknown as { request: typeof request }).request = request;
   send.mockReset();
   send.mockImplementation(async (req: { type: string }) => {
@@ -82,14 +136,20 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const props = (over: Partial<{ saved: Config; baseRev: string; dirty: boolean; onApplied: () => void }> = {}) =>
-  ({ saved: defaultConfig(), baseRev: 'r1', dirty: false, onApplied: vi.fn(), ...over });
+const props = (over: Partial<{ saved: Config; baseRev: string; dirty: boolean; onApplied: () => void }> = {}) => ({
+  saved: defaultConfig(),
+  baseRev: 'r1',
+  dirty: false,
+  onApplied: vi.fn(),
+  ...over,
+});
 const card = async (name: string) => (await screen.findByRole('region', { name })) as HTMLElement;
 /** Render the page and expand every card once the list loads (cards start collapsed unless they need attention, #248). */
 async function renderOpen(p: ReturnType<typeof props>) {
   const r = render(Recipes, p);
   await screen.findAllByRole('region');
-  for (const t of document.querySelectorAll<HTMLButtonElement>('button.toggle[aria-expanded="false"]')) await fireEvent.click(t);
+  for (const t of document.querySelectorAll<HTMLButtonElement>('button.toggle[aria-expanded="false"]'))
+    await fireEvent.click(t);
   return r;
 }
 const sent = (type: string) => send.mock.calls.map((c) => c[0]).filter((r) => r.type === type);
@@ -104,7 +164,10 @@ describe('Recipes: cards', () => {
 
   it('a rule that can never match (redirect patterns left empty) reads Inactive, not Active', async () => {
     items = [finishedItem({ enabled: true }, true)];
-    const saved = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)) };
+    const saved = {
+      ...defaultConfig(),
+      recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)),
+    };
     await renderOpen(props({ saved }));
     const c = await card('Finished');
     expect(c.querySelector('[data-rule="finished/redirect"]')!.textContent).toContain('Inactive: no URL patterns');
@@ -113,7 +176,10 @@ describe('Recipes: cards', () => {
 
   it('rule statuses read the substituted rules once, not once per rule shown (#250)', async () => {
     items = [finishedItem({ enabled: true }, true)];
-    const saved = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)) };
+    const saved = {
+      ...defaultConfig(),
+      recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)),
+    };
     ruleRowsCalls.n = 0;
     await renderOpen(props({ saved }));
     const c = await card('Finished');
@@ -123,7 +189,12 @@ describe('Recipes: cards', () => {
 
   it('a Meet rule whose page texts were cleared reads Inactive ("no patterns"), not Active', async () => {
     items = [finishedItem({ enabled: true }, true)];
-    const saved = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true, params: { meetEndedTexts: [] } } : r)) };
+    const saved = {
+      ...defaultConfig(),
+      recipes: defaultConfig().recipes.map((r) =>
+        r.id === 'finished' ? { ...r, enabled: true, params: { meetEndedTexts: [] } } : r,
+      ),
+    };
     await renderOpen(props({ saved }));
     const c = await card('Finished');
     expect(c.querySelector('[data-rule="finished/meet-ended"]')!.textContent).toContain('Inactive: no patterns');
@@ -171,9 +242,15 @@ describe('Recipes: cards', () => {
       items = [finishedItem(), { ...finishedItem(), id: 'other', name: 'Other' }];
       render(Recipes, { ...props(), openId: 'other' });
       const other = await card('Other');
-      await waitFor(() => expect(within(other).getByRole('button', { name: 'Other' }).getAttribute('aria-expanded')).toBe('true'));
+      await waitFor(() =>
+        expect(within(other).getByRole('button', { name: 'Other' }).getAttribute('aria-expanded')).toBe('true'),
+      );
       expect(within(other).getByRole('button', { name: 'Enable' })).toBeTruthy();
-      expect(within(await card('Finished')).getByRole('button', { name: 'Finished' }).getAttribute('aria-expanded')).toBe('false');
+      expect(
+        within(await card('Finished'))
+          .getByRole('button', { name: 'Finished' })
+          .getAttribute('aria-expanded'),
+      ).toBe('false');
       await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
       expect(scroll.mock.contexts[0]).toBe(other);
       const lists = sent('recipes.list').length;
@@ -199,12 +276,16 @@ describe('Recipes: cards', () => {
       items = [finishedItem(), { ...finishedItem(), id: 'other', name: 'Other' }];
       const { rerender } = render(Recipes, { ...props(), openId: 'finished' });
       const fin = await card('Finished');
-      await waitFor(() => expect(within(fin).getByRole('button', { name: 'Finished' }).getAttribute('aria-expanded')).toBe('true'));
+      await waitFor(() =>
+        expect(within(fin).getByRole('button', { name: 'Finished' }).getAttribute('aria-expanded')).toBe('true'),
+      );
       await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
       await fireEvent.input(within(fin).getByLabelText('Close after'), { target: { value: '7s' } });
       await rerender({ openId: 'other' });
       const other = screen.getByRole('region', { name: 'Other' });
-      await waitFor(() => expect(within(other).getByRole('button', { name: 'Other' }).getAttribute('aria-expanded')).toBe('true'));
+      await waitFor(() =>
+        expect(within(other).getByRole('button', { name: 'Other' }).getAttribute('aria-expanded')).toBe('true'),
+      );
       await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
       expect(scroll.mock.contexts[1]).toBe(other);
       await rerender({ openId: undefined });
@@ -222,7 +303,11 @@ describe('Recipes: cards', () => {
     const lists = sent('recipes.list').length;
     for (const cb of permListeners.list) cb();
     await waitFor(() => expect(sent('recipes.list').length).toBeGreaterThan(lists));
-    expect(within(await card('Finished')).getByRole('button', { name: 'Finished' }).getAttribute('aria-expanded')).toBe('true');
+    expect(
+      within(await card('Finished'))
+        .getByRole('button', { name: 'Finished' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
     expect((screen.getByLabelText('Close after') as HTMLInputElement).value).toBe('7s');
   });
 
@@ -235,14 +320,27 @@ describe('Recipes: cards', () => {
     expect((screen.getByLabelText('Close after') as HTMLInputElement).value).toBe('3s');
     const mode = screen.getByLabelText('Close automatically or suggest in the Finished list') as HTMLSelectElement;
     expect([...mode.options].map((o) => o.value)).toEqual(['auto', 'suggest']);
-    expect((screen.getByLabelText('OAuth callback URL patterns') as HTMLTextAreaElement).value.split('\n')).toEqual(finishedDefaults.callbackPatterns);
+    expect((screen.getByLabelText('OAuth callback URL patterns') as HTMLTextAreaElement).value.split('\n')).toEqual(
+      finishedDefaults.callbackPatterns,
+    );
   });
 
   it('renders per-recipe and per-rule status from recipes.list (R45): meet rule paused, oauth rule active', async () => {
     items = [finishedItem({ enabled: true })];
-    await renderOpen(props({ saved: { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)) } }));
+    await renderOpen(
+      props({
+        saved: {
+          ...defaultConfig(),
+          recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)),
+        },
+      }),
+    );
     const c = await card('Finished');
-    const status = (x: Element) => [...x.childNodes].filter((n) => n.nodeName !== 'BUTTON' && n.nodeName !== 'A').map((n) => n.textContent).join('');
+    const status = (x: Element) =>
+      [...x.childNodes]
+        .filter((n) => n.nodeName !== 'BUTTON' && n.nodeName !== 'A')
+        .map((n) => n.textContent)
+        .join('');
     const rows = [...c.querySelectorAll('[data-rule]')].map((x) => status(x).replace(/\s+/g, ' ').trim());
     expect(rows).toEqual([
       'Close OAuth callback tabs: Active',
@@ -259,26 +357,64 @@ describe('Recipes: cards', () => {
 
   it('a rule turned off in #/rules (ruleEnabled, R56) shows Off; one turned on shows Active', async () => {
     items = [finishedItem({ enabled: true }, true)];
-    const saved = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true, ruleEnabled: { redirect: false } } : r)) };
+    const saved = {
+      ...defaultConfig(),
+      recipes: defaultConfig().recipes.map((r) =>
+        r.id === 'finished' ? { ...r, enabled: true, ruleEnabled: { redirect: false } } : r,
+      ),
+    };
     await renderOpen(props({ saved }));
     const c = await card('Finished');
     expect(c.querySelector('[data-rule="finished/redirect"]')!.textContent).toBe('Close redirect landing tabs: Off');
     cleanup();
-    items = [{ ...finishedItem({ enabled: true }, true), id: 'github-prs', name: 'GitHub pull requests', paramDefs: {}, rules: {} }];
-    const gh = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'github-prs' ? { ...r, ruleEnabled: { 'group-by-repo': true } } : r)) };
+    items = [
+      {
+        ...finishedItem({ enabled: true }, true),
+        id: 'github-prs',
+        name: 'GitHub pull requests',
+        paramDefs: {},
+        rules: {},
+      },
+    ];
+    const gh = {
+      ...defaultConfig(),
+      recipes: defaultConfig().recipes.map((r) =>
+        r.id === 'github-prs' ? { ...r, ruleEnabled: { 'group-by-repo': true } } : r,
+      ),
+    };
     await renderOpen(props({ saved: gh }));
     const g = await card('GitHub pull requests');
-    expect(g.querySelector('[data-rule="github-prs/group-by-repo"]')!.textContent).toBe('Group GitHub tabs by repository: Active');
+    expect(g.querySelector('[data-rule="github-prs/group-by-repo"]')!.textContent).toBe(
+      'Group GitHub tabs by repository: Active',
+    );
   });
 
   it('R57: rule status uses ruleOn, like the engine: a body rule without `enabled` counts as on', async () => {
     const { ruleOn } = await import('../../src/core/lang/compile');
     const { ruleRows } = await import('../../src/ui/rules/rows');
-    const raw = { id: 'g', name: 'Group', match: { url: '*' }, actions: [{ group: { title: 'S', color: 'blue' } }] } as unknown as Recipe['rules'][number];
+    const raw = {
+      id: 'g',
+      name: 'Group',
+      match: { url: '*' },
+      actions: [{ group: { title: 'S', color: 'blue' } }],
+    } as unknown as Recipe['rules'][number];
     const body: Recipe = { recipe: 'mine', version: 1, name: 'Mine', description: 'd', rules: [raw] };
     const ref: RecipeRef = { id: 'mine', enabled: true, params: {}, source: 'user', body };
     const saved: Config = { ...defaultConfig(), recipes: [ref] };
-    items = [{ id: 'mine', source: 'user', enabled: true, params: {}, name: 'Mine', description: 'd', paramDefs: {}, needs: none, status: { ok: true, missing: none }, rules: {} }];
+    items = [
+      {
+        id: 'mine',
+        source: 'user',
+        enabled: true,
+        params: {},
+        name: 'Mine',
+        description: 'd',
+        paramDefs: {},
+        needs: none,
+        status: { ok: true, missing: none },
+        rules: {},
+      },
+    ];
     await renderOpen(props({ saved }));
     const c = await card('Mine');
     expect(ruleOn(ref, raw)).toBe(true);
@@ -286,8 +422,14 @@ describe('Recipes: cards', () => {
     expect(c.querySelector('[data-rule="mine/g"]')!.textContent).toBe('Group: Active');
   });
 
-  it('shows a paused recipe\'s own reason', async () => {
-    items = [finishedItem({ enabled: true, needs: { origins: ['https://x.example/*'], permissions: ['scripting'] }, status: { ok: false, missing: none, reason: 'Paused: needs access to x.example' } })];
+  it("shows a paused recipe's own reason", async () => {
+    items = [
+      finishedItem({
+        enabled: true,
+        needs: { origins: ['https://x.example/*'], permissions: ['scripting'] },
+        status: { ok: false, missing: none, reason: 'Paused: needs access to x.example' },
+      }),
+    ];
     await renderOpen(props());
     expect((await card('Finished')).textContent).toContain('Paused: needs access to x.example');
   });
@@ -302,10 +444,22 @@ describe('Recipes: Enable (R5 flow)', () => {
     expect(request).toHaveBeenCalledWith({ origins: [MEET], permissions: ['scripting'] });
     await clicked;
     await waitFor(() => expect(sent('recipes.enable')).toHaveLength(1));
-    expect(log.filter((x) => x !== 'recipes.list')).toEqual([`request ${JSON.stringify({ origins: [MEET], permissions: ['scripting'] })}`, 'preview.change', 'recipes.enable']);
-    expect(sent('recipes.enable')[0]).toEqual({ type: 'recipes.enable', id: 'finished', params: finishedDefaults, baseRev: 'r1' });
+    expect(log.filter((x) => x !== 'recipes.list')).toEqual([
+      `request ${JSON.stringify({ origins: [MEET], permissions: ['scripting'] })}`,
+      'preview.change',
+      'recipes.enable',
+    ]);
+    expect(sent('recipes.enable')[0]).toEqual({
+      type: 'recipes.enable',
+      id: 'finished',
+      params: finishedDefaults,
+      baseRev: 'r1',
+    });
     const previewed = sent('preview.change')[0].config as Config;
-    expect(previewed.recipes.find((r) => r.id === 'finished')).toMatchObject({ enabled: true, params: finishedDefaults });
+    expect(previewed.recipes.find((r) => r.id === 'finished')).toMatchObject({
+      enabled: true,
+      params: finishedDefaults,
+    });
   });
 
   it('with effects, opens the preview dialog; Apply enables, Cancel sends nothing', async () => {
@@ -339,7 +493,16 @@ describe('Recipes: Enable (R5 flow)', () => {
 
   it('recipe-level needs denied: does not enable and says why', async () => {
     request.mockImplementation(() => Promise.resolve(false));
-    items = [finishedItem({ needs: { origins: ['https://x.example/*'], permissions: ['scripting'] }, status: { ok: false, missing: { origins: ['https://x.example/*'], permissions: ['scripting'] }, reason: 'Paused: needs access to x.example' } })];
+    items = [
+      finishedItem({
+        needs: { origins: ['https://x.example/*'], permissions: ['scripting'] },
+        status: {
+          ok: false,
+          missing: { origins: ['https://x.example/*'], permissions: ['scripting'] },
+          reason: 'Paused: needs access to x.example',
+        },
+      }),
+    ];
     await renderOpen(props());
     await fireEvent.click(await screen.findByRole('button', { name: 'Enable' }));
     expect(await screen.findByText('Not enabled: needs access to x.example (permission denied).')).toBeTruthy();
@@ -368,38 +531,62 @@ describe('Recipes: Enable (R5 flow)', () => {
 });
 
 describe('Recipes: params and disable', () => {
-  const enabledCfg = (): Config => ({ ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true, params: { delay: '5s' } } : r)) });
+  const enabledCfg = (): Config => ({
+    ...defaultConfig(),
+    recipes: defaultConfig().recipes.map((r) =>
+      r.id === 'finished' ? { ...r, enabled: true, params: { delay: '5s' } } : r,
+    ),
+  });
 
   it('Save settings sends the complete params object through preview then recipes.setParams (T8: setParams replaces)', async () => {
     items = [finishedItem({ enabled: true, params: { delay: '5s' } }, true)];
     await renderOpen(props({ saved: enabledCfg() }));
-    const mode = (await screen.findByLabelText('Close automatically or suggest in the Finished list')) as HTMLSelectElement;
+    const mode = (await screen.findByLabelText(
+      'Close automatically or suggest in the Finished list',
+    )) as HTMLSelectElement;
     await fireEvent.change(mode, { target: { value: 'suggest' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(sent('recipes.setParams')).toHaveLength(1));
-    expect(sent('recipes.setParams')[0]).toEqual({ type: 'recipes.setParams', id: 'finished', params: { ...finishedDefaults, delay: '5s', mode: 'suggest' }, baseRev: 'r1' });
+    expect(sent('recipes.setParams')[0]).toEqual({
+      type: 'recipes.setParams',
+      id: 'finished',
+      params: { ...finishedDefaults, delay: '5s', mode: 'suggest' },
+      baseRev: 'r1',
+    });
     expect(sent('preview.change')).toHaveLength(1);
   });
 
-  it.each(['jira-ticket-title', 'jira-ticket-branch', 'jira-ticket-either'])('%s: the epic grouping checkbox saves groupByEpic: true and leaves the other params as they were', async (rid) => {
-    const { builtinRecipes } = await import('../../src/recipes/load');
-    const defs = builtinRecipes()[rid]!.params!;
-    const defaults = Object.fromEntries(Object.entries(defs).map(([k, d]) => [k, d.default]));
-    const label = 'Group child tickets under their epic';
-    items = [finishedItem({ id: rid, name: rid, enabled: true, params: {}, paramDefs: defs, rules: {} })];
-    const saved = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === rid ? { ...r, enabled: true } : r)) };
-    await renderOpen(props({ saved }));
-    const box = (await screen.findByLabelText(label)) as HTMLInputElement;
-    expect(box.type).toBe('checkbox');
-    expect(box.checked).toBe(false);
-    const tip = screen.getByRole('button', { name: `About ${label}` });
-    expect(document.getElementById(tip.getAttribute('aria-describedby')!)?.textContent).toBe(
-      "When on, a ticket or subtask joins its epic's group, and so do pull requests that name it. Needs the Jira connection; without it each ticket keeps its own group.");
-    await fireEvent.click(box);
-    await fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
-    await waitFor(() => expect(sent('recipes.setParams')).toHaveLength(1));
-    expect(sent('recipes.setParams')[0]).toEqual({ type: 'recipes.setParams', id: rid, params: { ...defaults, groupByEpic: true }, baseRev: 'r1' });
-  });
+  it.each(['jira-ticket-title', 'jira-ticket-branch', 'jira-ticket-either'])(
+    '%s: the epic grouping checkbox saves groupByEpic: true and leaves the other params as they were',
+    async (rid) => {
+      const { builtinRecipes } = await import('../../src/recipes/load');
+      const defs = builtinRecipes()[rid]!.params!;
+      const defaults = Object.fromEntries(Object.entries(defs).map(([k, d]) => [k, d.default]));
+      const label = 'Group child tickets under their epic';
+      items = [finishedItem({ id: rid, name: rid, enabled: true, params: {}, paramDefs: defs, rules: {} })];
+      const saved = {
+        ...defaultConfig(),
+        recipes: defaultConfig().recipes.map((r) => (r.id === rid ? { ...r, enabled: true } : r)),
+      };
+      await renderOpen(props({ saved }));
+      const box = (await screen.findByLabelText(label)) as HTMLInputElement;
+      expect(box.type).toBe('checkbox');
+      expect(box.checked).toBe(false);
+      const tip = screen.getByRole('button', { name: `About ${label}` });
+      expect(document.getElementById(tip.getAttribute('aria-describedby')!)?.textContent).toBe(
+        "When on, a ticket or subtask joins its epic's group, and so do pull requests that name it. Needs the Jira connection; without it each ticket keeps its own group.",
+      );
+      await fireEvent.click(box);
+      await fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+      await waitFor(() => expect(sent('recipes.setParams')).toHaveLength(1));
+      expect(sent('recipes.setParams')[0]).toEqual({
+        type: 'recipes.setParams',
+        id: rid,
+        params: { ...defaults, groupByEpic: true },
+        baseRev: 'r1',
+      });
+    },
+  );
 
   it('shows a param error inline and blocks Enable', async () => {
     await renderOpen(props());
@@ -442,20 +629,48 @@ describe('Recipes: params and disable', () => {
     items = [finishedItem({ params: { delay: 'soon' } })];
     render(Recipes, props());
     const c = await card('Finished');
-    await waitFor(() => expect(within(c).getByRole('button', { name: 'Finished' }).getAttribute('aria-expanded')).toBe('true'));
+    await waitFor(() =>
+      expect(within(c).getByRole('button', { name: 'Finished' }).getAttribute('aria-expanded')).toBe('true'),
+    );
     expect(within(c).getByText(/must be a duration/)).toBeTruthy();
   });
 
   it('validates host params (used in needs.hosts) as match patterns (T10 carry)', async () => {
     const body: Recipe = {
-      recipe: 'sites', version: 1, name: 'Sites', description: 'Groups my sites.',
+      recipe: 'sites',
+      version: 1,
+      name: 'Sites',
+      description: 'Groups my sites.',
       params: { sites: { type: 'string[]', default: ['https://a.example/*'], label: 'Site patterns' } },
       needs: { hosts: '{params.sites}' as unknown as string[] },
-      rules: [{ id: 'g', name: 'Group', enabled: true, match: { url: '*' }, actions: [{ group: { title: 'S', color: 'blue' } }] }],
+      rules: [
+        {
+          id: 'g',
+          name: 'Group',
+          enabled: true,
+          match: { url: '*' },
+          actions: [{ group: { title: 'S', color: 'blue' } }],
+        },
+      ],
     };
-    const saved: Config = { ...defaultConfig(), recipes: [{ id: 'sites', enabled: false, params: {}, source: 'user', body }] };
-    items = [{ id: 'sites', source: 'user', enabled: false, params: {}, name: 'Sites', description: 'Groups my sites.', paramDefs: body.params!,
-      needs: { origins: ['https://a.example/*'], permissions: ['scripting'] }, status: { ok: false, missing: none, reason: 'Paused: needs access to a.example' }, rules: {} }];
+    const saved: Config = {
+      ...defaultConfig(),
+      recipes: [{ id: 'sites', enabled: false, params: {}, source: 'user', body }],
+    };
+    items = [
+      {
+        id: 'sites',
+        source: 'user',
+        enabled: false,
+        params: {},
+        name: 'Sites',
+        description: 'Groups my sites.',
+        paramDefs: body.params!,
+        needs: { origins: ['https://a.example/*'], permissions: ['scripting'] },
+        status: { ok: false, missing: none, reason: 'Paused: needs access to a.example' },
+        rules: {},
+      },
+    ];
     await renderOpen(props({ saved }));
     await fireEvent.input(await screen.findByLabelText('Site patterns'), { target: { value: 'a.example' } });
     expect(screen.getByText(/a\.example: must be a Chrome match pattern/)).toBeTruthy();
@@ -473,18 +688,31 @@ describe('Recipes: params and disable', () => {
 });
 
 describe('Recipes: unsaved param edits survive reloads (fix round 1)', () => {
-  const gh = (enabled: boolean): RecipeListItem => ({ id: 'github-prs', source: 'builtin', enabled, params: {}, name: 'GitHub pull requests', description: 'PRs.',
-    paramDefs: {}, needs: none, status: { ok: true, missing: none }, rules: {} });
+  const gh = (enabled: boolean): RecipeListItem => ({
+    id: 'github-prs',
+    source: 'builtin',
+    enabled,
+    params: {},
+    name: 'GitHub pull requests',
+    description: 'PRs.',
+    paramDefs: {},
+    needs: none,
+    status: { ok: true, missing: none },
+    rules: {},
+  });
   const delay = () => (screen.getByLabelText('Close after') as HTMLInputElement).value;
 
-  it('edits on card A survive enabling card B (B\'s Apply reloads the list)', async () => {
+  it("edits on card A survive enabling card B (B's Apply reloads the list)", async () => {
     items = [finishedItem(), gh(false)];
     await renderOpen(props());
     await fireEvent.input(await screen.findByLabelText('Close after'), { target: { value: '7s' } });
     send.mockImplementation(async (req: { type: string }) => {
       if (req.type === 'recipes.list') return { ok: true, data: { recipes: items, rev: 'r2' } };
       if (req.type === 'preview.change') return { ok: true, data: noEffects };
-      if (req.type === 'recipes.enable') { items = [finishedItem(), gh(true)]; return { ok: true, data: null }; }
+      if (req.type === 'recipes.enable') {
+        items = [finishedItem(), gh(true)];
+        return { ok: true, data: null };
+      }
       return { ok: true, data: null };
     });
     const ghCard = await card('GitHub pull requests');
@@ -517,22 +745,37 @@ describe('Recipes: capability levels (M3 T12)', () => {
   const JIRA = 'https://acme.atlassian.net/*';
   const levels: NonNullable<RecipeListItem['levels']> = [
     { id: 'titles', label: 'Titles', available: true },
-    { id: 'page', label: 'Page details', available: false, needs: 'github.com, acme.atlassian.net', missing: { origins: [GH, JIRA], permissions: ['scripting'], connections: [] } },
-    { id: 'connections', label: 'Connections', available: false, needs: 'GitHub or Jira connection', missing: { origins: [], permissions: [], connections: ['github', 'jira'] } },
+    {
+      id: 'page',
+      label: 'Page details',
+      available: false,
+      needs: 'github.com, acme.atlassian.net',
+      missing: { origins: [GH, JIRA], permissions: ['scripting'], connections: [] },
+    },
+    {
+      id: 'connections',
+      label: 'Connections',
+      available: false,
+      needs: 'GitHub or Jira connection',
+      missing: { origins: [], permissions: [], connections: ['github', 'jira'] },
+    },
   ];
 
-  const texts = (c: HTMLElement) => [...c.querySelectorAll('.levels [data-level] .level-text')].map((r) => r.textContent);
+  const texts = (c: HTMLElement) =>
+    [...c.querySelectorAll('.levels [data-level] .level-text')].map((r) => r.textContent);
   const lists = () => send.mock.calls.filter(([r]) => (r as { type: string }).type === 'recipes.list').length;
 
   it('renders each level with the exact copy', async () => {
     items = [finishedItem({ levels })];
     await renderOpen(props());
     const c = await card('Finished');
-    await waitFor(() => expect(texts(c)).toEqual([
-      'Titles: available',
-      'Page details: locked, needs github.com, acme.atlassian.net',
-      'Connections: locked, needs GitHub or Jira connection',
-    ]));
+    await waitFor(() =>
+      expect(texts(c)).toEqual([
+        'Titles: available',
+        'Page details: locked, needs github.com, acme.atlassian.net',
+        'Connections: locked, needs GitHub or Jira connection',
+      ]),
+    );
   });
 
   it('a locked host level requests its hosts in the click and reloads once (through the permissions event); a locked connection level links to #/connections', async () => {
@@ -556,7 +799,13 @@ describe('Recipes: capability levels (M3 T12)', () => {
   });
 
   it('a locked level missing only a permission (scripting) still has the Allow button, which requests it', async () => {
-    const only = { id: 'page', label: 'Page details', available: false, needs: 'the scripting permission', missing: { origins: [], permissions: ['scripting'], connections: [] } };
+    const only = {
+      id: 'page',
+      label: 'Page details',
+      available: false,
+      needs: 'the scripting permission',
+      missing: { origins: [], permissions: ['scripting'], connections: [] },
+    };
     items = [finishedItem({ levels: [levels[0]!, only] })];
     await renderOpen(props());
     const c = await card('Finished');
@@ -567,7 +816,11 @@ describe('Recipes: capability levels (M3 T12)', () => {
   });
 
   it('an available level whose connection needs a new sign-in reads "available" and links to sign in again (M3-R89)', async () => {
-    items = [finishedItem({ levels: [levels[0]!, { id: 'connections', label: 'Connections', available: true, reauth: ['github'] }] })];
+    items = [
+      finishedItem({
+        levels: [levels[0]!, { id: 'connections', label: 'Connections', available: true, reauth: ['github'] }],
+      }),
+    ];
     await renderOpen(props());
     const c = await card('Finished');
     await waitFor(() => expect(texts(c)).toEqual(['Titles: available', 'Connections: available']));
@@ -583,8 +836,13 @@ describe('Recipes: capability levels (M3 T12)', () => {
     const { unmount } = await renderOpen(props());
     const c = await card('Finished');
     await waitFor(() => expect(texts(c)[2]).toBe('Connections: locked, needs GitHub or Jira connection'));
-    items = [finishedItem({ levels: levels.map((l) => (l.id === 'connections' ? { id: l.id, label: l.label, available: true } : l)) })];
-    const trigger = (m: unknown) => (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger(m);
+    items = [
+      finishedItem({
+        levels: levels.map((l) => (l.id === 'connections' ? { id: l.id, label: l.label, available: true } : l)),
+      }),
+    ];
+    const trigger = (m: unknown) =>
+      (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger(m);
     await trigger({ type: 'other' });
     await trigger({ type: 'connections.changed', id: 'github' });
     await waitFor(() => expect(texts(c)[2]).toBe('Connections: available'));
@@ -603,8 +861,14 @@ describe('Recipes: capability levels (M3 T12)', () => {
     await waitFor(() => expect(c.querySelector('.attention')?.textContent).toBe('Needs attention'));
     expect(within(c).getByRole('button', { name: 'Finished' }).getAttribute('aria-expanded')).toBe('true');
     expect(within(c).getByRole('link', { name: 'Sign in again' })).toBeTruthy();
-    items = [finishedItem({ enabled: true, levels: [levels[0]!, { id: 'connections', label: 'Connections', available: true }] })];
-    const trigger = (m: unknown) => (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger(m);
+    items = [
+      finishedItem({
+        enabled: true,
+        levels: [levels[0]!, { id: 'connections', label: 'Connections', available: true }],
+      }),
+    ];
+    const trigger = (m: unknown) =>
+      (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger(m);
     await trigger({ type: 'connections.changed', id: 'github' });
     await waitFor(() => expect(c.querySelector('.attention')).toBeNull());
     expect(within(c).getByRole('button', { name: 'Finished' }).getAttribute('aria-expanded')).toBe('false');
@@ -625,13 +889,21 @@ describe('Recipes: a rule paused for "a connection or a host" (#225)', () => {
    * `needs` is empty; its status lists what the alternatives miss. */
   function mergedItem(over: Partial<RecipeListItem> = {}, prStateOk = false): RecipeListItem {
     return {
-      id: 'merged-prs', source: 'builtin', enabled: false, params: {}, name: 'Merged PRs',
-      description: 'Lists open tabs of merged GitHub pull requests in the popup\'s Merged tab, and can close them.',
-      paramDefs: {}, needs: none, status: { ok: true, missing: none },
+      id: 'merged-prs',
+      source: 'builtin',
+      enabled: false,
+      params: {},
+      name: 'Merged PRs',
+      description: "Lists open tabs of merged GitHub pull requests in the popup's Merged tab, and can close them.",
+      paramDefs: {},
+      needs: none,
+      status: { ok: true, missing: none },
       rules: {
         'merged-prs/pr-state': {
           needs: none,
-          status: prStateOk ? { ok: true, missing: none, level: 0 } : { ok: false, missing: { origins: [GH], permissions: ['scripting'] }, reason: REASON },
+          status: prStateOk
+            ? { ok: true, missing: none, level: 0 }
+            : { ok: false, missing: { origins: [GH], permissions: ['scripting'] }, reason: REASON },
         },
       },
       ...over,
@@ -663,7 +935,10 @@ describe('Recipes: a rule paused for "a connection or a host" (#225)', () => {
   });
 
   it('a denied prompt still enables (a rule-level need): the paused rule offers Allow access and Set up a connection', async () => {
-    request.mockImplementation((p: unknown) => { log.push(`request ${JSON.stringify(p)}`); return Promise.resolve(false); });
+    request.mockImplementation((p: unknown) => {
+      log.push(`request ${JSON.stringify(p)}`);
+      return Promise.resolve(false);
+    });
     items = [mergedItem()];
     const list = send.getMockImplementation()!;
     send.mockImplementation(async (req: { type: string }) => {
@@ -678,13 +953,16 @@ describe('Recipes: a rule paused for "a connection or a host" (#225)', () => {
     await waitFor(() => expect(c.querySelector('.status')!.textContent).toBe('On'));
     expect(within(c).getByRole('status').textContent).toBe('Enabled.');
     expect(row(c).textContent).toContain(REASON);
-    expect(within(row(c)).getByRole('link', { name: 'Set up a connection' }).getAttribute('href')).toBe('#/connections');
+    expect(within(row(c)).getByRole('link', { name: 'Set up a connection' }).getAttribute('href')).toBe(
+      '#/connections',
+    );
     log = [];
     await fireEvent.click(within(row(c)).getByRole('button', { name: 'Allow access' }));
     expect(log[0]).toBe(`request ${JSON.stringify({ origins: [GH], permissions: ['scripting'] })}`);
   });
 
-  const DENIED = 'Read pull request state: Not allowed: needs the GitHub connection, or needs access to github.com (permission denied).';
+  const DENIED =
+    'Read pull request state: Not allowed: needs the GitHub connection, or needs access to github.com (permission denied).';
 
   it('a denied Allow access on the rule row says so on the card', async () => {
     request.mockImplementation(() => Promise.resolve(false));
@@ -708,17 +986,29 @@ describe('Recipes: a rule paused for "a connection or a host" (#225)', () => {
 
   it('auto-close-merged, turned on in #/rules and needing only the GitHub connection, offers only the Connections link', async () => {
     const ONLY_CONN = 'Paused: needs the GitHub connection';
-    items = [mergedItem({ enabled: true, rules: {
-      ...mergedItem().rules,
-      'merged-prs/auto-close-merged': { needs: none, status: { ok: false, missing: none, reason: ONLY_CONN } },
-    } })];
+    items = [
+      mergedItem({
+        enabled: true,
+        rules: {
+          ...mergedItem().rules,
+          'merged-prs/auto-close-merged': { needs: none, status: { ok: false, missing: none, reason: ONLY_CONN } },
+        },
+      }),
+    ];
     const c0 = defaultConfig();
-    const saved = { ...c0, recipes: c0.recipes.map((r) => (r.id === 'merged-prs' ? { ...r, enabled: true, ruleEnabled: { 'auto-close-merged': true } } : r)) };
+    const saved = {
+      ...c0,
+      recipes: c0.recipes.map((r) =>
+        r.id === 'merged-prs' ? { ...r, enabled: true, ruleEnabled: { 'auto-close-merged': true } } : r,
+      ),
+    };
     await renderOpen(props({ saved }));
     const c = await card('Merged PRs');
     const auto = () => c.querySelector('[data-rule="merged-prs/auto-close-merged"]') as HTMLElement;
     await waitFor(() => expect(auto().textContent).toContain(ONLY_CONN));
-    expect(within(auto()).getByRole('link', { name: 'Set up a connection' }).getAttribute('href')).toBe('#/connections');
+    expect(within(auto()).getByRole('link', { name: 'Set up a connection' }).getAttribute('href')).toBe(
+      '#/connections',
+    );
     expect(auto().querySelector('button')).toBeNull();
   });
 
@@ -787,16 +1077,39 @@ describe('Recipes: a recipe with levels whose PR rule is paused (#225, GitHub is
   const REASON = 'Paused: needs the GitHub connection, or needs access to github.com';
   const levels: NonNullable<RecipeListItem['levels']> = [
     { id: 'titles', label: 'Titles', available: true },
-    { id: 'page', label: 'Page details', available: false, needs: 'github.com', missing: { origins: [GH], permissions: ['scripting'], connections: [] } },
-    { id: 'connections', label: 'Connections', available: false, needs: 'GitHub connection', missing: { origins: [], permissions: [], connections: ['github'] } },
+    {
+      id: 'page',
+      label: 'Page details',
+      available: false,
+      needs: 'github.com',
+      missing: { origins: [GH], permissions: ['scripting'], connections: [] },
+    },
+    {
+      id: 'connections',
+      label: 'Connections',
+      available: false,
+      needs: 'GitHub connection',
+      missing: { origins: [], permissions: [], connections: ['github'] },
+    },
   ];
   function issueItem(over: Partial<RecipeListItem> = {}): RecipeListItem {
     return {
-      id: 'github-issue', source: 'builtin', enabled: false, params: {}, name: 'GitHub issue projects', description: 'Issue projects.',
-      paramDefs: {}, needs: none, status: { ok: true, missing: none }, levels,
+      id: 'github-issue',
+      source: 'builtin',
+      enabled: false,
+      params: {},
+      name: 'GitHub issue projects',
+      description: 'Issue projects.',
+      paramDefs: {},
+      needs: none,
+      status: { ok: true, missing: none },
+      levels,
       rules: {
         'github-issue/issue': { needs: none, status: { ok: true, missing: none, level: 2 } },
-        'github-issue/pr': { needs: none, status: { ok: false, missing: { origins: [GH], permissions: ['scripting'] }, reason: REASON } },
+        'github-issue/pr': {
+          needs: none,
+          status: { ok: false, missing: { origins: [GH], permissions: ['scripting'] }, reason: REASON },
+        },
       },
       ...over,
     };
@@ -806,8 +1119,11 @@ describe('Recipes: a recipe with levels whose PR rule is paused (#225, GitHub is
     return { ...c, recipes: c.recipes.map((r) => (r.id === 'github-issue' ? { ...r, enabled } : r)) };
   };
 
-  it('Enable requests the paused rule\'s missing hosts in the click; a denied prompt still enables', async () => {
-    request.mockImplementation((p: unknown) => { log.push(`request ${JSON.stringify(p)}`); return Promise.resolve(false); });
+  it("Enable requests the paused rule's missing hosts in the click; a denied prompt still enables", async () => {
+    request.mockImplementation((p: unknown) => {
+      log.push(`request ${JSON.stringify(p)}`);
+      return Promise.resolve(false);
+    });
     items = [issueItem()];
     await renderOpen(props({ saved: withIssue(false) }));
     const c = await card('GitHub issue projects');
@@ -834,7 +1150,9 @@ describe('Recipes: a recipe with levels whose PR rule is paused (#225, GitHub is
     const c = await card('GitHub issue projects');
     await waitFor(() => expect(c.querySelector('[data-level="page"] button')).not.toBeNull());
     await fireEvent.click(c.querySelector('[data-level="page"] button')!);
-    expect((await within(c).findByRole('alert')).textContent).toBe('Page details: Not allowed: needs github.com (permission denied).');
+    expect((await within(c).findByRole('alert')).textContent).toBe(
+      'Page details: Not allowed: needs github.com (permission denied).',
+    );
   });
 
   it('its paused PR rule leaves the hint to the levels: no "Needs attention" (#248)', async () => {

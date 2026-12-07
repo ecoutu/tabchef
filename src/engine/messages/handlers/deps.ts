@@ -33,7 +33,10 @@ export interface HandlerDeps {
   getProgram?: () => Promise<Program>;
   /** views.list / view.* (M2 T17). Without it they fail. The list and data are read-only. */
   views?: ViewsDeps;
-  safety: Pick<SafetyService, 'pause' | 'resume' | 'isPaused' | 'lock' | 'unlock' | 'isLocked' | 'lockedTabIds' | 'undo'>;
+  safety: Pick<
+    SafetyService,
+    'pause' | 'resume' | 'isPaused' | 'lock' | 'unlock' | 'isLocked' | 'lockedTabIds' | 'undo'
+  >;
   /** Anchor tabs (M2 T11) are never closed by dupes.close* (R11). Default: none. */
   isAnchor?: (tabId: number) => boolean;
   /**
@@ -49,7 +52,10 @@ export interface HandlerDeps {
   beforeClose?: () => Promise<void>;
   recentlyClosed: Pick<RecentlyClosed, 'list' | 'add' | 'ready'>;
   whyLog: Pick<WhyLog, 'all' | 'forTab' | 'add' | 'ready'>;
-  ask: { listPending: () => Promise<PendingAsk[]>; resolvePending: (n: number, e: number, c: 'switch' | 'keep') => Promise<void> };
+  ask: {
+    listPending: () => Promise<PendingAsk[]>;
+    resolvePending: (n: number, e: number, c: 'switch' | 'keep') => Promise<void>;
+  };
   /** recipes.* requests: built-in recipe bodies and the PermissionsManager. Without it they fail. */
   recipes?: { builtins: Record<string, Recipe>; permissions: Pick<PermissionsManager, 'check' | 'levels'> };
   /** preview.change (M2 T13). Without it the request fails. Read-only: nothing here may change engine state. */
@@ -80,12 +86,35 @@ export interface HandlerDeps {
   /** connections.* (M3 T7, the Connections page). Without it they fail. */
   connections?: ConnectionsDeps;
   /** projects.* (M3 T15). Without it they fail. */
-  projects?: Pick<ProjectService, 'cards' | 'addTab' | 'removeTab' | 'openLinked' | 'closeGroup' | 'home' | 'create' | 'start' | 'closeAndSave' | 'reopen' | 'setKeep' | 'keepDone' | 'saveGroup' | 'unmanagedGroups'
-    | 'archive' | 'closeAndArchive' | 'unarchive' | 'remove' | 'savedLists' | 'exportProjects' | 'importProjects'>;
+  projects?: Pick<
+    ProjectService,
+    | 'cards'
+    | 'addTab'
+    | 'removeTab'
+    | 'openLinked'
+    | 'closeGroup'
+    | 'home'
+    | 'create'
+    | 'start'
+    | 'closeAndSave'
+    | 'reopen'
+    | 'setKeep'
+    | 'keepDone'
+    | 'saveGroup'
+    | 'unmanagedGroups'
+    | 'archive'
+    | 'closeAndArchive'
+    | 'unarchive'
+    | 'remove'
+    | 'savedLists'
+    | 'exportProjects'
+    | 'importProjects'
+  >;
   /** projects.sync.* (M4 T14). Without it they fail. */
   projectSync?: Pick<ProjectSync, 'status' | 'setEnabled' | 'dismiss'>;
   /** sources.refresh (M3 T17). Without it the request fails. */
-  sources?: Pick<SourceService, 'refresh'> & Partial<Pick<SourceService, 'unreadableRepos' | 'missingIssuesPermission'>>;
+  sources?: Pick<SourceService, 'refresh'> &
+    Partial<Pick<SourceService, 'unreadableRepos' | 'missingIssuesPermission'>>;
   now?: () => number;
 }
 

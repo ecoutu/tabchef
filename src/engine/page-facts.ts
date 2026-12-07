@@ -9,10 +9,20 @@ import type { PageLookup } from '../core/group/plan';
 import { TabHolds } from './tab-holds';
 
 export type PageFactsData = NonNullable<TabFacts['page']>;
-export interface WatchSelector { key: string; selector: string; attr?: string }
-export interface WatchConfig { needles: string[]; selectors: WatchSelector[] }
+export interface WatchSelector {
+  key: string;
+  selector: string;
+  attr?: string;
+}
+export interface WatchConfig {
+  needles: string[];
+  selectors: WatchSelector[];
+}
 /** What watchConfigFor needs of the asking tab: a discarded or frozen tab runs no page script. */
-export interface WatchTab { discarded?: boolean; frozen?: boolean }
+export interface WatchTab {
+  discarded?: boolean;
+  frozen?: boolean;
+}
 
 export const PAGE_FACTS_KEY = 'pageFacts';
 /** How long after a navigation the planner holds a tab whose group outcome waits on its page facts. */
@@ -26,7 +36,11 @@ export const EARLY_DOCS_MAX = 2;
  * A report from a document that was not the tab's current one when it arrived: a hello's form state (no facts) or a
  * page.facts report, with the frame URL it came from. Adopted when that document commits (PageFacts.buffer).
  */
-export interface EarlyReport { facts?: PageFactsData; formEdited: boolean; url: string }
+export interface EarlyReport {
+  facts?: PageFactsData;
+  formEdited: boolean;
+  url: string;
+}
 
 export interface PageFactsDeps {
   session: { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> };
@@ -48,9 +62,14 @@ export interface PageFactsDeps {
 const isFacts = (v: unknown): v is PageFactsData => {
   if (typeof v !== 'object' || v === null) return false;
   const x = v as Record<string, unknown>;
-  return Array.isArray(x.texts) && x.texts.every((t) => typeof t === 'string')
-    && typeof x.extracts === 'object' && x.extracts !== null && Object.values(x.extracts).every((t) => typeof t === 'string')
-    && typeof x.formEdited === 'boolean';
+  return (
+    Array.isArray(x.texts) &&
+    x.texts.every((t) => typeof t === 'string') &&
+    typeof x.extracts === 'object' &&
+    x.extracts !== null &&
+    Object.values(x.extracts).every((t) => typeof t === 'string') &&
+    typeof x.formEdited === 'boolean'
+  );
 };
 
 /** Three-valued "could this condition be true at `url`": only url conditions are known here; the rest may go either way. */
@@ -107,7 +126,6 @@ export function usesPageFacts(r: Rule): boolean {
   needlesOf(r.match, needles);
   return needles.length > 0 || Object.values(r.extract ?? {}).some(isPageExtract);
 }
-
 
 export class PageFacts implements PageLookup {
   private readonly facts = new Map<number, PageFactsData>();
@@ -273,7 +291,12 @@ export class PageFacts implements PageLookup {
       if (urlMay(r.rule.match, url) === false) continue;
       needlesOf(r.rule.match, needles);
       for (const [name, x] of Object.entries(r.rule.extract ?? {})) {
-        if ('selector' in x) selectors.push({ key: `${r.key}.${name}`, selector: x.selector, ...(x.attr !== undefined && { attr: x.attr }) });
+        if ('selector' in x)
+          selectors.push({
+            key: `${r.key}.${name}`,
+            selector: x.selector,
+            ...(x.attr !== undefined && { attr: x.attr }),
+          });
         else if ('adapter' in x) addAdapterField(x.adapter, x.field);
       }
       // A source's page fallback (M3-R59) reads every field of its adapter (SourceService parses them).
@@ -291,8 +314,12 @@ export class PageFacts implements PageLookup {
   private save(tabId: number): void {
     if (!this.loaded) this.touched.add(tabId);
     // Written after the load so the mirror is never replaced by a partial map.
-    this.chain = this.chain.then(() => this.ready).then(
-      () => this.deps.session.set(PAGE_FACTS_KEY, [...this.facts]),
-    ).then(() => {}, () => {});
+    this.chain = this.chain
+      .then(() => this.ready)
+      .then(() => this.deps.session.set(PAGE_FACTS_KEY, [...this.facts]))
+      .then(
+        () => {},
+        () => {},
+      );
   }
 }

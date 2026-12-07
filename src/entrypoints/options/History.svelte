@@ -23,8 +23,10 @@
   async function load(): Promise<void> {
     const [w, r] = await Promise.all([send({ type: 'why.all' }), send({ type: 'recent.list' })]);
     error = '';
-    if (w.ok) why = w.data; else error = w.error;
-    if (r.ok) recent = r.data; else error = r.error;
+    if (w.ok) why = w.data;
+    else error = w.error;
+    if (r.ok) recent = r.data;
+    else error = r.error;
   }
   async function undo(id: string): Promise<void> {
     const r = await send({ type: 'recent.undo', id });
@@ -44,7 +46,9 @@
       <li>
         <div class="main">
           <span class="title">{e.title || e.url}</span>
-          <span class="meta">{e.url} · {reasonLabel(e.reason)}{e.groupTitle ? ` · ${e.groupTitle}` : ''} · {time(e.at)}</span>
+          <span class="meta">
+            {e.url} · {reasonLabel(e.reason)}{e.groupTitle ? ` · ${e.groupTitle}` : ''} · {time(e.at)}
+          </span>
         </div>
         <button type="button" aria-label={`Undo close of ${e.title || e.url}`} onclick={() => undo(e.id)}>Undo</button>
       </li>
@@ -53,7 +57,9 @@
 
   <h2>Why log</h2>
   <div class="filters">
-    <label class="filter">Filter by tab id <input inputmode="numeric" bind:value={filter} placeholder="all tabs" /></label>
+    <label class="filter">
+      Filter by tab id <input inputmode="numeric" bind:value={filter} placeholder="all tabs" />
+    </label>
     <label class="filter"><input type="checkbox" bind:checked={dryOnly} /> Dry run only</label>
   </div>
   {#if shown.length === 0}<p class="empty">No entries.</p>{/if}
@@ -61,7 +67,12 @@
     {#each shown as e, i (`${e.at}-${i}`)}
       <li>
         <div class="main">
-          <span class="title">{#if e.dryRun}<span class="chip">dry run</span> {/if}{actionLabel(e.action)}{e.tabId !== undefined ? ` · tab ${e.tabId}` : ''}{e.ruleId ? ` · rule ${e.ruleId}` : ''}</span>
+          <span class="title">
+            {#if e.dryRun}<span class="chip">dry run</span>
+            {/if}{actionLabel(e.action)}{e.tabId !== undefined ? ` · tab ${e.tabId}` : ''}{e.ruleId
+              ? ` · rule ${e.ruleId}`
+              : ''}
+          </span>
           <span class="meta">{e.detail}{e.trigger?.length ? ` · ${triggersLabel(e.trigger)}` : ''} · {time(e.at)}</span>
         </div>
         {#if e.tabId !== undefined}
@@ -73,16 +84,70 @@
 </section>
 
 <style>
-  h2 { font-size: 15px; margin: 16px 0 6px; }
-  ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
-  li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 6px 8px; }
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .title { overflow-wrap: anywhere; }
-  .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-  .empty { color: var(--muted); }
-  .filters { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-  .filter { display: inline-flex; gap: 6px; align-items: center; margin-bottom: 6px; }
-  .chip { display: inline-block; border: 1px solid var(--border); background: var(--hover); color: var(--muted); border-radius: 8px; padding: 0 6px; font-size: 11px; }
-  .why { font-size: 12px; white-space: nowrap; color: var(--accent); }
-  .err { color: var(--danger); }
+  h2 {
+    font-size: 15px;
+    margin: 16px 0 6px;
+  }
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+  .main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .title {
+    overflow-wrap: anywhere;
+  }
+  .meta {
+    color: var(--muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .empty {
+    color: var(--muted);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+  }
+  .filter {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .chip {
+    display: inline-block;
+    border: 1px solid var(--border);
+    background: var(--hover);
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .why {
+    font-size: 12px;
+    white-space: nowrap;
+    color: var(--accent);
+  }
+  .err {
+    color: var(--danger);
+  }
 </style>

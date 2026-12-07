@@ -11,11 +11,15 @@ describe('matchRoute (R28: longest prefix, with params)', () => {
     expect(matchRoute(ROUTES, '#/explain/42')).toEqual({ path: '/explain/:tabId', params: { tabId: '42' } });
   });
   it('longest prefix wins, and query params are params', () => {
-    expect(matchRoute(ROUTES, '#/rules/new?url=https%3A%2F%2Fx.com%2F&kind=group')).toEqual({ path: '/rules/new', params: { url: 'https://x.com/', kind: 'group' } });
+    expect(matchRoute(ROUTES, '#/rules/new?url=https%3A%2F%2Fx.com%2F&kind=group')).toEqual({
+      path: '/rules/new',
+      params: { url: 'https://x.com/', kind: 'group' },
+    });
     expect(matchRoute(ROUTES, '#/rules/whatever')).toEqual({ path: '/rules', params: {} });
   });
   it('unknown, empty or a param route without its param → /rules', () => {
-    for (const h of ['', '#', '#/nope', '#/explain', '#/explain/']) expect(matchRoute(ROUTES, h)).toEqual({ path: '/rules', params: {} });
+    for (const h of ['', '#', '#/nope', '#/explain', '#/explain/'])
+      expect(matchRoute(ROUTES, h)).toEqual({ path: '/rules', params: {} });
   });
   it('explainHash is the route T16 links to', () => {
     expect(explainHash(7)).toBe('#/explain/7');
@@ -45,7 +49,10 @@ describe('project routes (M4 T3)', () => {
 describe('recipe links (#248)', () => {
   it('#/recipes?open=<id> stays on the Recipes page, with the recipe id as `open`', () => {
     expect(recipeHash('manual-project')).toBe('#/recipes?open=manual-project');
-    expect(matchRoute(OPTIONS_ROUTES, recipeHash('manual-project'))).toEqual({ path: '/recipes', params: { open: 'manual-project' } });
+    expect(matchRoute(OPTIONS_ROUTES, recipeHash('manual-project'))).toEqual({
+      path: '/recipes',
+      params: { open: 'manual-project' },
+    });
     expect(matchRoute(OPTIONS_ROUTES, recipeHash('a b&c')).params.open).toBe('a b&c');
   });
 });

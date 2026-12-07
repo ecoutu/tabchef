@@ -27,7 +27,17 @@ const program = programOf(cfg);
 
 type NewTab = Omit<TabSnap, 'index'> & Partial<Pick<TabSnap, 'index'>>;
 const tab = (id: number, url: string, o: Partial<NewTab> = {}): NewTab => ({
-  id, windowId: 1, url, title: TITLE, pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: TITLE,
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 
 /** The ABC-1 project is open (its group holds the existing tab); a second copy then opens into the group. */
@@ -38,18 +48,34 @@ function world(existingUrl: string, title = TITLE) {
   port.addTab(tab(1, existingUrl, { groupId: GROUP, title }));
   let t = 1_000_000;
   const deps: DedupeDeps = {
-    recentlyClosed: { add: () => 'rc1' }, log: { add: () => {} }, ask: vi.fn(async () => {}),
-    isPaused: () => false, isLocked: () => false, now: () => t,
+    recentlyClosed: { add: () => 'rc1' },
+    log: { add: () => {} },
+    ask: vi.fn(async () => {}),
+    isPaused: () => false,
+    isLocked: () => false,
+    now: () => t,
   };
   const h = new DedupeHandler(port, async () => program, deps);
-  return { port, h, advance: (ms: number) => { t += ms; } };
+  return {
+    port,
+    h,
+    advance: (ms: number) => {
+      t += ms;
+    },
+  };
 }
 
 /** Project key of each tab, as the ProjectService resolves it (proves both copies are "under" the ABC-1 project). ABC is a known prefix: the ticket tab is open. */
 function projectKeys(tabs: TabSnap[]): Record<number, string | undefined> {
   const r = resolveProjects({
-    snap: { tabs, groups: [], windows: [{ id: 1, type: 'normal', focused: true }] }, program, facts: () => ({}),
-    projects: [], knownPrefixes: new Set(['ABC']), allowPrefixes: [], now: 0, sticky: new Map(),
+    snap: { tabs, groups: [], windows: [{ id: 1, type: 'normal', focused: true }] },
+    program,
+    facts: () => ({}),
+    projects: [],
+    knownPrefixes: new Set(['ABC']),
+    allowPrefixes: [],
+    now: 0,
+    sticky: new Map(),
   });
   return Object.fromEntries(tabs.map((x) => [x.id, r.assignments.get(x.id)?.key]));
 }
@@ -72,9 +98,17 @@ describe('duplicates of a Jira ticket inside its project group (#179)', () => {
 
   // Each case: both tabs belong to project ABC-1 (asserted), and the second copy should close.
   const cases: [string, string, string][] = [
-    ['a link from Slack / email / Confluence (?atlOrigin=)', TICKET, `${TICKET}?atlOrigin=eyJpIjoiMTIzNDU2Nzg5MCIsInAiOiJqIn0`],
+    [
+      'a link from Slack / email / Confluence (?atlOrigin=)',
+      TICKET,
+      `${TICKET}?atlOrigin=eyJpIjoiMTIzNDU2Nzg5MCIsInAiOiJqIn0`,
+    ],
     ['a comment link from a notification (?focusedCommentId=)', TICKET, `${TICKET}?focusedCommentId=10001`],
-    ['the existing ticket tab was opened with ?atlOrigin=, the copy is plain', `${TICKET}?atlOrigin=eyJpIjoiYWJjIn0`, TICKET],
+    [
+      'the existing ticket tab was opened with ?atlOrigin=, the copy is plain',
+      `${TICKET}?atlOrigin=eyJpIjoiYWJjIn0`,
+      TICKET,
+    ],
   ];
   for (const [name, existing, dup] of cases) {
     it(`${name}: the second copy is closed`, async () => {
@@ -86,12 +120,16 @@ describe('duplicates of a Jira ticket inside its project group (#179)', () => {
 
   it('a comment link (?focusedCommentId=) focuses the existing ticket tab without changing its URL', async () => {
     const r = await openSecondCopy(TICKET, `${TICKET}?focusedCommentId=10001`);
-    expect(r.port.state.tabs.map((x) => ({ id: x.id, url: x.url, active: x.active }))).toEqual([{ id: 1, url: TICKET, active: true }]);
+    expect(r.port.state.tabs.map((x) => ({ id: x.id, url: x.url, active: x.active }))).toEqual([
+      { id: 1, url: TICKET, active: true },
+    ]);
   });
 
   it('a comment link with a #fragment: the kept ticket tab follows the fragment', async () => {
     const r = await openSecondCopy(TICKET, `${TICKET}?focusedCommentId=10001#comment-10001`);
-    expect(r.port.state.tabs.map((x) => ({ id: x.id, url: x.url, active: x.active }))).toEqual([{ id: 1, url: `${TICKET}#comment-10001`, active: true }]);
+    expect(r.port.state.tabs.map((x) => ({ id: x.id, url: x.url, active: x.active }))).toEqual([
+      { id: 1, url: `${TICKET}#comment-10001`, active: true },
+    ]);
   });
 
   it('the ticket open on a board (?selectedIssue=) is another page: a /browse/<KEY> copy stays open', async () => {
@@ -157,7 +195,9 @@ describe('a Jira board opened again from a shared link (&atlOrigin=) inside its 
     w.h.recordCreated(2);
     await w.h.onCandidate(2, SHARED, 'pending');
     await w.h.onCandidate(2, SHARED, 'committed');
-    expect(w.port.state.tabs.map((x) => ({ id: x.id, url: x.url, active: x.active }))).toEqual([{ id: 1, url: BOARD, active: true }]);
+    expect(w.port.state.tabs.map((x) => ({ id: x.id, url: x.url, active: x.active }))).toEqual([
+      { id: 1, url: BOARD, active: true },
+    ]);
   });
 
   it('a link pasted into a new tab 6 s after Ctrl+T closes, before Jira strips &atlOrigin= 5 s after load', async () => {
@@ -168,7 +208,9 @@ describe('a Jira board opened again from a shared link (&atlOrigin=) inside its 
     const t2 = tab2(w)!;
     t2.pendingUrl = SHARED;
     await w.h.onCandidate(2, SHARED, 'pending');
-    t2.url = SHARED; delete t2.pendingUrl; t2.groupId = GROUP;
+    t2.url = SHARED;
+    delete t2.pendingUrl;
+    t2.groupId = GROUP;
     await w.h.onCandidate(2, SHARED, 'committed');
     w.advance(5_000);
     await strip(w);

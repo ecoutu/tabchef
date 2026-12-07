@@ -8,8 +8,7 @@ export class DragRetryExhausted extends Error {
   }
 }
 
-const isDragError = (e: unknown): boolean =>
-  (e instanceof Error ? e.message : String(e)).includes(DRAG_ERROR);
+const isDragError = (e: unknown): boolean => (e instanceof Error ? e.message : String(e)).includes(DRAG_ERROR);
 
 export async function withDragRetry<T>(fn: () => Promise<T>, delays: number[] = DEFAULT_DRAG_DELAYS): Promise<T> {
   for (let attempt = 0; ; attempt++) {

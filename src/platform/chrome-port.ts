@@ -28,22 +28,39 @@ export class ChromePort implements BrowserPort {
     const ids = new Set(normal.map((w) => w.id as number));
     const result: Snapshot = {
       windows: normal.map((w) => ({ id: w.id as number, type: 'normal', focused: !!w.focused })),
-      tabs: tabs.filter((t) => t.id !== undefined && ids.has(t.windowId)).map((t): TabSnap => {
-        const snap: TabSnap = {
-          id: t.id as number, windowId: t.windowId, index: t.index, url: t.url ?? '', title: t.title ?? '',
-          pinned: t.pinned, groupId: t.groupId, incognito: t.incognito, discarded: t.discarded,
-          frozen: (t as { frozen?: boolean }).frozen ?? false, active: t.active, audible: !!t.audible,
-        };
-        if (t.pendingUrl !== undefined) snap.pendingUrl = t.pendingUrl;
-        if (t.lastAccessed !== undefined) snap.lastAccessed = t.lastAccessed;
-        if (t.openerTabId !== undefined) snap.openerTabId = t.openerTabId;
-        if (t.status !== undefined) snap.status = t.status as TabSnap['status'];
-        if (t.favIconUrl && /^(https?:|data:)/i.test(t.favIconUrl)) snap.favIconUrl = t.favIconUrl;
-        return snap;
-      }),
-      groups: groups.filter((g) => ids.has(g.windowId)).map((g) => ({
-        id: g.id, windowId: g.windowId, title: g.title ?? '', color: g.color as GroupColor, collapsed: g.collapsed,
-      })),
+      tabs: tabs
+        .filter((t) => t.id !== undefined && ids.has(t.windowId))
+        .map((t): TabSnap => {
+          const snap: TabSnap = {
+            id: t.id as number,
+            windowId: t.windowId,
+            index: t.index,
+            url: t.url ?? '',
+            title: t.title ?? '',
+            pinned: t.pinned,
+            groupId: t.groupId,
+            incognito: t.incognito,
+            discarded: t.discarded,
+            frozen: (t as { frozen?: boolean }).frozen ?? false,
+            active: t.active,
+            audible: !!t.audible,
+          };
+          if (t.pendingUrl !== undefined) snap.pendingUrl = t.pendingUrl;
+          if (t.lastAccessed !== undefined) snap.lastAccessed = t.lastAccessed;
+          if (t.openerTabId !== undefined) snap.openerTabId = t.openerTabId;
+          if (t.status !== undefined) snap.status = t.status as TabSnap['status'];
+          if (t.favIconUrl && /^(https?:|data:)/i.test(t.favIconUrl)) snap.favIconUrl = t.favIconUrl;
+          return snap;
+        }),
+      groups: groups
+        .filter((g) => ids.has(g.windowId))
+        .map((g) => ({
+          id: g.id,
+          windowId: g.windowId,
+          title: g.title ?? '',
+          color: g.color as GroupColor,
+          collapsed: g.collapsed,
+        })),
     };
     return this.annotate ? this.annotate(result) : result;
   }
@@ -155,15 +172,32 @@ export class ChromeBookmarkPort implements BookmarkPort {
   onChanged(cb: () => void): () => void {
     const b = this.api.bookmarks as ChromeApi['bookmarks'] | undefined;
     if (!b) return () => {};
-    const evs = [b.onCreated, b.onRemoved, b.onChanged, b.onMoved, b.onChildrenReordered, b.onImportEnded] as unknown as
-      { addListener(f: () => void): void; removeListener(f: () => void): void }[];
+    const evs = [
+      b.onCreated,
+      b.onRemoved,
+      b.onChanged,
+      b.onMoved,
+      b.onChildrenReordered,
+      b.onImportEnded,
+    ] as unknown as { addListener(f: () => void): void; removeListener(f: () => void): void }[];
     const f = () => cb();
     for (const e of evs) e.addListener(f);
-    return () => { for (const e of evs) { try { e.removeListener(f); } catch { /* the permission went away */ } } };
+    return () => {
+      for (const e of evs) {
+        try {
+          e.removeListener(f);
+        } catch {
+          /* the permission went away */
+        }
+      }
+    };
   }
 }
 
 type ChromeNode = { id: string; title: string; url?: string; children?: ChromeNode[] };
 const node = (n: ChromeNode, deep: boolean): BookmarkNode => ({
-  id: n.id, title: n.title, ...(n.url !== undefined && { url: n.url }), ...(deep && n.children && { children: n.children.map((c) => node(c, true)) }),
+  id: n.id,
+  title: n.title,
+  ...(n.url !== undefined && { url: n.url }),
+  ...(deep && n.children && { children: n.children.map((c) => node(c, true)) }),
 });

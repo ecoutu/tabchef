@@ -38,12 +38,30 @@ export interface RuntimeState {
  * `sig`: the assigning rule's signature; `ownKey`: the own key that rolled the tab up into the project (StickyMap).
  * Older builds ignore both, and entries they stored lack them.
  */
-export interface ProjectTab { tabId: number; projectId: string; url: string; ruleKey?: string; index?: number; sig?: string; ownKey?: string }
+export interface ProjectTab {
+  tabId: number;
+  projectId: string;
+  url: string;
+  ruleKey?: string;
+  index?: number;
+  sig?: string;
+  ownKey?: string;
+}
 
 /** `groupId`: the group it was recorded for (missing in records stored before it was tracked). */
-export interface AnchorEntry { tabId: number; windowId: number; title: string; url: string; groupId?: number }
+export interface AnchorEntry {
+  tabId: number;
+  windowId: number;
+  title: string;
+  url: string;
+  groupId?: number;
+}
 
-export interface PendingTitle { title: string; color: GroupColor; collapsed?: boolean }
+export interface PendingTitle {
+  title: string;
+  color: GroupColor;
+  collapsed?: boolean;
+}
 
 export const EXPECTATION_TTL_MS = 2000;
 

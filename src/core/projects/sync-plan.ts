@@ -28,10 +28,20 @@ export function toSynced(p: Project, ownTitle: string = p.name ?? p.key): Synced
     byGroup.set(g, [...(byGroup.get(g) ?? []), { url: t.url, title: t.title }]);
   }
   const titles = [...byGroup.keys()];
-  const groups = [...titles.filter((g) => g !== ''), ...titles.filter((g) => g === '')].map((title) => ({ title, tabs: byGroup.get(title)! }));
+  const groups = [...titles.filter((g) => g !== ''), ...titles.filter((g) => g === '')].map((title) => ({
+    title,
+    tabs: byGroup.get(title)!,
+  }));
   return {
-    id: p.id, recipeId: p.recipeId, key: p.key, ...(p.name !== undefined && { name: p.name }), ...(p.color !== undefined && { color: p.color }),
-    updatedAt: p.updatedAt, ...(p.archivedAt !== undefined && { archivedAt: p.archivedAt }), groups, ...(p.syncExtra && { extra: p.syncExtra }),
+    id: p.id,
+    recipeId: p.recipeId,
+    key: p.key,
+    ...(p.name !== undefined && { name: p.name }),
+    ...(p.color !== undefined && { color: p.color }),
+    updatedAt: p.updatedAt,
+    ...(p.archivedAt !== undefined && { archivedAt: p.archivedAt }),
+    groups,
+    ...(p.syncExtra && { extra: p.syncExtra }),
   };
 }
 
@@ -41,15 +51,34 @@ export function toSynced(p: Project, ownTitle: string = p.name ?? p.key): Synced
  */
 export function applySynced(local: Project | undefined, s: SyncedProject): Project {
   const pinned = new Set((local?.saved?.tabs ?? []).filter((t) => t.pinned).map((t) => keyOf(t.url)));
-  const tabs: SavedTab[] = s.groups.flatMap((g) => g.tabs.map((t) => ({
-    url: t.url, title: t.title, ...(g.title !== '' && { group: g.title }), ...(pinned.has(keyOf(t.url)) && { pinned: true }),
-  })));
+  const tabs: SavedTab[] = s.groups.flatMap((g) =>
+    g.tabs.map((t) => ({
+      url: t.url,
+      title: t.title,
+      ...(g.title !== '' && { group: g.title }),
+      ...(pinned.has(keyOf(t.url)) && { pinned: true }),
+    })),
+  );
   const p: Project = local
     ? structuredClone(local)
-    : { id: s.id, recipeId: s.recipeId, key: s.key, createdAt: s.updatedAt, updatedAt: s.updatedAt, manual: [], excluded: [], linked: [] };
+    : {
+        id: s.id,
+        recipeId: s.recipeId,
+        key: s.key,
+        createdAt: s.updatedAt,
+        updatedAt: s.updatedAt,
+        manual: [],
+        excluded: [],
+        linked: [],
+      };
   p.keep = true;
   p.updatedAt = s.updatedAt;
-  for (const [k, v] of [['name', s.name], ['color', s.color], ['archivedAt', s.archivedAt], ['syncExtra', s.extra]] as const) {
+  for (const [k, v] of [
+    ['name', s.name],
+    ['color', s.color],
+    ['archivedAt', s.archivedAt],
+    ['syncExtra', s.extra],
+  ] as const) {
     if (v === undefined) delete p[k];
     else Object.assign(p, { [k]: v });
   }
@@ -61,7 +90,8 @@ export function applySynced(local: Project | undefined, s: SyncedProject): Proje
 export function sameContent(a: SyncedProject, b: SyncedProject): boolean {
   const unordered = (p: SyncedProject): string => {
     const n = normalize(p);
-    const groups = n.groups.map((g) => ({ title: g.title, tabs: [...g.tabs].sort((x, y) => (x.url < y.url ? -1 : x.url > y.url ? 1 : 0)) }))
+    const groups = n.groups
+      .map((g) => ({ title: g.title, tabs: [...g.tabs].sort((x, y) => (x.url < y.url ? -1 : x.url > y.url ? 1 : 0)) }))
       .sort((x, y) => (x.title < y.title ? -1 : x.title > y.title ? 1 : 0));
     return canon({ ...n, updatedAt: 0, groups });
   };
@@ -113,8 +143,27 @@ export interface SyncPlan {
   notes: string[];
 }
 
-export function planSync({ stored, open, unsynced, remote, base, rootMissing, unreadable, ownTitle }: SyncInput): SyncPlan {
-  const plan: SyncPlan = { put: [], remove: [], write: new Map(), base: {}, fresh: new Set(), merged: 0, conflicts: [], ignored: [], notes: [] };
+export function planSync({
+  stored,
+  open,
+  unsynced,
+  remote,
+  base,
+  rootMissing,
+  unreadable,
+  ownTitle,
+}: SyncInput): SyncPlan {
+  const plan: SyncPlan = {
+    put: [],
+    remove: [],
+    write: new Map(),
+    base: {},
+    fresh: new Set(),
+    merged: 0,
+    conflicts: [],
+    ignored: [],
+    notes: [],
+  };
   const localOf = new Map(stored.map((p) => [p.id, p]));
   const ids = new Set([...stored.filter((p) => p.keep).map((p) => p.id), ...remote.keys(), ...Object.keys(base)]);
   for (const id of ids) {
@@ -122,14 +171,19 @@ export function planSync({ stored, open, unsynced, remote, base, rootMissing, un
     const r = remote.get(id);
     const b = base[id];
     if (unsynced?.has(id)) {
-      plan.ignored.push(`project ${id}: its saved tab list could not be read here; it syncs again once its tabs are saved`);
+      plan.ignored.push(
+        `project ${id}: its saved tab list could not be read here; it syncs again once its tabs are saved`,
+      );
       if (b) plan.base[id] = b;
       continue;
     }
     // Synced before and missing while some folders could not be read (see `unreadable`): held. rootMissing writes
     // everything again instead.
     if (unreadable && !rootMissing && !r && b) {
-      if (local?.keep) plan.ignored.push(`project ${id}: not synced while a ${ROOT_TITLE} bookmark folder cannot be read; kept here as it is`);
+      if (local?.keep)
+        plan.ignored.push(
+          `project ${id}: not synced while a ${ROOT_TITLE} bookmark folder cannot be read; kept here as it is`,
+        );
       plan.base[id] = b;
       continue;
     }
@@ -145,10 +199,9 @@ export function planSync({ stored, open, unsynced, remote, base, rootMissing, un
     // On one side only: a delete there applies when this side is unchanged since the base by the same measure as a
     // write (sameContent). Reopen and close-and-save bump updatedAt, and order-only edits are never written, so
     // mergeProject's exact comparison would turn such a delete into a conflict and bring the project back.
-    const only = !mine !== !r ? mine ?? r : undefined;
-    const { result, conflicts } = prev && only && sameContent(only, prev)
-      ? { result: undefined, conflicts: [] }
-      : mergeProject(prev, mine, r);
+    const only = !mine !== !r ? (mine ?? r) : undefined;
+    const { result, conflicts } =
+      prev && only && sameContent(only, prev) ? { result: undefined, conflicts: [] } : mergeProject(prev, mine, r);
     let folder: FolderNode | null = null;
     if (result) {
       try {
@@ -162,7 +215,10 @@ export function planSync({ stored, open, unsynced, remote, base, rootMissing, un
     plan.conflicts.push(...conflicts);
     let changed = false;
     if (!result) {
-      if (r) { plan.write.set(id, null); changed = true; }
+      if (r) {
+        plan.write.set(id, null);
+        changed = true;
+      }
       if (local?.keep) {
         changed = true;
         if (open.has(id)) {
@@ -170,12 +226,20 @@ export function planSync({ stored, open, unsynced, remote, base, rootMissing, un
           delete q.keep;
           plan.put.push(q);
           // Not silent: once its tabs close it is listed nowhere and pruned.
-          plan.notes.push(`Project “${local.name ?? local.key}” was removed from the ${ROOT_TITLE} bookmark folder. Its tabs are open here, so it stays until you close them, but it is no longer kept.`);
+          plan.notes.push(
+            `Project “${local.name ?? local.key}” was removed from the ${ROOT_TITLE} bookmark folder. Its tabs are open here, so it stays until you close them, but it is no longer kept.`,
+          );
         } else plan.remove.push(id);
       }
     } else {
-      if (!mine || !sameContent(result, mine)) { plan.put.push(applySynced(local, result)); changed = true; }
-      if (!r || !sameContent(result, r)) { plan.write.set(id, folder); changed = true; }
+      if (!mine || !sameContent(result, mine)) {
+        plan.put.push(applySynced(local, result));
+        changed = true;
+      }
+      if (!r || !sameContent(result, r)) {
+        plan.write.set(id, folder);
+        changed = true;
+      }
       plan.base[id] = result;
       plan.fresh.add(id);
     }

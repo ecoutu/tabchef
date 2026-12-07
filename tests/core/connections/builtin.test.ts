@@ -1,21 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ALLOWED_API_HOSTS, GITHUB_CLIENT_ID, UNSUPPORTED_HOST_MESSAGE, builtinConnectionDefs, isAllowedBase, jiraDef,
+  ALLOWED_API_HOSTS,
+  GITHUB_CLIENT_ID,
+  UNSUPPORTED_HOST_MESSAGE,
+  builtinConnectionDefs,
+  isAllowedBase,
+  jiraDef,
 } from '../../../src/core/connections/builtin';
 import project from '../../../src/core/project.json' with { type: 'json' };
 
 describe('isAllowedBase', () => {
   it('accepts github.com, api.github.com, *.atlassian.net and api.atlassian.com over https', () => {
-    for (const u of ['https://github.com', 'https://api.github.com', 'https://acme.atlassian.net', 'https://api.atlassian.com/ex/jira/abc'])
+    for (const u of [
+      'https://github.com',
+      'https://api.github.com',
+      'https://acme.atlassian.net',
+      'https://api.atlassian.com/ex/jira/abc',
+    ])
       expect(isAllowedBase(u), u).toBe(true);
   });
 
   it('rejects other hosts, http, look-alikes, ports and credentials', () => {
     for (const u of [
-      'https://ghe.acme.com', 'http://github.com', 'https://github.com.evil.com', 'https://evilgithub.com',
-      'https://atlassian.net', 'https://acme.atlassian.net.evil.com', 'https://a.b.atlassian.net', 'https://github.com:8443',
-      'https://user:pw@github.com', 'not a url', '',
-    ]) expect(isAllowedBase(u), u).toBe(false);
+      'https://ghe.acme.com',
+      'http://github.com',
+      'https://github.com.evil.com',
+      'https://evilgithub.com',
+      'https://atlassian.net',
+      'https://acme.atlassian.net.evil.com',
+      'https://a.b.atlassian.net',
+      'https://github.com:8443',
+      'https://user:pw@github.com',
+      'not a url',
+      '',
+    ])
+      expect(isAllowedBase(u), u).toBe(false);
   });
 
   it('allows http://localhost only with the e2e flag (off by default)', () => {
@@ -35,8 +54,13 @@ describe('builtinConnectionDefs', () => {
   it('github is the device-code OAuth connection', () => {
     const g = builtinConnectionDefs().github;
     expect(g).toMatchObject({
-      id: 'github', kind: 'github', baseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com',
-      hosts: ['https://github.com/*', 'https://api.github.com/*'], auth: 'device-code', scopes: [],
+      id: 'github',
+      kind: 'github',
+      baseUrl: 'https://github.com',
+      apiBaseUrl: 'https://api.github.com',
+      hosts: ['https://github.com/*', 'https://api.github.com/*'],
+      auth: 'device-code',
+      scopes: [],
       revokeUrl: 'https://github.com/settings/applications',
     });
   });
@@ -61,7 +85,10 @@ describe('jiraDef', () => {
   it('scoped: api.atlassian.com base with the cloudId, and both hosts', () => {
     const d = jiraDef('acme.atlassian.net', 'scoped', 'cid-1');
     expect(d).toMatchObject({
-      id: 'jira', kind: 'jira', auth: 'token', baseUrl: 'https://acme.atlassian.net',
+      id: 'jira',
+      kind: 'jira',
+      auth: 'token',
+      baseUrl: 'https://acme.atlassian.net',
       apiBaseUrl: 'https://api.atlassian.com/ex/jira/cid-1',
       hosts: ['https://acme.atlassian.net/*', 'https://api.atlassian.com/*'],
       jira: { site: 'acme.atlassian.net', tokenKind: 'scoped', cloudId: 'cid-1' },

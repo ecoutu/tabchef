@@ -49,7 +49,10 @@ const UNGROUPED = 'Not in a group';
 type Settings = NonNullable<ProjectHomeData['settings']>;
 const CONTAINER: Record<Settings['container'], string> = { group: 'A tab group', window: 'Its own window' };
 const JOIN: Record<Settings['join'][number], string> = {
-  rules: 'rules', opener: 'tabs it opens', window: 'new tabs in its window', manual: 'added by hand',
+  rules: 'rules',
+  opener: 'tabs it opens',
+  window: 'new tabs in its window',
+  manual: 'added by hand',
 };
 const ELSEWHERE: Record<Settings['onOpenElsewhere'], string> = {
   'move-and-follow': 'Move the tab into the project and follow it',
@@ -57,21 +60,50 @@ const ELSEWHERE: Record<Settings['onOpenElsewhere'], string> = {
   leave: 'Leave the tab where it opened',
 };
 const SWITCH: Record<Settings['onSwitchAway'], string> = {
-  unload: 'Collapse and unload its tabs', minimize: 'Minimize its window', 'close-and-save': 'Close its tabs and save them',
+  unload: 'Collapse and unload its tabs',
+  minimize: 'Minimize its window',
+  'close-and-save': 'Close its tabs and save them',
 };
 function placement(p: Settings['placement'][number]): string {
   if (p.startsWith('home:')) return `the shared window "${p.slice('home:'.length)}"`;
-  return ({ existing: 'the window it is already in', current: 'the current window', new: 'a new window' } as Record<string, string>)[p] ?? p;
+  return (
+    (
+      { existing: 'the window it is already in', current: 'the current window', new: 'a new window' } as Record<
+        string,
+        string
+      >
+    )[p] ?? p
+  );
 }
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 function settings(s: Settings): ProjectHomeView['settings'] {
   return [
-    { label: 'Container', value: CONTAINER[s.container], help: 'Where the project\'s tabs live: in one tab group, or in a window of their own.' },
-    { label: 'Placement', value: capital(s.placement.map(placement).join(', then ')), help: 'Where the tabs of a new project go. The first choice that applies is used.' },
-    { label: 'Joins by', value: capital(s.join.map((j) => JOIN[j]).join(', ')), help: 'How a tab becomes part of this project: by the recipe\'s rules, by being opened from one of its tabs, by opening in its window, or by you adding it.' },
-    { label: 'Opened elsewhere', value: ELSEWHERE[s.onOpenElsewhere], help: 'What happens when a tab of this project opens in another window.' },
-    { label: 'Switching away', value: SWITCH[s.onSwitchAway], help: 'What happens to this project\'s tabs when you switch to another project. Unloading closes nothing.' },
+    {
+      label: 'Container',
+      value: CONTAINER[s.container],
+      help: "Where the project's tabs live: in one tab group, or in a window of their own.",
+    },
+    {
+      label: 'Placement',
+      value: capital(s.placement.map(placement).join(', then ')),
+      help: 'Where the tabs of a new project go. The first choice that applies is used.',
+    },
+    {
+      label: 'Joins by',
+      value: capital(s.join.map((j) => JOIN[j]).join(', ')),
+      help: "How a tab becomes part of this project: by the recipe's rules, by being opened from one of its tabs, by opening in its window, or by you adding it.",
+    },
+    {
+      label: 'Opened elsewhere',
+      value: ELSEWHERE[s.onOpenElsewhere],
+      help: 'What happens when a tab of this project opens in another window.',
+    },
+    {
+      label: 'Switching away',
+      value: SWITCH[s.onSwitchAway],
+      help: "What happens to this project's tabs when you switch to another project. Unloading closes nothing.",
+    },
   ];
 }
 
@@ -80,8 +112,11 @@ function prKey(url: string): string {
   try {
     const u = new URL(url);
     const [owner, repo, kind, num] = u.pathname.split('/').slice(1);
-    if (u.host === 'github.com' && owner && repo && kind === 'pull' && num && /^\d+$/.test(num)) return `pr:${owner}/${repo}#${num}`.toLowerCase();
-  } catch { /* not a URL: counted as itself */ }
+    if (u.host === 'github.com' && owner && repo && kind === 'pull' && num && /^\d+$/.test(num))
+      return `pr:${owner}/${repo}#${num}`.toLowerCase();
+  } catch {
+    /* not a URL: counted as itself */
+  }
   return url;
 }
 
@@ -89,7 +124,9 @@ export function buildProjectHome(d: ProjectHomeData): ProjectHomeView {
   const card = buildProjectCards([d])[0]!;
   const tabOf = new Map(card.tabs.map((t) => [t.tabId, t]));
   const groups = d.groups.map((g) => ({
-    title: g.title || UNGROUPED, color: g.color, windowId: g.windowId,
+    title: g.title || UNGROUPED,
+    color: g.color,
+    windowId: g.windowId,
     tabs: g.tabIds.flatMap((id): HomeTab[] => {
       const t = tabOf.get(id);
       return t ? [{ ...t, ...(t.stale && { staleTip: STALE }) }] : [];
@@ -97,21 +134,41 @@ export function buildProjectHome(d: ProjectHomeData): ProjectHomeView {
   }));
   // One state per PR (open tabs first, then linked): a PR's /files tab or a duplicate tab is not another PR.
   const byPr = new Map<string, ShownPrState | undefined>();
-  for (const [url, state] of [...card.tabs.map((t) => [t.url, t.pill] as const), ...card.linked.map((l) => [l.url, l.state] as const)]) {
+  for (const [url, state] of [
+    ...card.tabs.map((t) => [t.url, t.pill] as const),
+    ...card.linked.map((l) => [l.url, l.state] as const),
+  ]) {
     const k = prKey(url);
     if (!byPr.has(k)) byPr.set(k, state);
   }
   const states = [...byPr.values()];
-  const prCounts = PILL_ORDER.map((state) => ({ state, count: states.filter((s) => s === state).length })).filter((c) => c.count > 0);
+  const prCounts = PILL_ORDER.map((state) => ({ state, count: states.filter((s) => s === state).length })).filter(
+    (c) => c.count > 0,
+  );
   const firstTabId = groups.flatMap((g) => g.tabs)[0]?.tabId;
   return {
-    id: card.id, title: card.title, ...(card.subtitle && { subtitle: card.subtitle }), ...(card.status && { status: card.status }), done: d.done,
-    prCounts, prSummary: prCounts.map((c) => `${c.count} ${c.state}`).join(' · '),
+    id: card.id,
+    title: card.title,
+    ...(card.subtitle && { subtitle: card.subtitle }),
+    ...(card.status && { status: card.status }),
+    done: d.done,
+    prCounts,
+    prSummary: prCounts.map((c) => `${c.count} ${c.state}`).join(' · '),
     ...(firstTabId !== undefined && { firstTabId }),
-    groups, linked: card.linked, settings: d.settings ? settings(d.settings) : [], recipeName: d.recipeName,
-    recipeOff: d.recipeOff === true, ...(d.recipeId !== undefined && { recipeId: d.recipeId }),
-    open: d.tabs.length > 0, keep: d.keep === true,
-    savedTabs: (d.saved?.tabs ?? []).map((t) => ({ url: t.url, title: t.title, ...(t.group !== undefined && { group: t.group }) })),
-    archived: d.archivedAt !== undefined, held: d.held ?? 0,
+    groups,
+    linked: card.linked,
+    settings: d.settings ? settings(d.settings) : [],
+    recipeName: d.recipeName,
+    recipeOff: d.recipeOff === true,
+    ...(d.recipeId !== undefined && { recipeId: d.recipeId }),
+    open: d.tabs.length > 0,
+    keep: d.keep === true,
+    savedTabs: (d.saved?.tabs ?? []).map((t) => ({
+      url: t.url,
+      title: t.title,
+      ...(t.group !== undefined && { group: t.group }),
+    })),
+    archived: d.archivedAt !== undefined,
+    held: d.held ?? 0,
   };
 }

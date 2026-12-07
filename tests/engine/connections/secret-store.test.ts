@@ -22,7 +22,9 @@ describe('SecretStore', () => {
 
   it('setAccess writes only storage.session conn.access.<id>', async () => {
     await mk().setAccess('github', { token: 'ghu_short_lived_token_1', expiresAt: 123 });
-    expect(await all('session')).toEqual({ 'conn.access.github': { token: 'ghu_short_lived_token_1', expiresAt: 123 } });
+    expect(await all('session')).toEqual({
+      'conn.access.github': { token: 'ghu_short_lived_token_1', expiresAt: 123 },
+    });
     expect(await all('local')).toEqual({});
     expect(await mk().getAccess('github')).toEqual({ token: 'ghu_short_lived_token_1', expiresAt: 123 });
   });
@@ -47,7 +49,10 @@ describe('SecretStore', () => {
   });
 
   it('knownSecrets: every stored token, refresh token and the Jira email:token pair', async () => {
-    const jira = { ...jiraDef('acme.atlassian.net', 'scoped', 'c1'), jira: { site: 'acme.atlassian.net', tokenKind: 'scoped' as const, cloudId: 'c1', email: 'me@x.com' } };
+    const jira = {
+      ...jiraDef('acme.atlassian.net', 'scoped', 'c1'),
+      jira: { site: 'acme.atlassian.net', tokenKind: 'scoped' as const, cloudId: 'c1', email: 'me@x.com' },
+    };
     const custom = { ...jira, id: 'work-jira' };
     await browser.storage.local.set({ connections: [jira, custom] });
     const s = mk();
@@ -56,7 +61,15 @@ describe('SecretStore', () => {
     await s.setSecret('jira', { token: 'ATATTjira' });
     await s.setSecret('work-jira', { token: 'ATATTwork' });
     expect((await s.knownSecrets()).sort()).toEqual(
-      ['ATATTjira', 'ATATTwork', 'gh-access', 'gh-refresh', 'gh-secret', 'me@x.com:ATATTjira', 'me@x.com:ATATTwork'].sort(),
+      [
+        'ATATTjira',
+        'ATATTwork',
+        'gh-access',
+        'gh-refresh',
+        'gh-secret',
+        'me@x.com:ATATTjira',
+        'me@x.com:ATATTwork',
+      ].sort(),
     );
   });
 
@@ -66,7 +79,10 @@ describe('SecretStore', () => {
 
   describe('init (setAccessLevel)', () => {
     const area = (extra: Partial<KeyValueArea> = {}): KeyValueArea => ({
-      get: async () => ({}), set: async () => {}, remove: async () => {}, ...extra,
+      get: async () => ({}),
+      set: async () => {},
+      remove: async () => {},
+      ...extra,
     });
 
     it('restricts storage.local to trusted contexts when supported', async () => {
@@ -78,10 +94,18 @@ describe('SecretStore', () => {
     it('setSecret and setAccess call setAccessLevel before their first write (M3-R46)', async () => {
       const calls: string[] = [];
       const local = area({
-        setAccessLevel: async () => { calls.push('setAccessLevel'); },
-        set: async (items) => { calls.push(`local.set ${Object.keys(items).join()}`); },
+        setAccessLevel: async () => {
+          calls.push('setAccessLevel');
+        },
+        set: async (items) => {
+          calls.push(`local.set ${Object.keys(items).join()}`);
+        },
       });
-      const session = area({ set: async (items) => { calls.push(`session.set ${Object.keys(items).join()}`); } });
+      const session = area({
+        set: async (items) => {
+          calls.push(`session.set ${Object.keys(items).join()}`);
+        },
+      });
       const s = new SecretStore({ local, session });
       await s.setSecret('github', { token: 't' });
       await s.setAccess('github', { token: 'a' });
@@ -91,8 +115,16 @@ describe('SecretStore', () => {
     it('setAccess alone also initializes first', async () => {
       const calls: string[] = [];
       const s = new SecretStore({
-        local: area({ setAccessLevel: async () => { calls.push('setAccessLevel'); } }),
-        session: area({ set: async () => { calls.push('session.set'); } }),
+        local: area({
+          setAccessLevel: async () => {
+            calls.push('setAccessLevel');
+          },
+        }),
+        session: area({
+          set: async () => {
+            calls.push('session.set');
+          },
+        }),
       });
       await s.setAccess('github', { token: 'a' });
       expect(calls).toEqual(['setAccessLevel', 'session.set']);
@@ -108,7 +140,14 @@ describe('SecretStore', () => {
 
     it('warns once when Chrome rejects it, and does not throw', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const s = new SecretStore({ local: area({ setAccessLevel: async () => { throw new Error('nope'); } }), session: area() });
+      const s = new SecretStore({
+        local: area({
+          setAccessLevel: async () => {
+            throw new Error('nope');
+          },
+        }),
+        session: area(),
+      });
       await expect(s.init()).resolves.toBeUndefined();
       await s.init();
       expect(warn).toHaveBeenCalledTimes(1);

@@ -14,7 +14,11 @@ const TICKET = 'https://acme.atlassian.net/browse/ABC-1';
 const PR = 'https://github.com/acme/api/pull/7';
 const LINKED = 'https://github.com/acme/web/pull/9';
 const done: ProjectCardData = {
-  id: 'jira:ABC-1', key: 'ABC-1', title: 'ABC-1 · Login fails', status: { name: 'Done', category: 'done', via: 'api' }, done: true,
+  id: 'jira:ABC-1',
+  key: 'ABC-1',
+  title: 'ABC-1 · Login fails',
+  status: { name: 'Done', category: 'done', via: 'api' },
+  done: true,
   tabs: [
     { tabId: 1, windowId: 1, title: 'ABC-1 ticket', url: TICKET, lastAccessed: 10 },
     { tabId: 2, windowId: 1, title: 'Fix login', url: PR, pill: 'merged', stale: true },
@@ -29,14 +33,21 @@ beforeEach(() => {
   send.mockReset();
   send.mockImplementation(async (req: { type: string }) => {
     switch (req.type) {
-      case 'projects.list': return { ok: true, data: cards };
-      case 'projects.closeGroup': return { ok: true, data: { closed: 2, skipped: 0, ids: ['rc-1', 'rc-2'] } };
-      case 'projects.openLinked': return { ok: true, data: { tabId: 9 } };
-      default: return { ok: true, data: null };
+      case 'projects.list':
+        return { ok: true, data: cards };
+      case 'projects.closeGroup':
+        return { ok: true, data: { closed: 2, skipped: 0, ids: ['rc-1', 'rc-2'] } };
+      case 'projects.openLinked':
+        return { ok: true, data: { tabId: 9 } };
+      default:
+        return { ok: true, data: null };
     }
   });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const types = () => send.mock.calls.map((c) => (c[0] as { type: string }).type);
 
@@ -81,10 +92,14 @@ describe('Projects tab (M3 T17)', () => {
   it('a failed undo keeps the entries not yet restored behind Undo', async () => {
     send.mockImplementation(async (req: { type: string; id?: string }) => {
       switch (req.type) {
-        case 'projects.list': return { ok: true, data: cards };
-        case 'projects.closeGroup': return { ok: true, data: { closed: 3, skipped: 0, ids: ['rc-1', 'rc-2', 'rc-3'] } };
-        case 'recent.undo': return req.id === 'rc-2' ? { ok: false, error: 'window gone' } : { ok: true, data: null };
-        default: return { ok: true, data: null };
+        case 'projects.list':
+          return { ok: true, data: cards };
+        case 'projects.closeGroup':
+          return { ok: true, data: { closed: 3, skipped: 0, ids: ['rc-1', 'rc-2', 'rc-3'] } };
+        case 'recent.undo':
+          return req.id === 'rc-2' ? { ok: false, error: 'window gone' } : { ok: true, data: null };
+        default:
+          return { ok: true, data: null };
       }
     });
     render(Projects);
@@ -94,7 +109,10 @@ describe('Projects tab (M3 T17)', () => {
     expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
     send.mockClear();
     await fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    const undone = send.mock.calls.map((c) => c[0] as { type: string; id?: string }).filter((r) => r.type === 'recent.undo').map((r) => r.id);
+    const undone = send.mock.calls
+      .map((c) => c[0] as { type: string; id?: string })
+      .filter((r) => r.type === 'recent.undo')
+      .map((r) => r.id);
     expect(undone).toEqual(['rc-2']); // rc-1 was restored; rc-2 failed and stops the loop, rc-3 is still pending
   });
 
@@ -115,8 +133,15 @@ describe('Projects tab (M3 T17)', () => {
   });
 
   it('a closed GitHub issue: the prompt says the issue is closed, not the ticket done', async () => {
-    cards = [{ ...done, id: 'github-issue:acme/api#7', key: 'acme/api#7', title: 'acme/api#7 · Login fails',
-      status: { name: 'Closed', category: 'done', via: 'api' } }];
+    cards = [
+      {
+        ...done,
+        id: 'github-issue:acme/api#7',
+        key: 'acme/api#7',
+        title: 'acme/api#7 · Login fails',
+        status: { name: 'Closed', category: 'done', via: 'api' },
+      },
+    ];
     render(Projects);
     expect(await screen.findByText('Issue is closed. Close this group?')).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Issue is closed' })).toBeTruthy();
@@ -133,7 +158,11 @@ describe('Projects tab (M3 T17)', () => {
   it('the empty state', async () => {
     cards = [];
     render(Projects);
-    expect(await screen.findByText('No projects yet. Turn on a Jira ticket or GitHub issue recipe, then open a ticket or issue.')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        'No projects yet. Turn on a Jira ticket or GitHub issue recipe, then open a ticket or issue.',
+      ),
+    ).toBeTruthy();
   });
 
   it('M3-R83: opening the tab sends sources.refresh, then lists again once it answers', async () => {
@@ -146,7 +175,12 @@ describe('Projects tab (M3 T17)', () => {
   it('while the first list is pending: a loading status, replaced by the cards', async () => {
     let answer!: (r: unknown) => void;
     send.mockImplementation((req: { type: string }) =>
-      req.type === 'projects.list' ? new Promise((r) => { answer = r; }) : Promise.resolve({ ok: false, error: 'skip' }));
+      req.type === 'projects.list'
+        ? new Promise((r) => {
+            answer = r;
+          })
+        : Promise.resolve({ ok: false, error: 'skip' }),
+    );
     render(Projects);
     const status = await screen.findByRole('status');
     expect(status.textContent).toContain('Loading projects…');
@@ -159,8 +193,16 @@ describe('Projects tab (M3 T17)', () => {
     const answers: ((r: unknown) => void)[] = [];
     let refreshed!: (r: unknown) => void;
     send.mockImplementation((req: { type: string }) =>
-      req.type === 'projects.list' ? new Promise((r) => { answers.push(r); })
-        : req.type === 'sources.refresh' ? new Promise((r) => { refreshed = r; }) : Promise.resolve({ ok: true, data: null }));
+      req.type === 'projects.list'
+        ? new Promise((r) => {
+            answers.push(r);
+          })
+        : req.type === 'sources.refresh'
+          ? new Promise((r) => {
+              refreshed = r;
+            })
+          : Promise.resolve({ ok: true, data: null }),
+    );
     render(Projects);
     await waitFor(() => expect(answers).toHaveLength(1));
     answers[0]!({ ok: true, data: cards });
@@ -173,7 +215,12 @@ describe('Projects tab (M3 T17)', () => {
   it('a failed first list: the error replaces the loading status', async () => {
     let answer!: (r: unknown) => void;
     send.mockImplementation((req: { type: string }) =>
-      req.type === 'projects.list' ? new Promise((r) => { answer = r; }) : Promise.resolve({ ok: false, error: 'skip' }));
+      req.type === 'projects.list'
+        ? new Promise((r) => {
+            answer = r;
+          })
+        : Promise.resolve({ ok: false, error: 'skip' }),
+    );
     render(Projects);
     await screen.findByText('Loading projects…');
     answer({ ok: false, error: 'projects unavailable' });
@@ -182,7 +229,9 @@ describe('Projects tab (M3 T17)', () => {
   });
 
   it('a failed list shows the error', async () => {
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.list' ? { ok: false, error: 'projects unavailable' } : { ok: true, data: null }));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.list' ? { ok: false, error: 'projects unavailable' } : { ok: true, data: null },
+    );
     render(Projects);
     expect((await screen.findByRole('alert')).textContent).toBe('projects unavailable');
   });
@@ -191,8 +240,14 @@ describe('Projects tab (M3 T17)', () => {
 describe('collapsing project cards (#151)', () => {
   const KEY = 'projects.collapsed';
   const other: ProjectCardData = {
-    id: 'jira:ABC-4', key: 'ABC-4', title: 'ABC-4 · Signup', status: { name: 'In Progress', category: 'indeterminate', via: 'api' }, done: false,
-    tabs: [{ tabId: 4, windowId: 1, title: 'ABC-4 ticket', url: 'https://acme.atlassian.net/browse/ABC-4', lastAccessed: 5 }],
+    id: 'jira:ABC-4',
+    key: 'ABC-4',
+    title: 'ABC-4 · Signup',
+    status: { name: 'In Progress', category: 'indeterminate', via: 'api' },
+    done: false,
+    tabs: [
+      { tabId: 4, windowId: 1, title: 'ABC-4 ticket', url: 'https://acme.atlassian.net/browse/ABC-4', lastAccessed: 5 },
+    ],
     linked: [],
   };
   const toggle = (title: string) => screen.getByRole('button', { name: title });
@@ -249,8 +304,12 @@ describe('collapsing project cards (#151)', () => {
   it('a collapsed card never expands by itself when the list refreshes', async () => {
     let answer!: (r: unknown) => void;
     send.mockImplementation((req: { type: string }) =>
-      req.type === 'sources.refresh' ? new Promise((r) => { answer = r; })
-        : Promise.resolve(req.type === 'projects.list' ? { ok: true, data: cards } : { ok: true, data: null }));
+      req.type === 'sources.refresh'
+        ? new Promise((r) => {
+            answer = r;
+          })
+        : Promise.resolve(req.type === 'projects.list' ? { ok: true, data: cards } : { ok: true, data: null }),
+    );
     render(Projects);
     await screen.findByRole('heading', { name: 'ABC-1 · Login fails' });
     await fireEvent.click(toggle('ABC-1 · Login fails'));
@@ -310,7 +369,7 @@ describe('collapsing project cards (#151)', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
     expect(toggle('ABC-1 · Login fails').getAttribute('aria-expanded')).toBe('false');
     expect(toggle('ABC-4 · Signup').getAttribute('aria-expanded')).toBe('false');
-    await waitFor(async () => expect([...(await stored() as string[])].sort()).toEqual(['jira:ABC-1', 'jira:ABC-4']));
+    await waitFor(async () => expect([...((await stored()) as string[])].sort()).toEqual(['jira:ABC-1', 'jira:ABC-4']));
 
     await fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
     expect(toggle('ABC-1 · Login fails').getAttribute('aria-expanded')).toBe('true');
@@ -322,7 +381,9 @@ describe('collapsing project cards (#151)', () => {
   it('no Collapse all without cards', async () => {
     cards = [];
     render(Projects);
-    await screen.findByText('No projects yet. Turn on a Jira ticket or GitHub issue recipe, then open a ticket or issue.');
+    await screen.findByText(
+      'No projects yet. Turn on a Jira ticket or GitHub issue recipe, then open a ticket or issue.',
+    );
     expect(screen.queryByRole('button', { name: 'Collapse all' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Expand all' })).toBeNull();
   });
@@ -340,8 +401,11 @@ describe('collapsing project cards (#151)', () => {
     render(Projects, { live: true });
     await screen.findByRole('heading', { name: 'ABC-4 · Signup' });
     await fireEvent.click(toggle('ABC-4 · Signup'));
-    const configChanged = () => (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> })
-      .trigger({ type: 'config.changed', rev: 'r2' });
+    const configChanged = () =>
+      (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({
+        type: 'config.changed',
+        rev: 'r2',
+      });
     cards = [done];
     await configChanged();
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'ABC-4 · Signup' })).toBeNull());
@@ -354,7 +418,9 @@ describe('collapsing project cards (#151)', () => {
 
   it('a failed list prunes nothing', async () => {
     await fakeBrowser.storage.local.set({ [KEY]: ['jira:GONE-9'] });
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.list' ? { ok: false, error: 'projects unavailable' } : { ok: true, data: null }));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.list' ? { ok: false, error: 'projects unavailable' } : { ok: true, data: null },
+    );
     render(Projects);
     await screen.findByRole('alert');
     expect(await stored()).toEqual(['jira:GONE-9']);
@@ -372,7 +438,10 @@ describe('collapsing project cards (#151)', () => {
     const realSet = local.set.bind(local);
     const gates: { get?: Promise<void>; set?: Promise<void> } = {};
     const writes: unknown[] = [];
-    vi.spyOn(local, 'get').mockImplementation((async (keys: string) => { await gates.get; return realGet(keys); }) as never);
+    vi.spyOn(local, 'get').mockImplementation((async (keys: string) => {
+      await gates.get;
+      return realGet(keys);
+    }) as never);
     vi.spyOn(local, 'set').mockImplementation((async (items: Record<string, unknown>) => {
       writes.push(items[KEY]);
       await gates.set;
@@ -382,23 +451,37 @@ describe('collapsing project cards (#151)', () => {
     let listener: Listener | undefined;
     const queued: Parameters<Listener>[] = [];
     if (manual) {
-      fakeBrowser.storage.onChanged.addListener((changes, area) => { queued.push([changes, area]); });
-      vi.spyOn(fakeBrowser.storage.onChanged, 'addListener').mockImplementation(((l: Listener) => { listener = l; }) as never);
+      fakeBrowser.storage.onChanged.addListener((changes, area) => {
+        queued.push([changes, area]);
+      });
+      vi.spyOn(fakeBrowser.storage.onChanged, 'addListener').mockImplementation(((l: Listener) => {
+        listener = l;
+      }) as never);
     }
     return {
       writes,
       hold(kind: 'get' | 'set'): () => void {
         let release!: () => void;
-        gates[kind] = new Promise((r) => { release = () => { gates[kind] = undefined; r(); }; });
+        gates[kind] = new Promise((r) => {
+          release = () => {
+            gates[kind] = undefined;
+            r();
+          };
+        });
         return release;
       },
-      deliver(n = queued.length): void { for (const [changes, area] of queued.splice(0, n)) listener!(changes, area); },
+      deliver(n = queued.length): void {
+        for (const [changes, area] of queued.splice(0, n)) listener!(changes, area);
+      },
       otherPage: (ids: string[]) => realSet({ [KEY]: ids }),
     };
   }
 
   /** Lets this page's write chain and the render finish. */
-  const settle = () => new Promise((r) => { setTimeout(r, 0); });
+  const settle = () =>
+    new Promise((r) => {
+      setTimeout(r, 0);
+    });
 
   it('a fast double toggle while the first write is pending ends expanded, and never shows its first write', async () => {
     const s = steppedStorage();
@@ -420,7 +503,7 @@ describe('collapsing project cards (#151)', () => {
     expect(btn.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('a change from the other page that arrives while this page\'s write is pending is kept, on screen and stored', async () => {
+  it("a change from the other page that arrives while this page's write is pending is kept, on screen and stored", async () => {
     cards = [done, other];
     const s = steppedStorage({ manual: true });
     render(Projects);
@@ -508,7 +591,12 @@ describe('collapsing project cards (#151)', () => {
     const s = steppedStorage({ manual: true });
     const answers: ((r: unknown) => void)[] = [];
     send.mockImplementation((req: { type: string }) =>
-      req.type === 'projects.list' ? new Promise((r) => { answers.push(r); }) : Promise.resolve({ ok: false, error: 'skip' }));
+      req.type === 'projects.list'
+        ? new Promise((r) => {
+            answers.push(r);
+          })
+        : Promise.resolve({ ok: false, error: 'skip' }),
+    );
     render(Projects);
     await waitFor(() => expect(answers).toHaveLength(1));
     await waitFor(() => expect(fakeBrowser.storage.local.get).toHaveBeenCalled());
@@ -540,7 +628,9 @@ describe('collapsing project cards (#151)', () => {
 describe('Done prompt Keep wording (#157)', () => {
   const withStatus = (status: unknown): void => {
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.sync.status' ? status : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.sync.status' ? status : base(req),
+    );
   };
   const keepButton = async (): Promise<HTMLElement> => {
     const prompt = await screen.findByRole('group', { name: 'Ticket is done' });
@@ -582,7 +672,9 @@ describe('Done prompt Keep wording (#157)', () => {
     vi.useFakeTimers();
     let status: unknown = { ok: true, data: { enabled: true, wanted: true } };
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.sync.status' ? status : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.sync.status' ? status : base(req),
+    );
     try {
       render(Projects, { live: true });
       await vi.advanceTimersByTimeAsync(0);
@@ -593,7 +685,9 @@ describe('Done prompt Keep wording (#157)', () => {
       expect(types().filter((t) => t === 'projects.sync.status').length).toBeGreaterThan(before);
       expect(screen.getByRole('button', { name: 'Keep and save to bookmarks' })).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Keep open' })).toBeNull();
-    } finally { vi.useRealTimers(); }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a failed sync status read: "Keep open"', async () => {
@@ -605,17 +699,28 @@ describe('Done prompt Keep wording (#157)', () => {
 
 describe('the current project (#212)', () => {
   const other: ProjectCardData = {
-    id: 'jira:ABC-4', key: 'ABC-4', title: 'ABC-4 · Signup', status: { name: 'In Progress', category: 'indeterminate', via: 'api' }, done: false,
-    tabs: [{ tabId: 4, windowId: 1, title: 'ABC-4 ticket', url: 'https://acme.atlassian.net/browse/ABC-4', lastAccessed: 5 }],
+    id: 'jira:ABC-4',
+    key: 'ABC-4',
+    title: 'ABC-4 · Signup',
+    status: { name: 'In Progress', category: 'indeterminate', via: 'api' },
+    done: false,
+    tabs: [
+      { tabId: 4, windowId: 1, title: 'ABC-4 ticket', url: 'https://acme.atlassian.net/browse/ABC-4', lastAccessed: 5 },
+    ],
     linked: [],
   };
   const card = (title: string) => screen.getByRole('heading', { name: title }).closest('article')!;
   const isCurrent = (title: string) => card(title).getAttribute('aria-current') === 'true';
   const activate = (tabId: number, windowId: number) =>
-    (fakeBrowser.tabs.onActivated as unknown as { trigger: (i: unknown) => Promise<unknown> }).trigger({ tabId, windowId });
+    (fakeBrowser.tabs.onActivated as unknown as { trigger: (i: unknown) => Promise<unknown> }).trigger({
+      tabId,
+      windowId,
+    });
   const listening = () => (fakeBrowser.tabs.onActivated as unknown as { hasListeners: () => boolean }).hasListeners();
   const activeTab = (tab: unknown) =>
-    (vi.spyOn(browser.tabs, 'query') as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue([tab]);
+    (vi.spyOn(browser.tabs, 'query') as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue([
+      tab,
+    ]);
 
   it('the popup: the card holding its active tab, and that tab row, are marked current; the others are not', async () => {
     cards = [done, other];
@@ -666,21 +771,31 @@ describe('the current project (#212)', () => {
     await waitFor(() => expect(isCurrent('ABC-1 · Login fails')).toBe(true));
     cards = [{ ...done, tabs: [done.tabs[0]!, { ...done.tabs[1]!, tabId: 20 }] }];
     activeTab({ id: 20, windowId: 1 });
-    await (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> })
-      .trigger({ type: 'config.changed', rev: 'r2' });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Fix login' }).getAttribute('aria-current')).toBe('true'));
+    await (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({
+      type: 'config.changed',
+      rev: 'r2',
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Fix login' }).getAttribute('aria-current')).toBe('true'),
+    );
   });
 });
 
 describe('card order while the page is open (#217)', () => {
   const at = (n: number, lastAccessed: number, title = `ABC-${n} ticket`): ProjectCardData => ({
-    id: `jira:ABC-${n}`, key: `ABC-${n}`, title: `ABC-${n}`, done: false,
+    id: `jira:ABC-${n}`,
+    key: `ABC-${n}`,
+    title: `ABC-${n}`,
+    done: false,
     tabs: [{ tabId: n, windowId: 1, title, url: `https://acme.atlassian.net/browse/ABC-${n}`, lastAccessed }],
     linked: [],
   });
   const order = () => [...document.querySelectorAll('article h2')].map((h) => h.textContent!.trim());
-  const configChanged = () => (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> })
-    .trigger({ type: 'config.changed', rev: 'r2' });
+  const configChanged = () =>
+    (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({
+      type: 'config.changed',
+      rev: 'r2',
+    });
   /** The side panel, its first lists (the opening one and the one after sources.refresh) shown. */
   async function panel(): Promise<void> {
     render(Projects, { live: true });
@@ -735,12 +850,17 @@ describe('card order while the page is open (#217)', () => {
   });
 
   it('Close group, then Undo: the card comes back in its old place', async () => {
-    const all = [at(1, 10), at(2, 30), { ...at(3, 20), done: true, status: { name: 'Done', category: 'done', via: 'api' } } as ProjectCardData];
+    const all = [
+      at(1, 10),
+      at(2, 30),
+      { ...at(3, 20), done: true, status: { name: 'Done', category: 'done', via: 'api' } } as ProjectCardData,
+    ];
     cards = all;
     const base = send.getMockImplementation()!;
     send.mockImplementation(async (req: { type: string; projectId?: string }) => {
       if (req.type === 'projects.closeGroup') cards = all.filter((c) => c.id !== req.projectId);
-      if (req.type === 'recent.undo') cards = all.map((c) => ({ ...c, tabs: c.tabs.map((t) => ({ ...t, lastAccessed: 99 })) }));
+      if (req.type === 'recent.undo')
+        cards = all.map((c) => ({ ...c, tabs: c.tabs.map((t) => ({ ...t, lastAccessed: 99 })) }));
       return base(req);
     });
     await panel();
@@ -752,11 +872,16 @@ describe('card order while the page is open (#217)', () => {
     expect(order()).toEqual(['ABC-2', 'ABC-3', 'ABC-1']);
   });
 
-  it('the popup: the list after sources.refresh keeps the first list\'s order', async () => {
+  it("the popup: the list after sources.refresh keeps the first list's order", async () => {
     let refreshed!: (r: unknown) => void;
     const base = send.getMockImplementation()!;
     send.mockImplementation((req: { type: string }) =>
-      req.type === 'sources.refresh' ? new Promise((r) => { refreshed = r; }) : base(req));
+      req.type === 'sources.refresh'
+        ? new Promise((r) => {
+            refreshed = r;
+          })
+        : base(req),
+    );
     cards = [at(1, 10), at(2, 30)];
     render(Projects);
     await screen.findByRole('heading', { name: 'ABC-1' });

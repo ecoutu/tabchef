@@ -6,7 +6,11 @@ describe('sendQuietly (content scripts after an extension reload)', () => {
     expect(await sendQuietly(() => Promise.resolve({ ok: true }))).toEqual({ ok: true });
   });
   it('a synchronous "Extension context invalidated" throw and a rejection both become undefined, never uncaught', async () => {
-    expect(await sendQuietly(() => { throw new Error('Extension context invalidated.'); })).toBeUndefined();
+    expect(
+      await sendQuietly(() => {
+        throw new Error('Extension context invalidated.');
+      }),
+    ).toBeUndefined();
     expect(await sendQuietly(() => Promise.reject(new Error('Could not establish connection.')))).toBeUndefined();
   });
 });

@@ -38,4 +38,4 @@ export const actionLabel = (action: string): string => ACTIONS[action] ?? action
 export const triggerLabel = (code: string): string => (Object.hasOwn(TRIGGERS, code) ? TRIGGERS[code]! : code);
 /** "after a tab opened, settings changed": an entry's triggers, each wording once; '' when it has none. */
 export const triggersLabel = (codes: string[] | undefined): string =>
-  (codes?.length ? `after ${[...new Set(codes.map(triggerLabel))].join(', ')}` : '');
+  codes?.length ? `after ${[...new Set(codes.map(triggerLabel))].join(', ')}` : '';

@@ -12,8 +12,19 @@ import type { Config } from '../../src/core/types';
 
 afterEach(cleanup);
 
-const props = (config: Config, over = {}) => ({ config, dirty: true, saving: false, serverErrors: [] as string[], onChange: vi.fn(), onSave: vi.fn(), ...over });
-const withDedupe = (d: Partial<Config['dedupe']>): Config => ({ ...defaultConfig(), dedupe: { ...defaultConfig().dedupe, ...d } });
+const props = (config: Config, over = {}) => ({
+  config,
+  dirty: true,
+  saving: false,
+  serverErrors: [] as string[],
+  onChange: vi.fn(),
+  onSave: vi.fn(),
+  ...over,
+});
+const withDedupe = (d: Partial<Config['dedupe']>): Config => ({
+  ...defaultConfig(),
+  dedupe: { ...defaultConfig().dedupe, ...d },
+});
 const last = (fn: ReturnType<typeof vi.fn>): Config => fn.mock.calls.at(-1)![0] as Config;
 
 describe('Dedupe options (T18 controls)', () => {
@@ -30,7 +41,10 @@ describe('Dedupe options (T18 controls)', () => {
     const p = props(withDedupe({ fragmentOverrides: [{ pattern: 'a.com/*', keepFragment: true }] }));
     render(Dedupe, p);
     await fireEvent.click(screen.getByRole('button', { name: 'Add fragment override' }));
-    expect(last(p.onChange).dedupe.fragmentOverrides).toEqual([{ pattern: 'a.com/*', keepFragment: true }, { pattern: '', keepFragment: true }]);
+    expect(last(p.onChange).dedupe.fragmentOverrides).toEqual([
+      { pattern: 'a.com/*', keepFragment: true },
+      { pattern: '', keepFragment: true },
+    ]);
     await fireEvent.input(screen.getByLabelText('Fragment override 1 pattern'), { target: { value: 'b.com/*' } });
     expect(last(p.onChange).dedupe.fragmentOverrides).toEqual([{ pattern: 'b.com/*', keepFragment: true }]);
     await fireEvent.change(screen.getByLabelText('Fragment override 1 action'), { target: { value: 'strip' } });
@@ -50,7 +64,15 @@ describe('Dedupe options (T18 controls)', () => {
   });
 
   it('an invalid override pattern shows its error and disables Save; hints show for look-alike hosts', () => {
-    render(Dedupe, props(withDedupe({ fragmentOverrides: [{ pattern: '/(/', keepFragment: true }], titleOverrides: [{ pattern: 'github.com*', matchTitle: true }] })));
+    render(
+      Dedupe,
+      props(
+        withDedupe({
+          fragmentOverrides: [{ pattern: '/(/', keepFragment: true }],
+          titleOverrides: [{ pattern: 'github.com*', matchTitle: true }],
+        }),
+      ),
+    );
     expect(screen.getByText(/invalid regex/)).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/look-alike hosts/)).toBeTruthy();
@@ -63,12 +85,23 @@ describe('Dedupe options (T18 controls)', () => {
 
   it('every setting has a help tip (outside its label, so it never toggles the control)', () => {
     render(Dedupe, props(defaultConfig()));
-    for (const name of ['Mode', 'Scope', 'Ignore #fragment', 'Ignore trailing slash', 'Kept tab follows the new #fragment',
-      'Include incognito windows', 'Same page title', 'Strip query parameters', 'Allow duplicates', 'Always switch']) {
+    for (const name of [
+      'Mode',
+      'Scope',
+      'Ignore #fragment',
+      'Ignore trailing slash',
+      'Kept tab follows the new #fragment',
+      'Include incognito windows',
+      'Same page title',
+      'Strip query parameters',
+      'Allow duplicates',
+      'Always switch',
+    ]) {
       const btn = screen.getByRole('button', { name: `About ${name}` });
       expect(btn.closest('label'), name).toBeNull();
-      expect(document.getElementById(btn.getAttribute('aria-describedby')!)?.textContent?.length, name).toBeGreaterThan(20);
+      expect(document.getElementById(btn.getAttribute('aria-describedby')!)?.textContent?.length, name).toBeGreaterThan(
+        20,
+      );
     }
   });
 });
-

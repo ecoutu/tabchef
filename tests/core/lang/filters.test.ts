@@ -39,7 +39,11 @@ describe('template filters', () => {
 
 describe('template validation in config', () => {
   const rule = (title: string, color = 'grey') => ({
-    id: 'r', name: 'r', enabled: true, match: { url: 'https://*.x.com/:repo' }, actions: [{ group: { title, color } }],
+    id: 'r',
+    name: 'r',
+    enabled: true,
+    match: { url: 'https://*.x.com/:repo' },
+    actions: [{ group: { title, color } }],
   });
   const cfg = (r: unknown, tables: unknown = {}) => ({ ...structuredClone(defaultConfig()), rules: [r], tables });
   it('rejects unknown filters and unknown tables', () => {

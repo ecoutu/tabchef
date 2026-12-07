@@ -1,7 +1,14 @@
 // The page side of the watch content script (M2 T7); src/entrypoints/watch.content.ts only wires it to the page.
 // Pulls its config with watch.hello (ruling R12), then reports page.facts whenever they change: which needles the
 // page text contains (never the text itself), selector extract values, and whether a form field was edited.
-import { MAX_EXTRACT_VALUE, MAX_FACT_ITEMS, MAX_FACT_TEXT, type PageFactsMessage, type WatchConfigMessage, type WatchHelloMessage } from './messages/content';
+import {
+  MAX_EXTRACT_VALUE,
+  MAX_FACT_ITEMS,
+  MAX_FACT_TEXT,
+  type PageFactsMessage,
+  type WatchConfigMessage,
+  type WatchHelloMessage,
+} from './messages/content';
 import type { WatchConfig } from './page-facts';
 import { foldText } from '../core/lang/fold-text';
 
@@ -69,7 +76,10 @@ export function startPageWatch(env: PageWatchEnv): { stop(): void } {
 
   /** env.send with a synchronous throw turned into a rejection; a dead extension context stops the watcher instead. */
   const send = (m: WatchHelloMessage | PageFactsMessage): Promise<unknown> => {
-    if (env.alive && !env.alive()) { stop(); return Promise.reject(new Error('Extension context invalidated.')); }
+    if (env.alive && !env.alive()) {
+      stop();
+      return Promise.reject(new Error('Extension context invalidated.'));
+    }
     try {
       return Promise.resolve(env.send(m));
     } catch (e) {
@@ -81,7 +91,9 @@ export function startPageWatch(env: PageWatchEnv): { stop(): void } {
   const facts = (): PageFactsMessage => {
     const text = foldText(doc.body?.textContent ?? '');
     // Within the worker's page.facts bounds (isPageFactsMessage), so a report is never rejected (I2).
-    const texts = config.needles.filter((n) => n.length <= MAX_FACT_TEXT && text.includes(foldText(n))).slice(0, MAX_FACT_ITEMS);
+    const texts = config.needles
+      .filter((n) => n.length <= MAX_FACT_TEXT && text.includes(foldText(n)))
+      .slice(0, MAX_FACT_ITEMS);
     const extracts: Record<string, string> = {};
     let nExtracts = 0;
     for (const s of config.selectors) {
@@ -98,7 +110,10 @@ export function startPageWatch(env: PageWatchEnv): { stop(): void } {
       if (!Object.prototype.hasOwnProperty.call(extracts, s.key)) nExtracts++;
       extracts[s.key] = v.trim().slice(0, MAX_EXTRACT_CHARS);
     }
-    if (formEdited && editedHref !== win.location.href) { formEdited = false; editedEls.clear(); }
+    if (formEdited && editedHref !== win.location.href) {
+      formEdited = false;
+      editedEls.clear();
+    }
     return { type: 'page.facts', texts, extracts, formEdited };
   };
 
@@ -110,8 +125,12 @@ export function startPageWatch(env: PageWatchEnv): { stop(): void } {
     lastSent = key;
     // A failed send (e.g. the worker restarting) is not a report, and neither is one the worker answered as stale (its
     // document's commit had not reached it yet): the next scan sends the same facts again.
-    const unsent = () => { if (lastSent === key) lastSent = undefined; };
-    void send(m).then((r) => { if (isStaleReply(r)) unsent(); }, unsent);
+    const unsent = () => {
+      if (lastSent === key) lastSent = undefined;
+    };
+    void send(m).then((r) => {
+      if (isStaleReply(r)) unsent();
+    }, unsent);
   };
 
   const scan = () => {
@@ -132,7 +151,10 @@ export function startPageWatch(env: PageWatchEnv): { stop(): void } {
     if (!doc.body || (config.needles.length === 0 && config.selectors.length === 0)) return;
     observer = new MutationObserver(requestScan);
     observer.observe(doc.body, {
-      childList: true, subtree: true, characterData: true, attributes: config.selectors.some((s) => s.attr !== undefined),
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: config.selectors.some((s) => s.attr !== undefined),
     });
   };
 
@@ -191,7 +213,9 @@ export function startPageWatch(env: PageWatchEnv): { stop(): void } {
   win.addEventListener('input', onInput, true);
   win.addEventListener('submit', onSubmit, true);
   win.addEventListener('pageshow', onPageShow);
-  const onUrlMaybeChanged = () => { checkHref(); };
+  const onUrlMaybeChanged = () => {
+    checkHref();
+  };
   win.addEventListener('popstate', onUrlMaybeChanged);
   const nav = env.nav ?? (win as unknown as { navigation?: EventTarget }).navigation;
   nav?.addEventListener('currententrychange', onUrlMaybeChanged);

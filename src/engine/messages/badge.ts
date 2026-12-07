@@ -18,9 +18,10 @@ export type BadgeDeps = Pick<HandlerDeps, 'port' | 'getSettings' | 'getProgram' 
  * `of`: the snapshot the caller already has, so that its other counts and the duplicates describe the same tabs.
  */
 export async function duplicateSets(
-  deps: Pick<HandlerDeps, 'port' | 'getSettings' | 'getProgram' | 'now'>, of?: Snapshot,
+  deps: Pick<HandlerDeps, 'port' | 'getSettings' | 'getProgram' | 'now'>,
+  of?: Snapshot,
 ): Promise<DupeSet[]> {
-  const snap = of ?? await deps.port.snapshot();
+  const snap = of ?? (await deps.port.snapshot());
   if (!deps.getProgram) return findDuplicateSets(snap.tabs, await deps.getSettings());
   const p = await deps.getProgram();
   const at = (deps.now ?? Date.now)();
@@ -29,9 +30,15 @@ export async function duplicateSets(
 }
 
 /** Duplicate sets with their closable extras (pinned and `isLocked` tabs are never closed) and the pending asks. */
-export async function dupesDataOf(deps: BadgeDeps, of?: Snapshot): Promise<{ sets: DupeSetView[]; pending: PendingAsk[] }> {
+export async function dupesDataOf(
+  deps: BadgeDeps,
+  of?: Snapshot,
+): Promise<{ sets: DupeSetView[]; pending: PendingAsk[] }> {
   const [sets, pending] = await Promise.all([duplicateSets(deps, of), deps.ask.listPending()]);
-  return { sets: sets.map((s) => ({ ...s, closable: s.tabs.slice(1).filter((t) => !neverCloseReason(t, deps)).length })), pending };
+  return {
+    sets: sets.map((s) => ({ ...s, closable: s.tabs.slice(1).filter((t) => !neverCloseReason(t, deps)).length })),
+    pending,
+  };
 }
 
 /** Closable duplicate extras (tabs after the oldest, excluding pinned and locked) plus pending asks. */
@@ -52,7 +59,11 @@ export async function refreshBadge(deps: BadgeDeps): Promise<void> {
   else {
     const [snap, config] = await Promise.all([deps.port.snapshot(), deps.getConfig?.()]);
     const views = await readViews(deps.views, {
-      snap, now: (deps.now ?? Date.now)(), dupes: () => dupesDataOf(deps, snap), noStatus: true, ...(config && { config }),
+      snap,
+      now: (deps.now ?? Date.now)(),
+      dupes: () => dupesDataOf(deps, snap),
+      noStatus: true,
+      ...(config && { config }),
     });
     n = views.reduce((sum, v) => sum + (v.summary.kind === 'projects' ? 0 : v.summary.count), 0); // projects: not items to act on
   }

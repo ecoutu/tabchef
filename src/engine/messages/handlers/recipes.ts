@@ -20,13 +20,22 @@ function compileRecipe(cfg: Config, id: string, builtins: Record<string, Recipe>
  * Changes one recipe ref in a single store update (conflict when `baseRev` is stale or the ref is gone); `disable`
  * names recipes turned off in the same update (those conflicting with an enabled one, M3-R17).
  */
-async function updateRecipe(deps: Pick<HandlerDeps, 'store'>, id: string, baseRev: string | undefined, fn: (r: RecipeRef) => RecipeRef, disable?: (cur: Config) => string[]): Promise<Response> {
+async function updateRecipe(
+  deps: Pick<HandlerDeps, 'store'>,
+  id: string,
+  baseRev: string | undefined,
+  fn: (r: RecipeRef) => RecipeRef,
+  disable?: (cur: Config) => string[],
+): Promise<Response> {
   try {
     await deps.store.update((cur) => {
       if (baseRev !== undefined && configRev(cur) !== baseRev) throw new Conflict();
       if (!cur.recipes.some((r) => r.id === id)) throw new Conflict();
       const off = disable?.(cur) ?? [];
-      return { ...cur, recipes: cur.recipes.map((r) => (r.id === id ? fn(r) : off.includes(r.id) ? { ...r, enabled: false } : r)) };
+      return {
+        ...cur,
+        recipes: cur.recipes.map((r) => (r.id === id ? fn(r) : off.includes(r.id) ? { ...r, enabled: false } : r)),
+      };
     });
   } catch (e) {
     if (e instanceof Conflict) return fail('conflict');
@@ -35,9 +44,14 @@ async function updateRecipe(deps: Pick<HandlerDeps, 'store'>, id: string, baseRe
   return ok(null);
 }
 
-export async function runRecipes(req: Extract<Request, { type: `recipes.${string}` }>, d: NonNullable<HandlerDeps['recipes']>, deps: Pick<HandlerDeps, 'store'>): Promise<Response> {
+export async function runRecipes(
+  req: Extract<Request, { type: `recipes.${string}` }>,
+  d: NonNullable<HandlerDeps['recipes']>,
+  deps: Pick<HandlerDeps, 'store'>,
+): Promise<Response> {
   const cfg = await deps.store.get();
-  const bodyOf = (r: RecipeRef): Recipe | undefined => (r.source === 'builtin' ? (Object.hasOwn(d.builtins, r.id) ? d.builtins[r.id] : undefined) : r.body);
+  const bodyOf = (r: RecipeRef): Recipe | undefined =>
+    r.source === 'builtin' ? (Object.hasOwn(d.builtins, r.id) ? d.builtins[r.id] : undefined) : r.body;
   if (req.type === 'recipes.list') {
     const recipes: RecipeListItem[] = [];
     for (const r of cfg.recipes) {
@@ -47,8 +61,16 @@ export async function runRecipes(req: Extract<Request, { type: `recipes.${string
       for (const [k, n] of rules) ruleItems[k] = { needs: effectiveNeeds(n), status: await d.permissions.check(n) };
       const levels = await d.permissions.levels(program, r.id);
       recipes.push({
-        id: r.id, source: r.source, enabled: r.enabled, params: r.params, name: body?.name ?? r.id, description: body?.description ?? '',
-        paramDefs: body?.params ?? {}, needs: effectiveNeeds(needs), status: await d.permissions.check(needs), rules: ruleItems,
+        id: r.id,
+        source: r.source,
+        enabled: r.enabled,
+        params: r.params,
+        name: body?.name ?? r.id,
+        description: body?.description ?? '',
+        paramDefs: body?.params ?? {},
+        needs: effectiveNeeds(needs),
+        status: await d.permissions.check(needs),
+        rules: ruleItems,
         ...(levels && { levels }),
       });
     }
@@ -78,14 +100,23 @@ export async function runRecipes(req: Extract<Request, { type: `recipes.${string
       // M3-R17: enabling a recipe turns off the enabled recipes it conflicts with, in the same update.
       const conflicting = (c: Config) => conflictingRecipes(c, req.id, d.builtins);
       const off = conflicting(cfg);
-      const base = off.length ? { ...cfg, recipes: cfg.recipes.map((r) => (off.includes(r.id) ? { ...r, enabled: false } : r)) } : cfg;
+      const base = off.length
+        ? { ...cfg, recipes: cfg.recipes.map((r) => (off.includes(r.id) ? { ...r, enabled: false } : r)) }
+        : cfg;
       const { needs, errors } = compileRecipe(base, req.id, d.builtins, over);
       if (errors.length) return fail(req.params !== undefined ? 'invalid params' : 'invalid recipe', errors);
       // R5: only recipe-level needs gate the enable; an unmet rule-level need pauses that rule after enabling.
       if (!(await d.permissions.check(needs)).ok) return fail('missing permissions');
-      return updateRecipe(deps, req.id, req.baseRev, (r) => ({ ...r, enabled: true, ...(req.params !== undefined && { params: { ...req.params } }) }), conflicting);
+      return updateRecipe(
+        deps,
+        req.id,
+        req.baseRev,
+        (r) => ({ ...r, enabled: true, ...(req.params !== undefined && { params: { ...req.params } }) }),
+        conflicting,
+      );
     }
-    case 'recipes.disable': return updateRecipe(deps, req.id, req.baseRev, (r) => ({ ...r, enabled: false }));
+    case 'recipes.disable':
+      return updateRecipe(deps, req.id, req.baseRev, (r) => ({ ...r, enabled: false }));
     case 'recipes.setParams': {
       const errors = paramErrors(ref, req.params);
       if (errors.length) return fail('invalid params', errors);

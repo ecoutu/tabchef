@@ -41,8 +41,23 @@ export interface ApiRequest {
   background?: boolean; // subject to the 10% budget rule
 }
 export type ConnErrorKind =
-  | 'not-configured' | 'unauthorized' | 'sso-required' | 'rate-limited' | 'not-found'
-  | 'network' | 'timeout' | 'server' | 'bad-request' | 'read-only';
+  | 'not-configured'
+  | 'unauthorized'
+  | 'sso-required'
+  | 'rate-limited'
+  | 'not-found'
+  | 'network'
+  | 'timeout'
+  | 'server'
+  | 'bad-request'
+  | 'read-only';
 export type ApiResult =
   | { ok: true; status: number; data: unknown }
-  | { ok: false; kind: ConnErrorKind; status?: number; message: string; retryAt?: number; sso?: { org: string; url: string } };
+  | {
+      ok: false;
+      kind: ConnErrorKind;
+      status?: number;
+      message: string;
+      retryAt?: number;
+      sso?: { org: string; url: string };
+    };

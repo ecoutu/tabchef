@@ -21,15 +21,23 @@ import type { Program, TabFacts } from './types';
 import type { Op, Snapshot, TabSnap } from '../types';
 
 export interface PreviewMove {
-  tabId: number; title: string;
+  tabId: number;
+  title: string;
   /** Group title before / after (undefined = not in a group). For a dry-run entry, `from` is the live outcome. */
-  from?: string; to?: string;
+  from?: string;
+  to?: string;
   /** The rule whose op moves the tab, when known. */
   ruleKey?: string;
   /** A dry-run rule's would-move (R30): shown labelled, never counted. */
   dryRun?: true;
 }
-export interface PreviewClose { tabId: number; title: string; ruleKey: string; afterMs: number; dryRun?: true }
+export interface PreviewClose {
+  tabId: number;
+  title: string;
+  ruleKey: string;
+  afterMs: number;
+  dryRun?: true;
+}
 export interface PreviewResult {
   moves: PreviewMove[];
   closes: PreviewClose[];
@@ -80,11 +88,17 @@ export function previewText(r: PreviewResult): string {
  */
 export function hasEffects(r: Partial<PreviewResult> | null | undefined): boolean {
   if (!r) return false;
-  const n = previewCounts({ moves: Array.isArray(r.moves) ? r.moves : [], closes: Array.isArray(r.closes) ? r.closes : [] } as PreviewResult);
+  const n = previewCounts({
+    moves: Array.isArray(r.moves) ? r.moves : [],
+    closes: Array.isArray(r.closes) ? r.closes : [],
+  } as PreviewResult);
   return n.moves > 0 || n.closes > 0 || (r.anchorsOpened ?? 0) > 0;
 }
 
-interface Placement { title?: string; windowId: number }
+interface Placement {
+  title?: string;
+  windowId: number;
+}
 interface Sim {
   snap: Snapshot;
   /** Tab id → the rule key of the last op that moved it. */
@@ -100,7 +114,9 @@ function simulate(snap: Snapshot, p: Program, base: PlanContext, now: number, pa
   const s = structuredClone(snap);
   // Project overrides (M3 T15) are per tab, so they hold across the simulated passes as in the engine.
   const ctx: PlanContext = {
-    leaveAlone: base.leaveAlone, managedTitles: new Set(base.managedTitles), creationOrder: new Map(base.creationOrder),
+    leaveAlone: base.leaveAlone,
+    managedTitles: new Set(base.managedTitles),
+    creationOrder: new Map(base.creationOrder),
     ...(base.overrides && { overrides: base.overrides }),
   };
   const sim: Sim = { snap: s, by: new Map(), created: [], ctx };
@@ -114,9 +130,18 @@ function simulate(snap: Snapshot, p: Program, base: PlanContext, now: number, pa
   return sim;
 }
 
-function applyOp(s: Snapshot, op: Op, sim: Sim, ctx: PlanContext, matches: Map<number, GroupMatch>, newId: () => number): void {
+function applyOp(
+  s: Snapshot,
+  op: Op,
+  sim: Sim,
+  ctx: PlanContext,
+  matches: Map<number, GroupMatch>,
+  newId: () => number,
+): void {
   const tabs = (ids: number[]) => s.tabs.filter((t) => ids.includes(t.id));
-  const mark = (ids: number[], ruleId: string | undefined) => { for (const id of ids) sim.by.set(id, ruleId); };
+  const mark = (ids: number[], ruleId: string | undefined) => {
+    for (const id of ids) sim.by.set(id, ruleId);
+  };
   // A group op covers every tab of one window and title under the bucket's best match, and a moveTabs op every tab
   // going from one window to one group under the first tab's rule: credit each tab to the rule that matched it (its
   // match for that title), so rules sharing a group title each get their own tabs.
@@ -131,15 +156,25 @@ function applyOp(s: Snapshot, op: Op, sim: Sim, ctx: PlanContext, matches: Map<n
       let gid = op.existingGroupId;
       if (gid === undefined) {
         gid = newId();
-        s.groups.push({ id: gid, windowId: op.windowId, title: op.title, color: op.color, collapsed: op.collapsed ?? false });
+        s.groups.push({
+          id: gid,
+          windowId: op.windowId,
+          title: op.title,
+          color: op.color,
+          collapsed: op.collapsed ?? false,
+        });
         const key = `${op.windowId}|${op.title}`;
         if (!ctx.creationOrder.has(key)) ctx.creationOrder.set(key, Math.max(0, ...ctx.creationOrder.values()) + 1);
         // As Reconciler.openAnchors: the anchors of a tab that formed the group, matched by title and rule.
-        const m = op.tabIds.map((id) => matches.get(id))
+        const m = op.tabIds
+          .map((id) => matches.get(id))
           .find((x) => x !== undefined && x.title === op.title && (op.ruleId === undefined || x.ruleId === op.ruleId));
         sim.created.push({ windowId: op.windowId, title: op.title, tabIds: [...op.tabIds], anchors: m?.anchors ?? [] });
       }
-      for (const t of tabs(op.tabIds)) { t.groupId = gid; t.windowId = op.windowId; }
+      for (const t of tabs(op.tabIds)) {
+        t.groupId = gid;
+        t.windowId = op.windowId;
+      }
       ctx.managedTitles.add(op.title);
       markOwn(op.tabIds, op.ruleId, op.title);
       break;
@@ -150,7 +185,11 @@ function applyOp(s: Snapshot, op: Op, sim: Sim, ctx: PlanContext, matches: Map<n
       break;
     case 'moveTabs': {
       const end = Math.max(-1, ...s.tabs.filter((t) => t.windowId === op.windowId).map((t) => t.index));
-      tabs(op.tabIds).forEach((t, i) => { t.windowId = op.windowId; t.groupId = op.groupId; t.index = end + 1 + i; });
+      tabs(op.tabIds).forEach((t, i) => {
+        t.windowId = op.windowId;
+        t.groupId = op.groupId;
+        t.index = end + 1 + i;
+      });
       markOwn(op.tabIds, op.ruleId, s.groups.find((g) => g.id === op.groupId)?.title);
       break;
     }
@@ -164,10 +203,12 @@ function applyOp(s: Snapshot, op: Op, sim: Sim, ctx: PlanContext, matches: Map<n
 
 function placements(s: Snapshot): Map<number, Placement> {
   const titles = new Map(s.groups.map((g) => [g.id, g.title]));
-  return new Map(s.tabs.map((t) => {
-    const title = t.groupId === -1 ? undefined : titles.get(t.groupId);
-    return [t.id, title === undefined ? { windowId: t.windowId } : { title, windowId: t.windowId }];
-  }));
+  return new Map(
+    s.tabs.map((t) => {
+      const title = t.groupId === -1 ? undefined : titles.get(t.groupId);
+      return [t.id, title === undefined ? { windowId: t.windowId } : { title, windowId: t.windowId }];
+    }),
+  );
 }
 const samePlace = (a: Placement | undefined, b: Placement | undefined): boolean =>
   a?.title === b?.title && (a?.title === undefined || a?.windowId === b?.windowId);
@@ -181,11 +222,22 @@ function anchorsToOpen(g: Sim['created'][number], s: Snapshot, p: Program, dismi
   let n = 0;
   for (const url of new Set(g.anchors)) {
     let http = false;
-    try { http = ['http:', 'https:'].includes(new URL(url).protocol); } catch { /* not a URL */ }
+    try {
+      http = ['http:', 'https:'].includes(new URL(url).protocol);
+    } catch {
+      /* not a URL */
+    }
     if (!http) continue;
-    const existing = s.tabs.find((t) => t.windowId === g.windowId && !t.pinned && !used.has(t.id)
-      && (t.groupId === -1 || inGroup.has(t.id)) && key(urlOf(t)) === key(url));
-    if (existing) used.add(existing.id); else n++;
+    const existing = s.tabs.find(
+      (t) =>
+        t.windowId === g.windowId &&
+        !t.pinned &&
+        !used.has(t.id) &&
+        (t.groupId === -1 || inGroup.has(t.id)) &&
+        key(urlOf(t)) === key(url),
+    );
+    if (existing) used.add(existing.id);
+    else n++;
   }
   return n;
 }
@@ -196,7 +248,10 @@ function anchorsToOpen(g: Sim['created'][number], s: Snapshot, p: Program, dismi
  * (Reconciler.planContext), so leave-alone tabs, managed titles and group order match what the engine would do.
  */
 export function previewChange(
-  snap: Snapshot, before: Program, after: Program, facts: (tabId: number) => Partial<TabFacts>,
+  snap: Snapshot,
+  before: Program,
+  after: Program,
+  facts: (tabId: number) => Partial<TabFacts>,
   ctx: PreviewContext = { leaveAlone: new Set(), managedTitles: new Set(), creationOrder: new Map() },
   now: number = Date.now(),
 ): PreviewResult {
@@ -213,7 +268,11 @@ export function previewChange(
  *    running still shows the closes it is counting down. A rule above it that closes the tab first takes the close.
  */
 export function previewRule(
-  snap: Snapshot, before: Program, after: Program, key: string, facts: (tabId: number) => Partial<TabFacts>,
+  snap: Snapshot,
+  before: Program,
+  after: Program,
+  key: string,
+  facts: (tabId: number) => Partial<TabFacts>,
   ctx: PreviewContext = { leaveAlone: new Set(), managedTitles: new Set(), creationOrder: new Map() },
   now: number = Date.now(),
 ): PreviewResult {
@@ -221,7 +280,9 @@ export function previewRule(
   const moves = d.result.moves.filter((m) => !m.dryRun && d.movedBy.get(m.tabId) === key);
   const into = new Map(moves.map((m) => [m.tabId, m.to]));
   const created = d.created.filter((g) => g.tabIds.some((id) => into.get(id) === g.title));
-  const closes = previewCloses(snap, emptyProgram(after), after, facts, now).filter((c) => !c.dryRun && c.ruleKey === key);
+  const closes = previewCloses(snap, emptyProgram(after), after, facts, now).filter(
+    (c) => !c.dryRun && c.ruleKey === key,
+  );
   const touched = new Set([...moves.map((m) => m.tabId), ...closes.map((c) => c.tabId)]);
   return {
     moves,
@@ -234,14 +295,24 @@ export function previewRule(
 }
 
 /** The closes of changing `before` to `after` (see the header): auto-mode closes new with `after`, real or labelled. */
-function previewCloses(snap: Snapshot, before: Program, after: Program, facts: (tabId: number) => Partial<TabFacts>, now: number): PreviewClose[] {
+function previewCloses(
+  snap: Snapshot,
+  before: Program,
+  after: Program,
+  facts: (tabId: number) => Partial<TabFacts>,
+  now: number,
+): PreviewClose[] {
   const closes: PreviewClose[] = [];
   const byId = new Map(snap.tabs.map((t) => [t.id, t]));
   const groupTitles = new Map(snap.groups.map((g) => [g.id, g.title]));
   const closeOf = (p: Program, t: TabSnap): CloseResult | undefined => {
     const opener = t.openerTabId !== undefined ? byId.get(t.openerTabId) : undefined;
     const groupTitle = t.groupId !== -1 ? groupTitles.get(t.groupId) : undefined;
-    const c = evaluateTab(p, { ...facts(t.id), tab: t, ...(opener && { opener }), ...(groupTitle !== undefined && { groupTitle }) }, now).close;
+    const c = evaluateTab(
+      p,
+      { ...facts(t.id), tab: t, ...(opener && { opener }), ...(groupTitle !== undefined && { groupTitle }) },
+      now,
+    ).close;
     return c?.mode === 'auto' ? c : undefined;
   };
   for (const t of snap.tabs) {
@@ -272,7 +343,12 @@ interface Diff {
 
 /** `movesOnly`: real moves only (previewRule), skipping the would-* pass and closes, which are then left empty. */
 function diff(
-  snap: Snapshot, before: Program, after: Program, facts: (tabId: number) => Partial<TabFacts>, ctx: PreviewContext, now: number,
+  snap: Snapshot,
+  before: Program,
+  after: Program,
+  facts: (tabId: number) => Partial<TabFacts>,
+  ctx: PreviewContext,
+  now: number,
   movesOnly = false,
 ): Diff {
   const page: PageLookup = { get: (id) => facts(id).page, awaiting: () => false };
@@ -286,31 +362,51 @@ function diff(
   const identity: Sim = { snap, by: new Map(), created: [], ctx };
   const live = (p: Program): Sim => (p.dryRun ? identity : simulate(snap, liveProgram(p), ctxFor(p, snap), now, page));
   // The would-* pass: the full Program (dry-run rules as live) over the live outcome.
-  const full = (p: Program, l: Sim): Sim => (hasDryRun(p) ? simulate(l.snap, p, ctxFor(p, l.snap, l.ctx), now, page) : l);
+  const full = (p: Program, l: Sim): Sim =>
+    hasDryRun(p) ? simulate(l.snap, p, ctxFor(p, l.snap, l.ctx), now, page) : l;
 
   const B = live(before);
   const L = live(after);
   const F0 = movesOnly ? B : full(before, B);
   const F = movesOnly ? L : full(after, L);
-  const [pB, pL, pF0, pF] = [B, L, F0, F].map((x) => placements(x.snap)) as [Map<number, Placement>, Map<number, Placement>, Map<number, Placement>, Map<number, Placement>];
-  const isDry = (p: Program, key: string | undefined) => p.dryRun === true || (key !== undefined && p.rules.some((r) => r.key === key && r.dryRun));
+  const [pB, pL, pF0, pF] = [B, L, F0, F].map((x) => placements(x.snap)) as [
+    Map<number, Placement>,
+    Map<number, Placement>,
+    Map<number, Placement>,
+    Map<number, Placement>,
+  ];
+  const isDry = (p: Program, key: string | undefined) =>
+    p.dryRun === true || (key !== undefined && p.rules.some((r) => r.key === key && r.dryRun));
 
   const moves: PreviewMove[] = [];
   /** The would-move a dry-run pass adds on top of the live outcome, as a placement (undefined: none). */
   const would = (live: Map<number, Placement>, fullP: Map<number, Placement>, id: number) =>
-    (samePlace(live.get(id), fullP.get(id)) ? undefined : fullP.get(id));
+    samePlace(live.get(id), fullP.get(id)) ? undefined : fullP.get(id);
 
   for (const t of snap.tabs) {
     if (!after.dryRun && !samePlace(pB.get(t.id), pL.get(t.id))) {
       const ruleKey = L.by.get(t.id) ?? B.by.get(t.id);
-      moves.push({ tabId: t.id, title: t.title, from: pB.get(t.id)?.title, to: pL.get(t.id)?.title, ...(ruleKey !== undefined && { ruleKey }) });
+      moves.push({
+        tabId: t.id,
+        title: t.title,
+        from: pB.get(t.id)?.title,
+        to: pL.get(t.id)?.title,
+        ...(ruleKey !== undefined && { ruleKey }),
+      });
     }
     const wA = would(pL, pF, t.id);
     const wB = would(pB, pF0, t.id);
     if (wA && !(wB && samePlace(wA, wB))) {
       const ruleKey = F.by.get(t.id);
       if (!isDry(after, ruleKey)) continue;
-      moves.push({ tabId: t.id, title: t.title, from: pL.get(t.id)?.title, to: wA.title, ...(ruleKey !== undefined && { ruleKey }), dryRun: true });
+      moves.push({
+        tabId: t.id,
+        title: t.title,
+        from: pL.get(t.id)?.title,
+        to: wA.title,
+        ...(ruleKey !== undefined && { ruleKey }),
+        dryRun: true,
+      });
     }
   }
   const closes = movesOnly ? [] : previewCloses(snap, before, after, facts, now);

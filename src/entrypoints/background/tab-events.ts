@@ -17,7 +17,13 @@ export function setupTabEvents(deps: Core & SafetyAndCloses & Menu & Connections
   const { refreshMenu, refreshActiveMenu, sources, startSourcesAlarm, projects } = deps;
   const schedule = (reason: string) => () => reconciler.schedule(reason);
   // Tabs and page facts changed: look up what new or navigated tabs need (cache first; at most every few seconds).
-  const scheduleSources = createDebounce(() => { sources.refresh('tabs').catch(warn('source refresh')); }, 1000, 5000);
+  const scheduleSources = createDebounce(
+    () => {
+      sources.refresh('tabs').catch(warn('source refresh'));
+    },
+    1000,
+    5000,
+  );
   // A title change re-plans (title conditions and extracts, e.g. a PR title naming its ticket). A same-document
   // navigation (GitHub repo → Pull requests → a PR) changes the URL first and the title later, so the URL's pass saw
   // the old title. Debounced with a max wait: a page whose title ticks still re-plans, without a pass per tick.

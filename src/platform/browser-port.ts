@@ -21,7 +21,12 @@ export interface BrowserPort {
 }
 
 /** A bookmark (with `url`) or folder (with `children` when read as a subtree), as chrome.bookmarks gives it (M4 T14). */
-export interface BookmarkNode { id: string; title: string; url?: string; children?: BookmarkNode[] }
+export interface BookmarkNode {
+  id: string;
+  title: string;
+  url?: string;
+  children?: BookmarkNode[];
+}
 
 /**
  * The chrome.bookmarks subset project sync uses (optional permission `bookmarks`, M4 T14). Ids are this profile's

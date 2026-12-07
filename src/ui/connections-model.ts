@@ -51,12 +51,16 @@ export const hostName = (origin: string) => origin.replace(/^https?:\/\/|\/\*$/g
 function badgeOf(def: ConnectionDef, s: ConnectionStatus): string {
   if (s.hostsMissing?.length) return `Needs access to ${s.hostsMissing.map(hostName).join(' and ')}`;
   switch (s.state) {
-    case 'ok': return 'Connected';
-    case 'not-configured': return 'Not connected';
-    case 'needs-reauth': return `Sign in to ${def.label} again`;
+    case 'ok':
+      return 'Connected';
+    case 'not-configured':
+      return 'Not connected';
+    case 'needs-reauth':
+      return `Sign in to ${def.label} again`;
     case 'rate-limited':
       return `${def.label} rate limit reached.${s.blockedUntil !== undefined ? ` Retrying at ${hhmm(s.blockedUntil)}.` : ''}`;
-    case 'error': return 'Error';
+    case 'error':
+      return 'Error';
   }
 }
 
@@ -93,7 +97,12 @@ const isHttps = (u: string) => {
 /** The Connections page rows, in `defs` order; a def without a status is not-configured. */
 export function connectionRows(defs: ConnectionDef[], status: ConnectionStatus[], now: number): ConnectionRow[] {
   return defs.map((def) => {
-    const s = status.find((x) => x.id === def.id) ?? { id: def.id, state: 'not-configured', ssoRequired: [], scopes: [] };
+    const s = status.find((x) => x.id === def.id) ?? {
+      id: def.id,
+      state: 'not-configured',
+      ssoRequired: [],
+      scopes: [],
+    };
     const warning = expiryWarning(def, s);
     return {
       id: def.id,
@@ -105,7 +114,9 @@ export function connectionRows(defs: ConnectionDef[], status: ConnectionStatus[]
       scopes: def.scopes.join(', '),
       lastUsed: ago(s.lastUsedAt, now),
       ...(s.lastError !== undefined && { lastError: s.lastError }),
-      ssoLinks: s.ssoRequired.filter((x) => isHttps(x.url)).map((x) => ({ ...x, text: `Authorize Tabchef for ${x.org} (SAML SSO)` })),
+      ssoLinks: s.ssoRequired
+        .filter((x) => isHttps(x.url))
+        .map((x) => ({ ...x, text: `Authorize Tabchef for ${x.org} (SAML SSO)` })),
       ...(warning !== undefined && { expiryWarning: warning }),
       ...(def.revokeUrl !== undefined && def.auth !== 'session' && { revokeUrl: def.revokeUrl }),
       ...jiraFields(def),

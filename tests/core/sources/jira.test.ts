@@ -7,14 +7,25 @@ import hierarchyLevels from '../../../fixtures/m3/jira-search-hierarchy-levels.s
 import search from '../../../fixtures/m3/jira-search.synthetic.json?raw';
 import children1 from '../../../fixtures/m3/jira-children-page1.synthetic.json?raw';
 import children2 from '../../../fixtures/m3/jira-children-page2.synthetic.json?raw';
-import { buildChildrenSearch, buildIssueSearch, buildProjectKeysRequest, parseChildrenSearch, parseIssueSearch, parseProjectKeys, resolveInHalves, splitOnBadRequest, type IssueExec } from '../../../src/core/sources/jira';
+import {
+  buildChildrenSearch,
+  buildIssueSearch,
+  buildProjectKeysRequest,
+  parseChildrenSearch,
+  parseIssueSearch,
+  parseProjectKeys,
+  resolveInHalves,
+  splitOnBadRequest,
+  type IssueExec,
+} from '../../../src/core/sources/jira';
 import { SOURCE_QUERIES } from '../../../src/core/sources/registry';
 import type { JiraIssue } from '../../../src/core/sources/types';
 
 describe('buildIssueSearch', () => {
   it('builds the exact JQL request', () => {
     expect(buildIssueSearch(['ABC-1', 'DEF-22'])).toEqual({
-      method: 'GET', path: '/rest/api/3/search/jql',
+      method: 'GET',
+      path: '/rest/api/3/search/jql',
       query: { jql: 'key in (ABC-1,DEF-22)', fields: 'summary,status,parent,issuetype', maxResults: '2' },
     });
   });
@@ -37,7 +48,14 @@ describe('buildIssueSearch', () => {
 describe('parseIssueSearch', () => {
   const m = parseIssueSearch(JSON.parse(search), 'acme.atlassian.net');
   it('maps summary, status, category and browse url', () => {
-    expect(m.get('ABC-1')).toEqual({ key: 'ABC-1', summary: 'Fix the login redirect', status: 'Done', statusCategory: 'done', url: 'https://acme.atlassian.net/browse/ABC-1', hierarchyKnown: true });
+    expect(m.get('ABC-1')).toEqual({
+      key: 'ABC-1',
+      summary: 'Fix the login redirect',
+      status: 'Done',
+      statusCategory: 'done',
+      url: 'https://acme.atlassian.net/browse/ABC-1',
+      hierarchyKnown: true,
+    });
     expect(m.get('ABC-2')?.statusCategory).toBe('indeterminate');
   });
   it('leaves an unknown category unset (M3-R32)', () => {
@@ -58,11 +76,20 @@ describe('parseIssueSearch with statuses sharing a category', () => {
     expect(m.get('SCRUM-5')).toMatchObject({ status: 'In Review', statusCategory: 'indeterminate' });
   });
   it('maps the other categories, summaries and urls', () => {
-    expect(m.get('SCRUM-1')).toMatchObject({ summary: 'Login fails on Safari', status: 'To Do', statusCategory: 'new' });
-    expect(m.get('SCRUM-3')).toMatchObject({ summary: 'Fix CSV export encoding', status: 'Done', statusCategory: 'done' });
+    expect(m.get('SCRUM-1')).toMatchObject({
+      summary: 'Login fails on Safari',
+      status: 'To Do',
+      statusCategory: 'new',
+    });
+    expect(m.get('SCRUM-3')).toMatchObject({
+      summary: 'Fix CSV export encoding',
+      status: 'Done',
+      statusCategory: 'done',
+    });
     expect(m.get('SCRUM-2')?.summary).toBe('Add dark mode to settings');
     expect(m.get('SCRUM-5')?.summary).toBe('Review CSV export fix');
-    for (const k of ['SCRUM-1', 'SCRUM-2', 'SCRUM-3', 'SCRUM-5']) expect(m.get(k)?.url).toBe(`https://acme.atlassian.net/browse/${k}`);
+    for (const k of ['SCRUM-1', 'SCRUM-2', 'SCRUM-3', 'SCRUM-5'])
+      expect(m.get(k)?.url).toBe(`https://acme.atlassian.net/browse/${k}`);
   });
 });
 
@@ -72,14 +99,24 @@ describe('parseIssueSearch with parent and hierarchy', () => {
   it("reads a subtask's parent without the parent's level", () => {
     const i = m.get('SCRUM-8')!;
     expect(i).toMatchObject({
-      level: -1, hierarchyKnown: true,
-      parent: { key: 'SCRUM-6', summary: 'Migrate the export job', status: 'In Progress', statusCategory: 'indeterminate' },
+      level: -1,
+      hierarchyKnown: true,
+      parent: {
+        key: 'SCRUM-6',
+        summary: 'Migrate the export job',
+        status: 'In Progress',
+        statusCategory: 'indeterminate',
+      },
     });
     expect(i.parent?.level).toBeUndefined();
     expect('level' in i.parent!).toBe(false);
   });
   it("reads the parent's level when Jira sends it", () => {
-    expect(ml.get('SCRUM-6')).toMatchObject({ level: 0, hierarchyKnown: true, parent: { key: 'SCRUM-5', level: 1, summary: 'Export overhaul', status: 'To Do', statusCategory: 'new' } });
+    expect(ml.get('SCRUM-6')).toMatchObject({
+      level: 0,
+      hierarchyKnown: true,
+      parent: { key: 'SCRUM-5', level: 1, summary: 'Export overhaul', status: 'To Do', statusCategory: 'new' },
+    });
   });
   it('a subtask without a parent field has no parent', () => {
     const i = m.get('SCRUM-4')!;
@@ -87,7 +124,9 @@ describe('parseIssueSearch with parent and hierarchy', () => {
     expect('parent' in i).toBe(false);
   });
   it('marks an answer without issuetype as hierarchyKnown, with no level', () => {
-    const body = { issues: [{ key: 'ABC-1', fields: { summary: 'x', status: { name: 'To Do', statusCategory: { key: 'new' } } } }] };
+    const body = {
+      issues: [{ key: 'ABC-1', fields: { summary: 'x', status: { name: 'To Do', statusCategory: { key: 'new' } } } }],
+    };
     const i = parseIssueSearch(body, 'acme.atlassian.net').get('ABC-1')!;
     expect(i.hierarchyKnown).toBe(true);
     expect('level' in i).toBe(false);
@@ -127,13 +166,19 @@ describe('resolveInHalves', () => {
     expect(calls.length).toBeLessThanOrEqual(7);
   });
   it('marks keys absent from a 200 as not-found', async () => {
-    const r = await resolveInHalves(['ABC-1', 'ABC-9'], async () => ({ ok: true, issues: new Map([['ABC-1', issue('ABC-1')]]) }));
+    const r = await resolveInHalves(['ABC-1', 'ABC-9'], async () => ({
+      ok: true,
+      issues: new Map([['ABC-1', issue('ABC-1')]]),
+    }));
     expect(r.errors.get('ABC-9')).toBe('not-found');
     expect(r.issues.has('ABC-1')).toBe(true);
   });
   it('does not bisect other errors; every key gets the kind', async () => {
     let n = 0;
-    const r = await resolveInHalves(['ABC-1', 'ABC-2'], async () => { n++; return { ok: false, kind: 'rate-limited' }; });
+    const r = await resolveInHalves(['ABC-1', 'ABC-2'], async () => {
+      n++;
+      return { ok: false, kind: 'rate-limited' };
+    });
     expect(n).toBe(1);
     expect(r.errors.get('ABC-1')).toBe('rate-limited');
     expect(r.errors.get('ABC-2')).toBe('rate-limited');
@@ -143,7 +188,9 @@ describe('resolveInHalves', () => {
     const r = await resolveInHalves(['ABC-1'], async () => ({ ok: false, kind: 'rate-limited', retryAt: 99, sso }));
     expect(r.errors.get('ABC-1')).toBe('rate-limited');
     expect(r.details.get('ABC-1')).toEqual({ retryAt: 99, sso });
-    const plain = await resolveInHalves(['ABC-1', 'ABC-2'], async (ks) => (ks.length > 1 ? { ok: false, kind: 'bad-request' } : { ok: false, kind: 'server' }));
+    const plain = await resolveInHalves(['ABC-1', 'ABC-2'], async (ks) =>
+      ks.length > 1 ? { ok: false, kind: 'bad-request' } : { ok: false, kind: 'server' },
+    );
     expect(plain.errors.get('ABC-2')).toBe('server');
     expect(plain.details.size).toBe(0);
   });
@@ -157,7 +204,10 @@ describe('resolveInHalves', () => {
     expect(one.errors.get('ABC-9')).toBe('unauthorized');
   });
   it('some keys back (in any half): absent ones stay not-found and the result is trusted (M3-R31/R99)', async () => {
-    const some = await resolveInHalves(['ABC-1', 'ABC-9'], async () => ({ ok: true, issues: new Map([['ABC-1', issue('ABC-1')]]) }));
+    const some = await resolveInHalves(['ABC-1', 'ABC-9'], async () => ({
+      ok: true,
+      issues: new Map([['ABC-1', issue('ABC-1')]]),
+    }));
     expect(some.untrusted).toBe(false);
     const halves = await resolveInHalves(['ABC-1', 'BAD-1', 'ABC-9', 'ABC-8'], async (ks) => {
       if (ks.length > 2) return { ok: false, kind: 'bad-request' };
@@ -173,14 +223,20 @@ describe('resolveInHalves', () => {
     expect(r.errors.get('BAD-1')).toBe('not-found');
   });
   it('makes no call for no keys', async () => {
-    const r = await resolveInHalves([], async () => { throw new Error('called'); });
+    const r = await resolveInHalves([], async () => {
+      throw new Error('called');
+    });
     expect(r.issues.size + r.errors.size).toBe(0);
   });
 });
 
 describe('project keys', () => {
   it('builds the request with startAt', () => {
-    expect(buildProjectKeysRequest()).toEqual({ method: 'GET', path: '/rest/api/3/project/search', query: { maxResults: '100', startAt: '0' } });
+    expect(buildProjectKeysRequest()).toEqual({
+      method: 'GET',
+      path: '/rest/api/3/project/search',
+      query: { maxResults: '100', startAt: '0' },
+    });
     expect(buildProjectKeysRequest(100).query?.startAt).toBe('100');
   });
   it('paginates via next', () => {
@@ -200,7 +256,8 @@ describe('jira.children search', () => {
   });
   it('one parent: parent = A; several: parent in (A,B); fields without parent', () => {
     expect(buildChildrenSearch(['SCRUM-5'])).toEqual({
-      method: 'GET', path: '/rest/api/3/search/jql',
+      method: 'GET',
+      path: '/rest/api/3/search/jql',
       query: { jql: 'parent = SCRUM-5', fields: 'summary,status,issuetype', maxResults: '100' },
     });
     expect(buildChildrenSearch(['SCRUM-6', 'SCRUM-7']).query?.jql).toBe('parent in (SCRUM-6,SCRUM-7)');
@@ -209,7 +266,10 @@ describe('jira.children search', () => {
     expect(buildChildrenSearch(['SCRUM-5'], undefined, true).query?.jql).toBe('key = SCRUM-5 OR parent = SCRUM-5');
   });
   it('asks the next page with its token', () => {
-    expect(buildChildrenSearch(['SCRUM-5'], 'CAEaAggD').query).toMatchObject({ jql: 'parent = SCRUM-5', nextPageToken: 'CAEaAggD' });
+    expect(buildChildrenSearch(['SCRUM-5'], 'CAEaAggD').query).toMatchObject({
+      jql: 'parent = SCRUM-5',
+      nextPageToken: 'CAEaAggD',
+    });
     expect(buildChildrenSearch(['SCRUM-5']).query).not.toHaveProperty('nextPageToken');
   });
   it('accepts 50 parents and throws over 50, or with none', () => {
@@ -234,8 +294,12 @@ describe('jira.children search', () => {
   it('each issue has its summary, status, statusCategory, level and url; never hierarchyKnown (no parent asked)', () => {
     const { issues } = parseChildrenSearch(JSON.parse(children1), 'acme.atlassian.net');
     expect(issues[0]).toEqual({
-      key: 'SCRUM-6', url: 'https://acme.atlassian.net/browse/SCRUM-6', summary: 'Migrate the export job',
-      status: 'In Progress', statusCategory: 'indeterminate', level: 0,
+      key: 'SCRUM-6',
+      url: 'https://acme.atlassian.net/browse/SCRUM-6',
+      summary: 'Migrate the export job',
+      status: 'In Progress',
+      statusCategory: 'indeterminate',
+      level: 0,
     });
     expect(issues[1]?.statusCategory).toBe('new');
     expect(parseChildrenSearch(JSON.parse(children2), 'acme.atlassian.net').issues[0]?.statusCategory).toBe('done');

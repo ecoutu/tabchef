@@ -17,7 +17,10 @@
 import type { GroupColor, GroupRule } from '../types';
 import { compilePattern } from '../match/pattern';
 
-export interface AgtImport { rules: GroupRule[]; warnings: string[] }
+export interface AgtImport {
+  rules: GroupRule[];
+  warnings: string[];
+}
 
 const COLORS: readonly string[] = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'];
 const KNOWN_OPTIONS = new Set(['strict', 'merge']);
@@ -31,7 +34,9 @@ type LzmaModule = { decompress: (b: Uint8Array | number[], cb: (r: string | null
 
 /** Loaded lazily; the decompress-only build, which uses no eval, no new Function and no Workers. */
 async function loadLzma(): Promise<LzmaModule> {
-  const m = (await import('lzma/src/lzma-d.js')) as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
+  const m = (await import('lzma/src/lzma-d.js')) as unknown as Record<string, unknown> & {
+    default?: Record<string, unknown>;
+  };
   const l = (m.LZMA ?? m.default?.LZMA ?? m.default) as LzmaModule | undefined;
   if (!l || typeof l.decompress !== 'function') throw new Error('lzma decoder unavailable');
   return l;
@@ -50,7 +55,9 @@ export async function decodeGroups(groups: unknown): Promise<unknown> {
   }
   const lzma = await loadLzma();
   const text = await new Promise<string>((resolve, reject) => {
-    lzma.decompress(bytes, (r, err) => (err || r === null || r === undefined ? reject(err ?? new Error('lzma failed')) : resolve(String(r))));
+    lzma.decompress(bytes, (r, err) =>
+      err || r === null || r === undefined ? reject(err ?? new Error('lzma failed')) : resolve(String(r)),
+    );
   });
   if (text.length > MAX_DECODED) throw new TooLarge();
   return JSON.parse(text);
@@ -61,7 +68,11 @@ export async function importAutoGroupTabs(data: unknown): Promise<AgtImport> {
   const inner = isObj(data.sync) ? data.sync : data;
   if (!('groups' in inner)) return UNRECOGNIZED;
   let groups: unknown;
-  try { groups = await decodeGroups(inner.groups); } catch (e) { return e instanceof TooLarge ? { rules: [], warnings: ['Decoded data too large'] } : UNRECOGNIZED; }
+  try {
+    groups = await decodeGroups(inner.groups);
+  } catch (e) {
+    return e instanceof TooLarge ? { rules: [], warnings: ['Decoded data too large'] } : UNRECOGNIZED;
+  }
   if (!Array.isArray(groups) || groups.length === 0) return UNRECOGNIZED;
 
   const rules: GroupRule[] = [];
@@ -69,24 +80,44 @@ export async function importAutoGroupTabs(data: unknown): Promise<AgtImport> {
   const seenIds = new Set<string>();
   groups.forEach((g: unknown, i) => {
     const label = `Group ${i + 1}`;
-    if (!isObj(g) || typeof g.title !== 'string' || !Array.isArray(g.matchers)) { warnings.push(`${label}: skipped (not a valid group).`); return; }
+    if (!isObj(g) || typeof g.title !== 'string' || !Array.isArray(g.matchers)) {
+      warnings.push(`${label}: skipped (not a valid group).`);
+      return;
+    }
     const title = g.title;
     const matchers = g.matchers.filter((m): m is string => typeof m === 'string' && m.length > 0);
     const good: string[] = [];
     for (const p of matchers) {
-      try { compilePattern(p); good.push(p); } catch (e) { warnings.push(`"${title}": dropped pattern ${p} (${(e as Error).message}).`); }
+      try {
+        compilePattern(p);
+        good.push(p);
+      } catch (e) {
+        warnings.push(`"${title}": dropped pattern ${p} (${(e as Error).message}).`);
+      }
     }
-    if (good.length === 0) { warnings.push(`"${title}": skipped (no usable patterns).`); return; }
+    if (good.length === 0) {
+      warnings.push(`"${title}": skipped (no usable patterns).`);
+      return;
+    }
     let color = g.color as string;
-    if (!COLORS.includes(color)) { warnings.push(`"${title}": unknown color ${JSON.stringify(g.color)}; using grey.`); color = 'grey'; }
+    if (!COLORS.includes(color)) {
+      warnings.push(`"${title}": unknown color ${JSON.stringify(g.color)}; using grey.`);
+      color = 'grey';
+    }
     const opts = isObj(g.options) ? g.options : {};
-    for (const k of Object.keys(opts)) if (!KNOWN_OPTIONS.has(k)) warnings.push(`"${title}": option "${k}" is not supported and was ignored.`);
+    for (const k of Object.keys(opts))
+      if (!KNOWN_OPTIONS.has(k)) warnings.push(`"${title}": option "${k}" is not supported and was ignored.`);
     let id = typeof g.id === 'string' && g.id ? g.id : crypto.randomUUID();
     if (seenIds.has(id)) id = crypto.randomUUID();
     seenIds.add(id);
     rules.push({
-      id, name: title, enabled: true, match: { url: good }, group: { title, color: color as GroupColor },
-      strict: opts.strict === true, merge: opts.merge === true,
+      id,
+      name: title,
+      enabled: true,
+      match: { url: good },
+      group: { title, color: color as GroupColor },
+      strict: opts.strict === true,
+      merge: opts.merge === true,
     });
   });
 
@@ -98,7 +129,10 @@ export async function importAutoGroupTabs(data: unknown): Promise<AgtImport> {
     colorsByTitle.set(r.group.title, s);
   }
   for (const [t, s] of colorsByTitle) {
-    if (s.size > 1) warnings.push(`Title "${t}" is used with different colors (${[...s].join(', ')}). Auto-Group Tabs kept them separate; Tabchef matches groups by title only.`);
+    if (s.size > 1)
+      warnings.push(
+        `Title "${t}" is used with different colors (${[...s].join(', ')}). Auto-Group Tabs kept them separate; Tabchef matches groups by title only.`,
+      );
   }
   return { rules, warnings };
 }

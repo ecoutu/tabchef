@@ -5,11 +5,30 @@ import { expect, test } from '@playwright/test';
 import type { Rule } from '../../src/core/types';
 import { userKey } from '../../src/core/config/migrate';
 import {
-  config, groups, launch, openBackgroundTab, openTab, reset, rule, send, setConfig, tabs, type Harness,
+  config,
+  groups,
+  launch,
+  openBackgroundTab,
+  openTab,
+  reset,
+  rule,
+  send,
+  setConfig,
+  tabs,
+  type Harness,
 } from './helpers';
 
-interface WhyEntry { tabId?: number; ruleId?: string; action: string; detail: string }
-interface ViewRow { tabId: number; url: string; suggested?: true }
+interface WhyEntry {
+  tabId?: number;
+  ruleId?: string;
+  action: string;
+  detail: string;
+}
+interface ViewRow {
+  tabId: number;
+  url: string;
+  suggested?: true;
+}
 
 test.describe('M2 in Chromium', () => {
   test.describe.configure({ mode: 'serial' });
@@ -20,8 +39,12 @@ test.describe('M2 in Chromium', () => {
     h = await launch();
     base = `http://127.0.0.1:${h.port}`;
   });
-  test.afterAll(async () => { await h?.close(); });
-  test.beforeEach(async () => { await reset(h); });
+  test.afterAll(async () => {
+    await h?.close();
+  });
+  test.beforeEach(async () => {
+    await reset(h);
+  });
 
   const tabById = async (id: number) => (await tabs(h)).find((t) => t.id === id);
   const why = () => send<WhyEntry[]>(h, { type: 'why.all' });
@@ -32,7 +55,8 @@ test.describe('M2 in Chromium', () => {
    */
   async function enableFinished(): Promise<void> {
     await send(h, { type: 'recipes.enable', id: 'finished', params: { mode: 'auto' } });
-    await expect.poll(async () => (await send<{ id: string }[]>(h, { type: 'views.list' })).map((v) => v.id), { timeout: 5000 })
+    await expect
+      .poll(async () => (await send<{ id: string }[]>(h, { type: 'views.list' })).map((v) => v.id), { timeout: 5000 })
       .toContain('finished');
   }
 
@@ -57,10 +81,15 @@ test.describe('M2 in Chromium', () => {
     await h.sw.evaluate((w) => chrome.windows.update(w, { focused: true }), windowId);
 
     // Delay 3 s, then fire-time protection: no banner without the scripting grant -> a suggestion instead.
-    await expect.poll(async () => {
-      const d = await send<{ kind: string; rows: ViewRow[] }>(h, { type: 'view.data', viewId: 'finished' });
-      return d.rows.filter((r) => r.tabId === id).map((r) => ({ url: r.url, suggested: r.suggested }));
-    }, { timeout: 8000 }).toEqual([{ url, suggested: true }]);
+    await expect
+      .poll(
+        async () => {
+          const d = await send<{ kind: string; rows: ViewRow[] }>(h, { type: 'view.data', viewId: 'finished' });
+          return d.rows.filter((r) => r.tabId === id).map((r) => ({ url: r.url, suggested: r.suggested }));
+        },
+        { timeout: 8000 },
+      )
+      .toEqual([{ url, suggested: true }]);
     expect(await tabById(id)).toMatchObject({ url });
     expect((await h.sw.evaluate((x) => chrome.tabs.get(x), id)).active).toBe(true);
     expect((await send<{ url: string }[]>(h, { type: 'recent.list' })).some((r) => r.url === url)).toBe(false);
@@ -86,7 +115,10 @@ test.describe('M2 in Chromium', () => {
   test('(d) an anchor rule: creating the group opens the anchor tab inside it', async () => {
     const anchor = `${base}/anchor/home`;
     const r: Rule = {
-      id: 'an', name: 'Anchored', enabled: true, match: { url: `127.0.0.1:${h.port}/an/*` },
+      id: 'an',
+      name: 'Anchored',
+      enabled: true,
+      match: { url: `127.0.0.1:${h.port}/an/*` },
       actions: [{ group: { title: 'anchored', color: 'green', anchors: [anchor] } }],
     };
     await setConfig(h, { ...config([]), rules: [r], order: [userKey('an')] });
@@ -96,7 +128,8 @@ test.describe('M2 in Chromium', () => {
     await expect.poll(() => groupOf(t1), { timeout: 5000 }).toBeGreaterThan(-1);
     const gid = await groupOf(t1);
     expect((await groups(h)).find((g) => g.id === gid)).toMatchObject({ title: 'anchored', color: 'green' });
-    await expect.poll(async () => (await tabs(h)).filter((t) => t.url === anchor).map((t) => t.groupId), { timeout: 5000 })
+    await expect
+      .poll(async () => (await tabs(h)).filter((t) => t.url === anchor).map((t) => t.groupId), { timeout: 5000 })
       .toEqual([gid]);
   });
 });

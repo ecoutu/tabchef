@@ -29,9 +29,16 @@ export const SYNC_STATUS_KEY = 'projects.syncStatus';
 /** The sync notes kept (M4-R46): the newest ones. */
 const MAX_NOTICES = 20;
 
-export interface SyncResult { merged: number; conflicts: string[]; ignored: string[] }
+export interface SyncResult {
+  merged: number;
+  conflicts: string[];
+  ignored: string[];
+}
 /** A one-time sync report (M4-R46), listed until the user dismisses it. */
-export interface SyncNotice { at: number; text: string }
+export interface SyncNotice {
+  at: number;
+  text: string;
+}
 export interface SyncStatus {
   /** The toggle is on and the bookmarks permission granted: syncing. */
   enabled: boolean;
@@ -150,8 +157,12 @@ export class ProjectSync {
     const kept = isRecord(s) && Array.isArray(s.notices) ? s.notices.filter(isNotice) : [];
     const at = this.now();
     const texts = new Set(add);
-    const notices = [...kept.filter((n) => !texts.has(n.text)), ...[...texts].map((text) => ({ at, text }))].slice(-MAX_NOTICES);
-    await this.deps.local.set({ [SYNC_STATUS_KEY]: { lastSyncAt: at, lastResult, ...(notices.length > 0 && { notices }) } });
+    const notices = [...kept.filter((n) => !texts.has(n.text)), ...[...texts].map((text) => ({ at, text }))].slice(
+      -MAX_NOTICES,
+    );
+    await this.deps.local.set({
+      [SYNC_STATUS_KEY]: { lastSyncAt: at, lastResult, ...(notices.length > 0 && { notices }) },
+    });
   }
 
   /** A stored-project or bookmark change: sync once things are quiet. Nothing while off. */
@@ -160,10 +171,13 @@ export class ProjectSync {
     const t = this.now();
     if (this.timer === undefined) this.first = t;
     else clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      this.syncNow().catch((e: unknown) => this.deps.warn?.(e));
-    }, Math.max(0, Math.min(this.wait, this.first + 5 * this.wait - t)));
+    this.timer = setTimeout(
+      () => {
+        this.timer = undefined;
+        this.syncNow().catch((e: unknown) => this.deps.warn?.(e));
+      },
+      Math.max(0, Math.min(this.wait, this.first + 5 * this.wait - t)),
+    );
   }
 
   /** One sync, after any running one. */
@@ -196,9 +210,18 @@ export class ProjectSync {
       const base = switched || (based && folders.rootId === undefined) ? {} : stored;
       if (switched) folders = await readFolders(this.deps.bookmarks, base);
       const rootMissing = folders.rootId === undefined && based;
-      const plan = await this.deps.projects.syncApply((stored, open, unsynced, ownTitle) => planSync({
-        stored, open, unsynced, remote: folders.remote, base, rootMissing, unreadable: folders.unreadable, ownTitle,
-      }));
+      const plan = await this.deps.projects.syncApply((stored, open, unsynced, ownTitle) =>
+        planSync({
+          stored,
+          open,
+          unsynced,
+          remote: folders.remote,
+          base,
+          rootMissing,
+          unreadable: folders.unreadable,
+          ownTitle,
+        }),
+      );
       this.writing = true;
       this.changedWhileWriting = false;
       let out: Awaited<ReturnType<typeof writeFolders>>;
@@ -219,10 +242,20 @@ export class ProjectSync {
       await this.deps.local.set({ [SYNC_BASE_KEY]: next, [SYNC_ROOT_KEY]: out.rootId ?? null });
       // One-time reports (M4-R46): the sync that makes them also removes their cause, so they go to the notes, kept until
       // dismissed; `ignored` keeps the items every sync reports again while their cause holds.
-      const missing = rootMissing ? [`The ${ROOT_TITLE} bookmark folder was missing: no project was removed here, and the kept ones were written again.`]
-        : switched ? [`Chrome now uses a different ${ROOT_TITLE} bookmark folder (you signed in or out of Chrome, or switched accounts). Nothing was removed: the projects here and that folder's were combined, so projects or saved tabs removed since this device last synced with that folder may have come back.`]
+      const missing = rootMissing
+        ? [
+            `The ${ROOT_TITLE} bookmark folder was missing: no project was removed here, and the kept ones were written again.`,
+          ]
+        : switched
+          ? [
+              `Chrome now uses a different ${ROOT_TITLE} bookmark folder (you signed in or out of Chrome, or switched accounts). Nothing was removed: the projects here and that folder's were combined, so projects or saved tabs removed since this device last synced with that folder may have come back.`,
+            ]
           : [];
-      const result: SyncResult = { merged: plan.merged, conflicts: plan.conflicts, ignored: [...folders.ignored, ...plan.ignored, ...out.failed.values(), ...out.errors] };
+      const result: SyncResult = {
+        merged: plan.merged,
+        conflicts: plan.conflicts,
+        ignored: [...folders.ignored, ...plan.ignored, ...out.failed.values(), ...out.errors],
+      };
       await this.report(result, [...missing, ...plan.conflicts, ...plan.notes]);
       return result;
     } catch (e) {

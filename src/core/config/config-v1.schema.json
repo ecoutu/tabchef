@@ -2,11 +2,7 @@
   "$id": "https://schemas.tabchef.invalid/config-v1.json",
   "$comment": "M1 config, used only to migrate v1 data (src/core/config/migrate.ts).",
   "type": "object",
-  "required": [
-    "version",
-    "groupRules",
-    "dedupe"
-  ],
+  "required": ["version", "groupRules", "dedupe"],
   "additionalProperties": false,
   "properties": {
     "version": {
@@ -16,13 +12,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "id",
-          "name",
-          "enabled",
-          "match",
-          "group"
-        ],
+        "required": ["id", "name", "enabled", "match", "group"],
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -37,9 +27,7 @@
           },
           "match": {
             "type": "object",
-            "required": [
-              "url"
-            ],
+            "required": ["url"],
             "additionalProperties": false,
             "properties": {
               "url": {
@@ -59,27 +47,14 @@
           },
           "group": {
             "type": "object",
-            "required": [
-              "title",
-              "color"
-            ],
+            "required": ["title", "color"],
             "additionalProperties": false,
             "properties": {
               "title": {
                 "type": "string"
               },
               "color": {
-                "enum": [
-                  "grey",
-                  "blue",
-                  "red",
-                  "yellow",
-                  "green",
-                  "pink",
-                  "purple",
-                  "cyan",
-                  "orange"
-                ]
+                "enum": ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"]
               },
               "collapsed": {
                 "type": "boolean"
@@ -87,17 +62,10 @@
             }
           },
           "sortGroups": {
-            "enum": [
-              "creation",
-              "alphabetical"
-            ]
+            "enum": ["creation", "alphabetical"]
           },
           "dedupe": {
-            "enum": [
-              "always-switch",
-              "ask",
-              "off"
-            ]
+            "enum": ["always-switch", "ask", "off"]
           },
           "strict": {
             "type": "boolean"
@@ -127,11 +95,7 @@
       "additionalProperties": false,
       "properties": {
         "mode": {
-          "enum": [
-            "always-switch",
-            "ask",
-            "off"
-          ]
+          "enum": ["always-switch", "ask", "off"]
         },
         "keep": {
           "const": "existing"
@@ -173,19 +137,13 @@
           "type": "boolean"
         },
         "scope": {
-          "enum": [
-            "all-windows",
-            "same-window"
-          ]
+          "enum": ["all-windows", "same-window"]
         },
         "urlTransforms": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "pattern",
-              "replacement"
-            ],
+            "required": ["pattern", "replacement"],
             "additionalProperties": false,
             "properties": {
               "pattern": {

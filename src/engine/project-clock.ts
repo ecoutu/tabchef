@@ -11,14 +11,18 @@ const CLOSED_FLUSH_MS = 3600_000;
 const MAX_TICK_MS = 15 * 60_000;
 export const CLOSED_CLOCK_KEY = 'projects.closedClock';
 /** The last pass that saw open tabs, and closed time per project not yet added to its stored `closedFor`. */
-interface ClosedClock { lastTick?: number; pending: Record<string, number> }
+interface ClosedClock {
+  lastTick?: number;
+  pending: Record<string, number>;
+}
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 
 export class ProjectClock {
   private pruned = false;
 
   constructor(
-    private readonly session: { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> } | undefined,
+    private readonly session:
+      { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> } | undefined,
     private readonly now: () => number,
   ) {}
 
@@ -37,11 +41,17 @@ export class ProjectClock {
     const pending: Record<string, number> = {};
     for (const p of projects) {
       if (open.has(p.id) || p.keep || p.archivedAt !== undefined) {
-        if (p.closedFor !== undefined) { delete p.closedFor; changed.add(p); }
+        if (p.closedFor !== undefined) {
+          delete p.closedFor;
+          changed.add(p);
+        }
         continue;
       }
       const ms = (clock.pending[p.id] ?? 0) + dt;
-      if (ms < CLOSED_FLUSH_MS) { if (ms > 0) pending[p.id] = ms; continue; }
+      if (ms < CLOSED_FLUSH_MS) {
+        if (ms > 0) pending[p.id] = ms;
+        continue;
+      }
       p.closedFor = (p.closedFor ?? 0) + ms;
       changed.add(p);
     }
@@ -49,7 +59,15 @@ export class ProjectClock {
     if (JSON.stringify(next) !== JSON.stringify(clock)) await this.writeClock(next); // unchanged: no session write
     if (this.pruned) return [];
     this.pruned = true;
-    return projects.filter((p) => !open.has(p.id) && !p.keep && p.archivedAt === undefined && (p.closedFor ?? 0) + (pending[p.id] ?? 0) >= PRUNE_AFTER_MS).map((p) => p.id);
+    return projects
+      .filter(
+        (p) =>
+          !open.has(p.id) &&
+          !p.keep &&
+          p.archivedAt === undefined &&
+          (p.closedFor ?? 0) + (pending[p.id] ?? 0) >= PRUNE_AFTER_MS,
+      )
+      .map((p) => p.id);
   }
 
   private memoryClock: ClosedClock = { pending: {} };
@@ -58,7 +76,9 @@ export class ProjectClock {
     try {
       const v = await this.session.get(CLOSED_CLOCK_KEY);
       if (isObj(v) && isObj(v.pending)) {
-        const pending = Object.fromEntries(Object.entries(v.pending).filter((e): e is [string, number] => typeof e[1] === 'number'));
+        const pending = Object.fromEntries(
+          Object.entries(v.pending).filter((e): e is [string, number] => typeof e[1] === 'number'),
+        );
         this.memoryClock = { ...(typeof v.lastTick === 'number' && { lastTick: v.lastTick }), pending };
       } else this.memoryClock = { pending: {} };
     } catch (e) {
@@ -69,6 +89,8 @@ export class ProjectClock {
   }
   private async writeClock(c: ClosedClock): Promise<void> {
     this.memoryClock = c;
-    await this.session?.set(CLOSED_CLOCK_KEY, c).catch((e: unknown) => console.warn('[tabchef] project clock write failed', e));
+    await this.session
+      ?.set(CLOSED_CLOCK_KEY, c)
+      .catch((e: unknown) => console.warn('[tabchef] project clock write failed', e));
   }
 }

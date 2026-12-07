@@ -1,13 +1,22 @@
 import type { Response } from './protocol';
 import type { HandlerDeps } from './handlers/deps';
 
-export interface MessageSender { id?: string; url?: string; tab?: { id?: number; url?: string; discarded?: boolean; frozen?: boolean }; frameId?: number; documentId?: string }
+export interface MessageSender {
+  id?: string;
+  url?: string;
+  tab?: { id?: number; url?: string; discarded?: boolean; frozen?: boolean };
+  frameId?: number;
+  documentId?: string;
+}
 
 /** True for the extension's own pages (popup, options, side panel); false for content scripts and other extensions. */
 export function isExtensionPage(sender: MessageSender, d: Pick<HandlerDeps, 'runtimeId' | 'extensionOrigin'>): boolean {
   if (sender.id !== d.runtimeId) return false;
   if (!sender.tab) return true;
-  return typeof sender.url === 'string' && (sender.url === d.extensionOrigin || sender.url.startsWith(`${d.extensionOrigin}/`));
+  return (
+    typeof sender.url === 'string' &&
+    (sender.url === d.extensionOrigin || sender.url.startsWith(`${d.extensionOrigin}/`))
+  );
 }
 
 export interface OnMessageDeps {

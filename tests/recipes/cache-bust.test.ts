@@ -12,15 +12,25 @@ import { afterEach, describe, expect, it } from 'vitest';
 const ROOT = resolve(import.meta.dirname, '../..');
 const VITEST = join(ROOT, 'node_modules/vitest/vitest.mjs');
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
-const recipe = (id: string, name: string): string => `recipe: ${id}\nversion: 1\nname: ${name}\ndescription: x\nrules: []\n`;
+const recipe = (id: string, name: string): string =>
+  `recipe: ${id}\nversion: 1\nname: ${name}\ndescription: x\nrules: []\n`;
 
 /** The recipes the copy of load.ts sees in one Vitest run, as `id=name` pairs. */
 function run(dir: string): string[] {
-  const r = spawnSync(process.execPath, [VITEST, 'run', '--root', dir, '--config', join(dir, 'vitest.config.mjs'), '--silent=false'], {
-    cwd: dir, encoding: 'utf8', env: { ...process.env, CI: '1', FORCE_COLOR: '0' }, timeout: 60_000,
-  });
+  const r = spawnSync(
+    process.execPath,
+    [VITEST, 'run', '--root', dir, '--config', join(dir, 'vitest.config.mjs'), '--silent=false'],
+    {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, CI: '1', FORCE_COLOR: '0' },
+      timeout: 60_000,
+    },
+  );
   const out = `${r.stdout}${r.stderr}`;
   expect(r.status, out).toBe(0);
   return JSON.parse(/RECIPES (\[.*\])/.exec(out)?.[1] ?? 'null') as string[];
@@ -33,19 +43,28 @@ describe('built-in recipe cache (#24)', () => {
     mkdirSync(join(dir, 'builtin'));
     writeFileSync(join(dir, 'builtin/alpha.yaml'), recipe('alpha', 'Alpha'));
     // load.ts's glob, with its type argument (the form the cache did not recognize).
-    writeFileSync(join(dir, 'load.ts'), [
-      "const mods = import.meta.glob<{ name: string }>('./builtin/*.yaml', { eager: true, import: 'default' });",
-      'export const recipes = (): string[] => Object.entries(mods).map(([f, m]) => `${/([^/]+)\\.yaml$/.exec(f)![1]}=${m.name}`).sort();',
-    ].join('\n'));
-    writeFileSync(join(dir, 'probe.test.ts'), [
-      "import { recipes } from './load';",
-      "test('probe', () => { console.log(`RECIPES ${JSON.stringify(recipes())}`); });",
-    ].join('\n'));
-    writeFileSync(join(dir, 'vitest.config.mjs'), [
-      `import { yamlJson } from ${JSON.stringify(join(ROOT, 'wxt.config.ts'))};`,
-      `import { globCacheBust } from ${JSON.stringify(join(ROOT, 'vitest.config.ts'))};`,
-      "export default { plugins: [yamlJson, globCacheBust], test: { globals: true, include: ['probe.test.ts'], fsModuleCachePath: './.cache' } };",
-    ].join('\n'));
+    writeFileSync(
+      join(dir, 'load.ts'),
+      [
+        "const mods = import.meta.glob<{ name: string }>('./builtin/*.yaml', { eager: true, import: 'default' });",
+        'export const recipes = (): string[] => Object.entries(mods).map(([f, m]) => `${/([^/]+)\\.yaml$/.exec(f)![1]}=${m.name}`).sort();',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(dir, 'probe.test.ts'),
+      [
+        "import { recipes } from './load';",
+        "test('probe', () => { console.log(`RECIPES ${JSON.stringify(recipes())}`); });",
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(dir, 'vitest.config.mjs'),
+      [
+        `import { yamlJson } from ${JSON.stringify(join(ROOT, 'wxt.config.ts'))};`,
+        `import { globCacheBust } from ${JSON.stringify(join(ROOT, 'vitest.config.ts'))};`,
+        "export default { plugins: [yamlJson, globCacheBust], test: { globals: true, include: ['probe.test.ts'], fsModuleCachePath: './.cache' } };",
+      ].join('\n'),
+    );
 
     expect(run(dir)).toEqual(['alpha=Alpha']);
     writeFileSync(join(dir, 'builtin/beta.yaml'), recipe('beta', 'Beta'));

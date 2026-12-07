@@ -20,33 +20,74 @@ const OTHER = 'https://other.atlassian.net/browse/ABC-1';
 const PR = 'https://github.com/acme/api/pull/5';
 const DEFS: ConnectionDef[] = [
   {
-    id: 'github', kind: 'github', label: 'GitHub', baseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com',
-    hosts: ['https://github.com/*', 'https://api.github.com/*'], auth: 'token', scopes: [],
+    id: 'github',
+    kind: 'github',
+    label: 'GitHub',
+    baseUrl: 'https://github.com',
+    apiBaseUrl: 'https://api.github.com',
+    hosts: ['https://github.com/*', 'https://api.github.com/*'],
+    auth: 'token',
+    scopes: [],
   },
   {
-    id: 'jira', kind: 'jira', label: 'Jira', baseUrl: 'https://acme.atlassian.net', apiBaseUrl: 'https://acme.atlassian.net',
-    hosts: ['https://acme.atlassian.net/*'], auth: 'token', scopes: [], jira: { site: 'acme.atlassian.net', tokenKind: 'classic' },
+    id: 'jira',
+    kind: 'jira',
+    label: 'Jira',
+    baseUrl: 'https://acme.atlassian.net',
+    apiBaseUrl: 'https://acme.atlassian.net',
+    hosts: ['https://acme.atlassian.net/*'],
+    auth: 'token',
+    scopes: [],
+    jira: { site: 'acme.atlassian.net', tokenKind: 'classic' },
   },
 ];
 
 const tab = (id: number, url: string, title: string): TabSnap => ({
-  id, windowId: 1, index: id, url, title, pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false,
+  id,
+  windowId: 1,
+  index: id,
+  url,
+  title,
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
 });
 
 /** The either recipe enabled, a PermissionsManager over it, and a SourceService reading its levels. */
-async function setup(conn: Record<string, ConnectionState>, tabs: TabSnap[], fetch: (connection: string) => Promise<ApiResult> = async () => ({ ok: true, status: 200, data: { issues: [] } })) {
+async function setup(
+  conn: Record<string, ConnectionState>,
+  tabs: TabSnap[],
+  fetch: (connection: string) => Promise<ApiResult> = async () => ({ ok: true, status: 200, data: { issues: [] } }),
+) {
   clock = NOW;
   const port = new FakeBrowserPort();
-  const cfg: Config = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === RID ? { ...r, enabled: true } : r)) };
+  const cfg: Config = {
+    ...defaultConfig(),
+    recipes: defaultConfig().recipes.map((r) => (r.id === RID ? { ...r, enabled: true } : r)),
+  };
   const holder: { pm?: PermissionsManager } = {};
-  const programs = new ProgramCache(async () => cfg, { builtins: builtinRecipes(), paused: () => holder.pm?.paused() ?? [], warn: () => {} });
+  const programs = new ProgramCache(async () => cfg, {
+    builtins: builtinRecipes(),
+    paused: () => holder.pm?.paused() ?? [],
+    warn: () => {},
+  });
   const refreshes: Promise<void>[] = [];
   const holderSvc: { svc?: SourceService } = {};
-  const onKindsChanged = vi.fn((keys: string[]) => { refreshes.push(holderSvc.svc!.refresh('manual', keys)); });
-  const pm = new PermissionsManager(port, () => programs.get(), { register: async () => [], unregister: async () => [], inject: async () => {} }, {
-    connections: async () => ['github', 'jira'].map((c) => ({ id: c, label: c, state: conn[c] ?? 'not-configured' })),
-    onKindsChanged,
+  const onKindsChanged = vi.fn((keys: string[]) => {
+    refreshes.push(holderSvc.svc!.refresh('manual', keys));
   });
+  const pm = new PermissionsManager(
+    port,
+    () => programs.get(),
+    { register: async () => [], unregister: async () => [], inject: async () => {} },
+    {
+      connections: async () => ['github', 'jira'].map((c) => ({ id: c, label: c, state: conn[c] ?? 'not-configured' })),
+      onKindsChanged,
+    },
+  );
   holder.pm = pm;
   const snap: Snapshot = { tabs, groups: [], windows: [{ id: 1, type: 'normal', focused: true }] };
   const fetchFn = vi.fn(async (connection: string) => fetch(connection));
@@ -56,9 +97,13 @@ async function setup(conn: Record<string, ConnectionState>, tabs: TabSnap[], fet
       status: async () => Object.entries(conn).map(([id, state]) => ({ id, state, ssoRequired: [], scopes: [] })),
       defs: async () => DEFS,
     },
-    getProgram: () => programs.get(), levelFor: (k, without) => pm.levelFor(k, without),
+    getProgram: () => programs.get(),
+    levelFor: (k, without) => pm.levelFor(k, without),
     port: { snapshot: async () => structuredClone(snap), hasPermission: (q) => port.hasPermission(q) },
-    facts: { get: () => undefined }, local: { get: async () => ({}), set: async () => {} }, now: () => clock, onUpdated: () => {},
+    facts: { get: () => undefined },
+    local: { get: async () => ({}), set: async () => {} },
+    now: () => clock,
+    onUpdated: () => {},
   });
   holderSvc.svc = svc;
   await pm.onChanged();
@@ -92,8 +137,11 @@ describe('#30: the level kind of an off-site ticket tab', () => {
 
 describe('#30: R107: kind-only level change refreshes sources once', () => {
   const branchPr = async (): Promise<ApiResult> => ({
-    ok: true, status: 200,
-    data: { data: { r0: { p0: { state: 'OPEN', merged: false, isDraft: false, headRefName: 'feat/ABC-1-login', url: PR } } } },
+    ok: true,
+    status: 200,
+    data: {
+      data: { r0: { p0: { state: 'OPEN', merged: false, isDraft: false, headRefName: 'feat/ABC-1-login', url: PR } } },
+    },
   });
 
   it('after connecting GitHub, a branch-key PR joins its ticket on the next pass, not after refreshEvery', async () => {
@@ -104,8 +152,14 @@ describe('#30: R107: kind-only level change refreshes sources once', () => {
     expect(t.onKindsChanged).not.toHaveBeenCalled(); // the first sync is no change
     const joined = async () => {
       const r = resolveProjects({
-        snap: t.snap, program: await t.programs.get(), facts: (id) => ({ ...(t.svc.factsFor(id) && { source: t.svc.factsFor(id) }) }),
-        projects: [], knownPrefixes: new Set(), allowPrefixes: [], now: NOW, sticky: new Map(),
+        snap: t.snap,
+        program: await t.programs.get(),
+        facts: (id) => ({ ...(t.svc.factsFor(id) && { source: t.svc.factsFor(id) }) }),
+        projects: [],
+        knownPrefixes: new Set(),
+        allowPrefixes: [],
+        now: NOW,
+        sticky: new Map(),
       });
       return Object.fromEntries([...r.assignments].map(([id, a]) => [id, a.key]));
     };
@@ -127,9 +181,24 @@ describe('#30: R107: kind-only level change refreshes sources once', () => {
   it('the refresh covers only the affected rule keys and keeps existing stale entries', async () => {
     const conn: Record<string, ConnectionState> = { github: 'ok', jira: 'ok' };
     let fail = false;
-    const t = await setup(conn, [tab(1, TICKET, '[ABC-1] Login fails - Jira'), tab(2, PR, 'ABC-1 fix')], async (c) => (c === 'github' ? branchPr()
-      : fail ? { ok: false, kind: 'network', message: 'offline' }
-        : { ok: true, status: 200, data: { issues: [{ key: 'ABC-1', fields: { summary: 'Login fails', status: { name: 'Done', statusCategory: { key: 'done' } } } }] } }));
+    const t = await setup(conn, [tab(1, TICKET, '[ABC-1] Login fails - Jira'), tab(2, PR, 'ABC-1 fix')], async (c) =>
+      c === 'github'
+        ? branchPr()
+        : fail
+          ? { ok: false, kind: 'network', message: 'offline' }
+          : {
+              ok: true,
+              status: 200,
+              data: {
+                issues: [
+                  {
+                    key: 'ABC-1',
+                    fields: { summary: 'Login fails', status: { name: 'Done', statusCategory: { key: 'done' } } },
+                  },
+                ],
+              },
+            },
+    );
     await t.svc.refresh('manual');
     const ticket = () => t.svc.factsFor(1)?.[`${RID}/ticket`];
     expect(ticket()).toMatchObject({ via: 'api', stale: false });

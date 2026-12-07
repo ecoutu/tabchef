@@ -13,19 +13,37 @@ import type { LateServices } from '../../../src/entrypoints/background/services'
 const built = vi.hoisted(() => ({ opts: undefined as ReconcilerOptions | undefined }));
 vi.mock('../../../src/engine/reconciler', () => ({
   Reconciler: class {
-    constructor(_port: unknown, _getProgram: unknown, opts: ReconcilerOptions) { built.opts = opts; }
+    constructor(_port: unknown, _getProgram: unknown, opts: ReconcilerOptions) {
+      built.opts = opts;
+    }
     schedule(): void {}
-    liveState(): Promise<undefined> { return Promise.resolve(undefined); }
+    liveState(): Promise<undefined> {
+      return Promise.resolve(undefined);
+    }
   },
 }));
 
 const tab = (id: number, over: Partial<TabSnap> = {}): TabSnap => ({
-  id, windowId: 1, index: 0, url: 'https://acme.atlassian.net/browse/ABC-8', title: 'ABC-8', pinned: false, groupId: -1,
-  incognito: false, discarded: false, active: false, audible: false, status: 'complete', ...over,
+  id,
+  windowId: 1,
+  index: 0,
+  url: 'https://acme.atlassian.net/browse/ABC-8',
+  title: 'ABC-8',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  status: 'complete',
+  ...over,
 });
 
 describe('setupCore: the planner hold', () => {
-  beforeEach(() => { fakeBrowser.reset(); built.opts = undefined; });
+  beforeEach(() => {
+    fakeBrowser.reset();
+    built.opts = undefined;
+  });
 
   it('hands the planner the priority a tab waits for its epic on (rollUpHeld), so only a rule ranked before it takes the tab', () => {
     const late = lateBound<LateServices>('background service');

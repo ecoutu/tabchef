@@ -6,7 +6,10 @@ import { WhyLog } from '../../../src/core/safety/why-log';
 const e = (i: number, o: { tabId?: number; ruleId?: string } = {}) => ({ action: 'a', detail: `d${i}`, at: i, ...o });
 
 describe('WhyLog', () => {
-  beforeEach(() => { fakeBrowser.reset(); vi.useFakeTimers(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+    vi.useFakeTimers();
+  });
   afterEach(() => vi.useRealTimers());
 
   it('keeps the last 1000 entries', () => {

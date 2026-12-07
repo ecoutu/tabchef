@@ -11,7 +11,11 @@ const CHECKS = [
   { name: 'client_secret', re: /client_secret/ },
   { name: 'token literal', re: TOKEN_PATTERN },
   // Content scripts are identified by their absolute path, so `.output/chrome-mv3/content-scripts` works as a root too (M3-R93).
-  { name: 'connection secret key in a content script', re: /conn\.(secret|access)\./, only: (abs) => abs.split(sep).includes('content-scripts') },
+  {
+    name: 'connection secret key in a content script',
+    re: /conn\.(secret|access)\./,
+    only: (abs) => abs.split(sep).includes('content-scripts'),
+  },
 ];
 const EXT = /\.(js|mjs|cjs|ts|tsx|svelte|json|html|css)$/;
 const SKIP_DIR = new Set(['tests', 'fixtures', '__tests__', 'node_modules']);
@@ -25,10 +29,16 @@ const roots = process.argv.length > 2 ? process.argv.slice(2) : ['src', '.output
 let failed = false;
 let scanned = 0;
 for (const root of roots) {
-  if (!existsSync(root)) { console.error(`${root}: not found`); failed = true; continue; }
+  if (!existsSync(root)) {
+    console.error(`${root}: not found`);
+    failed = true;
+    continue;
+  }
   const built = existsSync(join(root, 'background.js'));
   if (built && !FLAG.test(readFileSync(join(root, 'background.js'), 'utf8'))) {
-    console.error(`${root}/background.js: e2e flag not found (allowLocalhost property missing; the guard cannot tell if it is off)`);
+    console.error(
+      `${root}/background.js: e2e flag not found (allowLocalhost property missing; the guard cannot tell if it is off)`,
+    );
     failed = true;
   }
   FLAG.lastIndex = 0;
@@ -37,8 +47,9 @@ for (const root of roots) {
   (function walk(d) {
     for (const n of readdirSync(d)) {
       const p = join(d, n);
-      if (statSync(p).isDirectory()) { if (built || !SKIP_DIR.has(n)) walk(p); }
-      else if (EXT.test(n) && (built || !isTest(n))) files.push(p);
+      if (statSync(p).isDirectory()) {
+        if (built || !SKIP_DIR.has(n)) walk(p);
+      } else if (EXT.test(n) && (built || !isTest(n))) files.push(p);
     }
   })(root);
   for (const f of files) {
@@ -46,11 +57,17 @@ for (const root of roots) {
     const src = readFileSync(f, 'utf8');
     const abs = resolve(f);
     for (const { name, re, only } of CHECKS) {
-      if ((!only || only(abs)) && re.test(src)) { console.error(`${f}: ${name} (${re})`); failed = true; }
+      if ((!only || only(abs)) && re.test(src)) {
+        console.error(`${f}: ${name} (${re})`);
+        failed = true;
+      }
     }
     if (built) {
       for (const m of src.matchAll(FLAG)) {
-        if (!PROD_FLAG.has(m[1])) { console.error(`${f}: e2e localhost flag not off: allowLocalhost:${m[1]}`); failed = true; }
+        if (!PROD_FLAG.has(m[1])) {
+          console.error(`${f}: e2e localhost flag not off: allowLocalhost:${m[1]}`);
+          failed = true;
+        }
       }
     }
   }

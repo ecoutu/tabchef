@@ -1,7 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { buildPopupModel, DEFAULT_VISIBLE_COUNT, parsePopupPrefs, type PopupModelInput } from '../../src/ui/popup-model';
+import {
+  buildPopupModel,
+  DEFAULT_VISIBLE_COUNT,
+  parsePopupPrefs,
+  type PopupModelInput,
+} from '../../src/ui/popup-model';
 
-const v = (id: string, count = 0, o: Partial<PopupModelInput['views'][number]> = {}) => ({ id, tab: id.toUpperCase(), count, ...o });
+const v = (id: string, count = 0, o: Partial<PopupModelInput['views'][number]> = {}) => ({
+  id,
+  tab: id.toUpperCase(),
+  count,
+  ...o,
+});
 const base: PopupModelInput = { views: [v('duplicates')], paused: false, recentCount: 0 };
 const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i) => v(id, i));
 
@@ -9,7 +19,10 @@ describe('buildPopupModel (M2 T17: recipe views)', () => {
   it('7 views with visibleCount 5: 5 tabs, the other 2 under More, in tabOrder order', () => {
     const m = buildPopupModel({ ...base, views: seven, visibleCount: 5, tabOrder: ['g', 'f', 'a'] });
     expect(m.tabs.map((t) => t.id)).toEqual(['g', 'f', 'a', 'b', 'c']);
-    expect(m.more).toEqual([{ id: 'd', label: 'D', count: 3 }, { id: 'e', label: 'E', count: 4 }]);
+    expect(m.more).toEqual([
+      { id: 'd', label: 'D', count: 3 },
+      { id: 'e', label: 'E', count: 4 },
+    ]);
   });
 
   it('defaults to 5 visible tabs in view order; unknown tabOrder ids are ignored', () => {
@@ -26,11 +39,19 @@ describe('buildPopupModel (M2 T17: recipe views)', () => {
   });
 
   it('a paused view is faded and carries its reason, even with items (R45)', () => {
-    const m = buildPopupModel({ ...base, views: [v('finished', 2, { paused: 'Paused: needs access to meet.google.com' })] });
-    expect(m.tabs[0]).toMatchObject({ id: 'finished', count: 2, faded: true, paused: 'Paused: needs access to meet.google.com' });
+    const m = buildPopupModel({
+      ...base,
+      views: [v('finished', 2, { paused: 'Paused: needs access to meet.google.com' })],
+    });
+    expect(m.tabs[0]).toMatchObject({
+      id: 'finished',
+      count: 2,
+      faded: true,
+      paused: 'Paused: needs access to meet.google.com',
+    });
   });
 
-  it("a projects view shows its open projects but stays out of the header total (not badge items); never faded at 0 (M3 T17)", () => {
+  it('a projects view shows its open projects but stays out of the header total (not badge items); never faded at 0 (M3 T17)', () => {
     expect(buildPopupModel({ ...base, views: [v('projects', 0, { kind: 'projects' })] }).tabs[0]!.faded).toBe(false);
     const m = buildPopupModel({ ...base, views: [v('duplicates', 1), v('projects', 3, { kind: 'projects' })] });
     expect(m.tabs.map((t) => t.count)).toEqual([1, 3]);
@@ -56,7 +77,10 @@ describe('buildPopupModel (M2 T17: recipe views)', () => {
 
 describe('parsePopupPrefs (R20: storage.local popup.prefs)', () => {
   it('keeps valid fields and drops the rest', () => {
-    expect(parsePopupPrefs({ tabOrder: ['a', 'b'], visibleCount: 3 })).toEqual({ tabOrder: ['a', 'b'], visibleCount: 3 });
+    expect(parsePopupPrefs({ tabOrder: ['a', 'b'], visibleCount: 3 })).toEqual({
+      tabOrder: ['a', 'b'],
+      visibleCount: 3,
+    });
     expect(parsePopupPrefs({ tabOrder: ['a', 1], visibleCount: 'x' })).toEqual({});
     expect(parsePopupPrefs(undefined)).toEqual({});
     expect(parsePopupPrefs('junk')).toEqual({});

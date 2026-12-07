@@ -5,7 +5,10 @@ import { compilePattern } from '../../../src/core/match/pattern';
 describe('suggestPatterns (M2 T16)', () => {
   it('a PR URL: most specific to broadest, no scheme / query / fragment, id and leaf segments skipped', () => {
     expect(suggestPatterns('https://github.com/acme/api/pull/123/files?x=1')).toEqual([
-      'github.com/acme/api/pull/*', 'github.com/acme/api/*', 'github.com/acme/*', 'github.com/*',
+      'github.com/acme/api/pull/*',
+      'github.com/acme/api/*',
+      'github.com/acme/*',
+      'github.com/*',
     ]);
   });
 
@@ -21,7 +24,14 @@ describe('suggestPatterns (M2 T16)', () => {
   });
 
   it('exempt and non-web URLs give nothing', () => {
-    for (const u of ['chrome://settings', 'chrome-extension://abc/options.html', 'about:blank', 'file:///tmp/x', 'not a url', ''])
+    for (const u of [
+      'chrome://settings',
+      'chrome-extension://abc/options.html',
+      'about:blank',
+      'file:///tmp/x',
+      'not a url',
+      '',
+    ])
       expect(suggestPatterns(u)).toEqual([]);
   });
 
@@ -31,7 +41,11 @@ describe('suggestPatterns (M2 T16)', () => {
   });
 
   it('every candidate compiles and matches the URL it came from (segments the glob syntax cannot hold are skipped)', () => {
-    for (const u of ['https://github.com/acme/api/pull/123/files?x=1', 'https://x.example.org/a/:b/c*d/e/f', 'https://en.wikipedia.org/wiki/Foo_(bar)']) {
+    for (const u of [
+      'https://github.com/acme/api/pull/123/files?x=1',
+      'https://x.example.org/a/:b/c*d/e/f',
+      'https://en.wikipedia.org/wiki/Foo_(bar)',
+    ]) {
       const c = suggestPatterns(u);
       expect(c.length).toBeGreaterThan(0);
       for (const p of c) expect(compilePattern(p)(u)).not.toBeNull();

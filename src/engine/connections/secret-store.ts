@@ -7,8 +7,15 @@ export interface KeyValueArea {
   remove(keys: string | string[]): Promise<void>;
   setAccessLevel?(o: { accessLevel: 'TRUSTED_CONTEXTS' | 'TRUSTED_AND_UNTRUSTED_CONTEXTS' }): Promise<void>;
 }
-export interface AccessToken { token: string; expiresAt?: number }
-export interface StoredSecret { token: string; refreshToken?: string; refreshExpiresAt?: number }
+export interface AccessToken {
+  token: string;
+  expiresAt?: number;
+}
+export interface StoredSecret {
+  token: string;
+  refreshToken?: string;
+  refreshExpiresAt?: number;
+}
 
 export const CONNECTIONS_KEY = 'connections';
 /** storage.local key of a connection's long-lived secret (exported for the e2e seeding, M3-R91). */
@@ -39,7 +46,9 @@ export class SecretStore {
         if (typeof this.local.setAccessLevel !== 'function') throw new Error('setAccessLevel unsupported');
         await this.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
       } catch {
-        console.warn('[tabchef] storage.local.setAccessLevel(TRUSTED_CONTEXTS) unavailable; secrets rely on content scripts never reading conn.* keys');
+        console.warn(
+          '[tabchef] storage.local.setAccessLevel(TRUSTED_CONTEXTS) unavailable; secrets rely on content scripts never reading conn.* keys',
+        );
       }
     })();
     return this.initing;
@@ -83,20 +92,24 @@ export class SecretStore {
   /** Every stored token for redact(): ids from the `connections` metadata (plus the built-ins), and Jira email:token. */
   async knownSecrets(): Promise<string[]> {
     const raw = (await this.local.get(CONNECTIONS_KEY))[CONNECTIONS_KEY];
-    const defs = Array.isArray(raw) ? (raw as unknown[]).filter((d): d is ConnectionDef => isObj(d) && typeof d.id === 'string') : [];
+    const defs = Array.isArray(raw)
+      ? (raw as unknown[]).filter((d): d is ConnectionDef => isObj(d) && typeof d.id === 'string')
+      : [];
     const emails = new Map(defs.map((d) => [d.id, d.jira?.email]));
     const ids = [...new Set([...BUILTIN_IDS, ...defs.map((d) => d.id)])];
     const out = new Set<string>();
-    await Promise.all(ids.map(async (id) => {
-      const [secret, access] = await Promise.all([this.getSecret(id), this.getAccess(id)]);
-      if (secret) {
-        out.add(secret.token);
-        if (secret.refreshToken) out.add(secret.refreshToken);
-        const email = emails.get(id);
-        if (typeof email === 'string' && email) out.add(`${email}:${secret.token}`);
-      }
-      if (access) out.add(access.token);
-    }));
+    await Promise.all(
+      ids.map(async (id) => {
+        const [secret, access] = await Promise.all([this.getSecret(id), this.getAccess(id)]);
+        if (secret) {
+          out.add(secret.token);
+          if (secret.refreshToken) out.add(secret.refreshToken);
+          const email = emails.get(id);
+          if (typeof email === 'string' && email) out.add(`${email}:${secret.token}`);
+        }
+        if (access) out.add(access.token);
+      }),
+    );
     return [...out];
   }
 }

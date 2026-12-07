@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startPageWatch, WATCH_SCAN_MS, MAX_EXTRACT_CHARS } from '../../src/engine/page-watch';
-import { isPageFactsMessage, MAX_FACT_ITEMS, MAX_FACT_TEXT, type PageFactsMessage, type WatchConfigMessage } from '../../src/engine/messages/content';
+import {
+  isPageFactsMessage,
+  MAX_FACT_ITEMS,
+  MAX_FACT_TEXT,
+  type PageFactsMessage,
+  type WatchConfigMessage,
+} from '../../src/engine/messages/content';
 
 type Sent = { type: string; [k: string]: unknown };
 
@@ -17,13 +23,20 @@ function setup(config: Omit<WatchConfigMessage, 'type'>, body = '') {
   return { sent, facts, w };
 }
 
-beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; });
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.innerHTML = '';
+});
 
 describe('page watch content script', () => {
   it('says hello first, then reports only the matched needles, never the page text', async () => {
-    const { sent, facts, w } = setup({ needles: ['you left the meeting', 'rejoin later'], selectors: [] },
-      '<main><h1>You left the meeting</h1><p>secret stuff 1234</p></main>');
+    const { sent, facts, w } = setup(
+      { needles: ['you left the meeting', 'rejoin later'], selectors: [] },
+      '<main><h1>You left the meeting</h1><p>secret stuff 1234</p></main>',
+    );
     await vi.advanceTimersByTimeAsync(0);
     expect(sent[0]).toEqual({ type: 'watch.hello', formEdited: false });
     expect(facts()).toEqual([{ type: 'page.facts', texts: ['you left the meeting'], extracts: {}, formEdited: false }]);
@@ -56,8 +69,12 @@ describe('page watch content script', () => {
     const sent: Sent[] = [];
     let failNext = true;
     const send = vi.fn(async (m: Sent) => {
-      if (m.type === 'watch.hello') return { type: 'watch.config', needles: ['call ended'], selectors: [] } satisfies WatchConfigMessage;
-      if (failNext) { failNext = false; throw new Error('worker restarting'); }
+      if (m.type === 'watch.hello')
+        return { type: 'watch.config', needles: ['call ended'], selectors: [] } satisfies WatchConfigMessage;
+      if (failNext) {
+        failNext = false;
+        throw new Error('worker restarting');
+      }
       sent.push(structuredClone(m));
       return undefined;
     });
@@ -75,9 +92,13 @@ describe('page watch content script', () => {
     const sent: Sent[] = [];
     let staleNext = true;
     const send = vi.fn(async (m: Sent) => {
-      if (m.type === 'watch.hello') return { type: 'watch.config', needles: ['call ended'], selectors: [] } satisfies WatchConfigMessage;
+      if (m.type === 'watch.hello')
+        return { type: 'watch.config', needles: ['call ended'], selectors: [] } satisfies WatchConfigMessage;
       sent.push(structuredClone(m));
-      if (staleNext) { staleNext = false; return { ok: false, error: 'stale document' }; }
+      if (staleNext) {
+        staleNext = false;
+        return { ok: false, error: 'stale document' };
+      }
       return { ok: true };
     });
     const w = startPageWatch({ doc: document, win: window, send });
@@ -113,23 +134,33 @@ describe('page watch content script', () => {
 
   it('extracts selector text (trimmed, capped) and attributes under the rule-key names', async () => {
     const long = 'x'.repeat(MAX_EXTRACT_CHARS + 50);
-    const { facts, w } = setup({
-      needles: [],
-      selectors: [
-        { key: 'r1.branch', selector: '.head-ref' },
-        { key: 'r1.who', selector: 'img.avatar', attr: 'alt' },
-        { key: 'r1.long', selector: '#long' },
-        { key: 'r1.missing', selector: '.nope' },
-        { key: 'r1.bad', selector: '[[[' },
-      ],
-    }, `<span class="head-ref">\n  feat/ABC-1 </span><img class="avatar" alt="octocat"><p id="long">${long}</p>`);
+    const { facts, w } = setup(
+      {
+        needles: [],
+        selectors: [
+          { key: 'r1.branch', selector: '.head-ref' },
+          { key: 'r1.who', selector: 'img.avatar', attr: 'alt' },
+          { key: 'r1.long', selector: '#long' },
+          { key: 'r1.missing', selector: '.nope' },
+          { key: 'r1.bad', selector: '[[[' },
+        ],
+      },
+      `<span class="head-ref">\n  feat/ABC-1 </span><img class="avatar" alt="octocat"><p id="long">${long}</p>`,
+    );
     await vi.advanceTimersByTimeAsync(0);
-    expect(facts()[0]!.extracts).toEqual({ 'r1.branch': 'feat/ABC-1', 'r1.who': 'octocat', 'r1.long': 'x'.repeat(MAX_EXTRACT_CHARS) });
+    expect(facts()[0]!.extracts).toEqual({
+      'r1.branch': 'feat/ABC-1',
+      'r1.who': 'octocat',
+      'r1.long': 'x'.repeat(MAX_EXTRACT_CHARS),
+    });
     w.stop();
   });
 
   it('typing in a textarea → formEdited: true (sent at once); a form submit clears it', async () => {
-    const { facts, w } = setup({ needles: [], selectors: [] }, '<form><textarea id="t"></textarea></form><div id="ce" contenteditable="true"></div>');
+    const { facts, w } = setup(
+      { needles: [], selectors: [] },
+      '<form><textarea id="t"></textarea></form><div id="ce" contenteditable="true"></div>',
+    );
     await vi.advanceTimersByTimeAsync(0);
     expect(facts().at(-1)!.formEdited).toBe(false);
     const ta = document.getElementById('t') as HTMLTextAreaElement;
@@ -151,8 +182,10 @@ describe('page watch content script', () => {
   });
 
   it('a submit clears only the edits inside the submitted form: a draft elsewhere stays edited (M5)', async () => {
-    const { facts, w } = setup({ needles: [], selectors: [] },
-      '<form id="search"><input id="q"></form><form id="reply"><textarea id="draft"></textarea></form><div id="ce" contenteditable="true"></div>');
+    const { facts, w } = setup(
+      { needles: [], selectors: [] },
+      '<form id="search"><input id="q"></form><form id="reply"><textarea id="draft"></textarea></form><div id="ce" contenteditable="true"></div>',
+    );
     await vi.advanceTimersByTimeAsync(0);
     const type = (id: string) => document.getElementById(id)!.dispatchEvent(new Event('input', { bubbles: true }));
     const submit = (id: string) => document.getElementById(id)!.dispatchEvent(new Event('submit', { bubbles: true }));
@@ -170,8 +203,10 @@ describe('page watch content script', () => {
   });
 
   it('a submit also drops edited fields the page has removed: a multi-step form clears on the last step', async () => {
-    const { facts, w } = setup({ needles: [], selectors: [] },
-      '<div id="step1"><input id="name"></div><form id="step2"><input id="card"></form>');
+    const { facts, w } = setup(
+      { needles: [], selectors: [] },
+      '<div id="step1"><input id="name"></div><form id="step2"><input id="card"></form>',
+    );
     await vi.advanceTimersByTimeAsync(0);
     document.getElementById('name')!.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.advanceTimersByTimeAsync(0);
@@ -211,7 +246,10 @@ describe('page watch content script', () => {
   it('a failed hello (worker unreachable) still watches form edits with an empty config', async () => {
     document.body.innerHTML = '<textarea id="t"></textarea>';
     const sent: Sent[] = [];
-    const send = vi.fn(async (m: Sent) => { sent.push(m); if (m.type === 'watch.hello') throw new Error('no receiver'); });
+    const send = vi.fn(async (m: Sent) => {
+      sent.push(m);
+      if (m.type === 'watch.hello') throw new Error('no receiver');
+    });
     const w = startPageWatch({ doc: document, win: window, send });
     await vi.advanceTimersByTimeAsync(0);
     document.getElementById('t')!.dispatchEvent(new Event('input', { bubbles: true }));
@@ -245,7 +283,9 @@ describe('page watch content script', () => {
       history.pushState(null, '', PR);
       document.body.innerHTML = '<textarea id="t"></textarea><span class="head-ref">feat/ABC-1</span>';
     };
-    afterEach(() => { history.replaceState(null, '', 'http://localhost:3000/'); });
+    afterEach(() => {
+      history.replaceState(null, '', 'http://localhost:3000/');
+    });
 
     it('detected by the throttled scan: re-hello, PR config applies, repo extract and the old form edit are dropped', async () => {
       const { facts, hellos, w } = spa();
@@ -258,7 +298,12 @@ describe('page watch content script', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(hellos()).toHaveLength(2);
       expect(hellos()[1]).toEqual({ type: 'watch.hello', formEdited: false }); // edits belong to the old URL
-      expect(facts().at(-1)).toEqual({ type: 'page.facts', texts: [], extracts: { 'pr.branch': 'feat/ABC-1' }, formEdited: false });
+      expect(facts().at(-1)).toEqual({
+        type: 'page.facts',
+        texts: [],
+        extracts: { 'pr.branch': 'feat/ABC-1' },
+        formEdited: false,
+      });
       w.stop();
     });
 
@@ -304,10 +349,16 @@ describe('page watch: extension context invalidated', () => {
     const send = vi.fn((m: Sent) => {
       // Chrome throws synchronously from runtime.sendMessage once the extension was reloaded or updated.
       if (!alive) throw new Error('Extension context invalidated.');
-      return Promise.resolve(m.type === 'watch.hello' ? ({ type: 'watch.config', needles: ['done'], selectors: [] } satisfies WatchConfigMessage) : undefined);
+      return Promise.resolve(
+        m.type === 'watch.hello'
+          ? ({ type: 'watch.config', needles: ['done'], selectors: [] } satisfies WatchConfigMessage)
+          : undefined,
+      );
     });
     const rejections: unknown[] = [];
-    const onRejection = (e: unknown) => { rejections.push(e); };
+    const onRejection = (e: unknown) => {
+      rejections.push(e);
+    };
     process.on('unhandledRejection', onRejection);
     const w = startPageWatch({ doc: document, win: window, send, alive: () => alive });
     await vi.advanceTimersByTimeAsync(0);
@@ -331,7 +382,11 @@ describe('page watch: extension context invalidated', () => {
     let fail = false;
     const send = vi.fn((m: Sent) => {
       if (fail && m.type === 'page.facts') throw new Error('boom');
-      return Promise.resolve(m.type === 'watch.hello' ? ({ type: 'watch.config', needles: ['done'], selectors: [] } satisfies WatchConfigMessage) : undefined);
+      return Promise.resolve(
+        m.type === 'watch.hello'
+          ? ({ type: 'watch.config', needles: ['done'], selectors: [] } satisfies WatchConfigMessage)
+          : undefined,
+      );
     });
     const w = startPageWatch({ doc: document, win: window, send });
     await vi.advanceTimersByTimeAsync(0);

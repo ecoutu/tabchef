@@ -9,22 +9,37 @@ const send = vi.fn();
 vi.mock('../../src/ui/send', () => ({ send: (r: unknown) => send(r) }));
 import App from '../../src/entrypoints/options/App.svelte';
 
-const withRule = (name = 'Alpha'): Config => withGroupRules([{ id: 'a', name, enabled: true, match: { url: 'a.com/*' }, group: { title: 'A', color: 'blue' } }]);
-let stored: Config; let rev: string; let status: { syncing: boolean; warning?: string };
-const changed = (r: string) => (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({ type: 'config.changed', rev: r });
+const withRule = (name = 'Alpha'): Config =>
+  withGroupRules([{ id: 'a', name, enabled: true, match: { url: 'a.com/*' }, group: { title: 'A', color: 'blue' } }]);
+let stored: Config;
+let rev: string;
+let status: { syncing: boolean; warning?: string };
+const changed = (r: string) =>
+  (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({
+    type: 'config.changed',
+    rev: r,
+  });
 
 beforeEach(() => {
   window.location.hash = '#/rules';
-  stored = withRule(); rev = 'r1'; status = { syncing: false };
+  stored = withRule();
+  rev = 'r1';
+  status = { syncing: false };
   send.mockReset();
   send.mockImplementation(async (req: { type: string; config?: Config; baseRev?: string }) => {
     if (req.type === 'config.get') return { ok: true, data: { config: stored, rev } };
     if (req.type === 'tabs.list') return { ok: true, data: [] };
     if (req.type === 'config.status') return { ok: true, data: status };
-    if (req.type === 'explain.tab') return { ok: true, data: { tab: { id: 12, title: 'T', url: 'https://t.example/' }, hasPageFacts: false, rules: [] } };
+    if (req.type === 'explain.tab')
+      return {
+        ok: true,
+        data: { tab: { id: 12, title: 'T', url: 'https://t.example/' }, hasPageFacts: false, rules: [] },
+      };
     if (req.type === 'config.set') {
       if (req.baseRev !== undefined && req.baseRev !== rev) return { ok: false, error: 'conflict' };
-      stored = req.config!; rev = 'r-saved'; return { ok: true, data: null };
+      stored = req.config!;
+      rev = 'r-saved';
+      return { ok: true, data: null };
     }
     return { ok: true, data: [] };
   });
@@ -32,13 +47,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const gets = () => send.mock.calls.filter((c) => c[0].type === 'config.get').length;
-const edit = async () => { await fireEvent.input(await screen.findByLabelText('Rule name'), { target: { value: 'Edited' } }); };
+const edit = async () => {
+  await fireEvent.input(await screen.findByLabelText('Rule name'), { target: { value: 'Edited' } });
+};
 
 describe('App config concurrency', () => {
   it('reloads silently when a remote change arrives and nothing is dirty', async () => {
     render(App);
     await screen.findByDisplayValue('Alpha');
-    stored = withRule('Remote'); rev = 'r2';
+    stored = withRule('Remote');
+    rev = 'r2';
     await changed('r2');
     await screen.findByDisplayValue('Remote');
     expect(screen.queryByText('Settings changed elsewhere.')).toBeNull();
@@ -47,7 +65,8 @@ describe('App config concurrency', () => {
   it('shows a banner when dirty; Reload discards edits', async () => {
     render(App);
     await edit();
-    rev = 'r2'; stored = withRule('Remote');
+    rev = 'r2';
+    stored = withRule('Remote');
     await changed('r2');
     await screen.findByText('Settings changed elsewhere.');
     await fireEvent.click(screen.getByRole('button', { name: 'Reload (discard my edits)' }));
@@ -86,8 +105,15 @@ describe('App sync status (I5)', () => {
   it('shows the sync warning banner from config.status, and refreshes it when the config changes', async () => {
     status = { syncing: false, warning: 'Could not sync config; saved on this device and will retry.' };
     render(App);
-    expect((await screen.findByText('Could not sync config; saved on this device and will retry.')).closest('[role="alert"]')).not.toBeNull();
-    status = { syncing: false, warning: 'Synced settings were found and loaded; your change on this device was saved as a backup.' };
+    expect(
+      (await screen.findByText('Could not sync config; saved on this device and will retry.')).closest(
+        '[role="alert"]',
+      ),
+    ).not.toBeNull();
+    status = {
+      syncing: false,
+      warning: 'Synced settings were found and loaded; your change on this device was saved as a backup.',
+    };
     rev = 'r2';
     await changed('r2');
     await screen.findByText('Synced settings were found and loaded; your change on this device was saved as a backup.');
@@ -102,10 +128,19 @@ describe('App sync status (I5)', () => {
 });
 
 describe('App: preview before Save (M2 T13)', () => {
-  const effects = { moves: [{ tabId: 1, title: 'A tab', to: 'A' }], closes: [], groupsCreated: ['A'], unchanged: 0, anchorsOpened: 0, dryRun: false };
+  const effects = {
+    moves: [{ tabId: 1, title: 'A tab', to: 'A' }],
+    closes: [],
+    groupsCreated: ['A'],
+    unchanged: 0,
+    anchorsOpened: 0,
+    dryRun: false,
+  };
   const withPreview = (data: unknown) => {
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'preview.change' ? { ok: true, data } : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'preview.change' ? { ok: true, data } : base(req),
+    );
   };
   const types = () => send.mock.calls.map((c) => c[0].type);
 
@@ -149,7 +184,14 @@ describe('App: preview before Save (M2 T13)', () => {
   });
 
   it('a change with only dry-run entries saves without opening the dialog (R52)', async () => {
-    withPreview({ moves: [{ tabId: 1, title: 'A tab', to: 'A', dryRun: true }], closes: [], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false });
+    withPreview({
+      moves: [{ tabId: 1, title: 'A tab', to: 'A', dryRun: true }],
+      closes: [],
+      groupsCreated: [],
+      unchanged: 0,
+      anchorsOpened: 0,
+      dryRun: false,
+    });
     render(App);
     await edit();
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -160,7 +202,9 @@ describe('App: preview before Save (M2 T13)', () => {
 
   it('a failed preview saves nothing, keeps the edits and shows the error', async () => {
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'preview.change' ? { ok: false, error: 'boom' } : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'preview.change' ? { ok: false, error: 'boom' } : base(req),
+    );
     render(App);
     await edit();
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -188,10 +232,14 @@ describe('App: preview before Save (M2 T13)', () => {
   });
 });
 
-describe('App: a failed Save\'s errors after later edits (#244)', () => {
-  it('a rule\'s error goes once that rule is edited; an error without a path stays', async () => {
+describe("App: a failed Save's errors after later edits (#244)", () => {
+  it("a rule's error goes once that rule is edited; an error without a path stays", async () => {
     const base = send.getMockImplementation()!;
-    const err = { ok: false, error: 'invalid config', errors: ['/rules/0/match/url/0 must match pattern', 'something else wrong'] };
+    const err = {
+      ok: false,
+      error: 'invalid config',
+      errors: ['/rules/0/match/url/0 must match pattern', 'something else wrong'],
+    };
     send.mockImplementation(async (req: { type: string }) => {
       if (req.type === 'preview.change' || req.type === 'config.set') return err;
       return base(req);
@@ -209,7 +257,10 @@ describe('App: a failed Save\'s errors after later edits (#244)', () => {
 
 describe('App: recipe rule toggle saves (R56)', () => {
   it('turning a locked recipe row off saves a ruleEnabled override through Save → preview → config.set', async () => {
-    stored = { ...withRule(), recipes: withRule().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)) };
+    stored = {
+      ...withRule(),
+      recipes: withRule().recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)),
+    };
     render(App);
     await fireEvent.click(await screen.findByRole('button', { name: /Finished · 3 rules/ }));
     const row = await screen.findByRole('group', { name: /Close OAuth callback tabs/ });
@@ -219,7 +270,9 @@ describe('App: recipe rule toggle saves (R56)', () => {
     const types = send.mock.calls.map((c) => c[0].type);
     expect(types.indexOf('preview.change')).toBeLessThan(types.indexOf('config.set'));
     const set = send.mock.calls.map((c) => c[0]).find((r) => r.type === 'config.set');
-    expect(set.config.recipes.find((r: { id: string }) => r.id === 'finished').ruleEnabled).toEqual({ 'oauth-callback': false });
+    expect(set.config.recipes.find((r: { id: string }) => r.id === 'finished').ruleEnabled).toEqual({
+      'oauth-callback': false,
+    });
   });
 });
 
@@ -234,23 +287,69 @@ describe('App routing (R28, M2 T14)', () => {
 
   it('#/recipes opens the Recipes page (M2 T15) from the nav', async () => {
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'recipes.list'
-      ? { ok: true, data: { rev, recipes: [{ id: 'duplicates', source: 'builtin', enabled: true, params: {}, name: 'Duplicates', description: 'Lists duplicate tabs.', paramDefs: {}, needs: { origins: [], permissions: [] }, status: { ok: true, missing: { origins: [], permissions: [] } }, rules: {} }] } }
-      : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'recipes.list'
+        ? {
+            ok: true,
+            data: {
+              rev,
+              recipes: [
+                {
+                  id: 'duplicates',
+                  source: 'builtin',
+                  enabled: true,
+                  params: {},
+                  name: 'Duplicates',
+                  description: 'Lists duplicate tabs.',
+                  paramDefs: {},
+                  needs: { origins: [], permissions: [] },
+                  status: { ok: true, missing: { origins: [], permissions: [] } },
+                  rules: {},
+                },
+              ],
+            },
+          }
+        : base(req),
+    );
     window.location.hash = '#/recipes';
     render(App);
-    expect((screen.getByRole('link', { name: 'Recipes' }) as HTMLAnchorElement).getAttribute('aria-current')).toBe('page');
+    expect((screen.getByRole('link', { name: 'Recipes' }) as HTMLAnchorElement).getAttribute('aria-current')).toBe(
+      'page',
+    );
     expect(await screen.findByRole('region', { name: 'Duplicates' })).toBeTruthy();
   });
 
-  it('#/recipes?open=<id> opens that recipe\'s card, with the nav still on Recipes (#248)', async () => {
+  it("#/recipes?open=<id> opens that recipe's card, with the nav still on Recipes (#248)", async () => {
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'recipes.list'
-      ? { ok: true, data: { rev, recipes: [{ id: 'duplicates', source: 'builtin', enabled: true, params: {}, name: 'Duplicates', description: 'Lists duplicate tabs.', paramDefs: {}, needs: { origins: [], permissions: [] }, status: { ok: true, missing: { origins: [], permissions: [] } }, rules: {} }] } }
-      : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'recipes.list'
+        ? {
+            ok: true,
+            data: {
+              rev,
+              recipes: [
+                {
+                  id: 'duplicates',
+                  source: 'builtin',
+                  enabled: true,
+                  params: {},
+                  name: 'Duplicates',
+                  description: 'Lists duplicate tabs.',
+                  paramDefs: {},
+                  needs: { origins: [], permissions: [] },
+                  status: { ok: true, missing: { origins: [], permissions: [] } },
+                  rules: {},
+                },
+              ],
+            },
+          }
+        : base(req),
+    );
     window.location.hash = '#/recipes?open=duplicates';
     render(App);
-    expect((screen.getByRole('link', { name: 'Recipes' }) as HTMLAnchorElement).getAttribute('aria-current')).toBe('page');
+    expect((screen.getByRole('link', { name: 'Recipes' }) as HTMLAnchorElement).getAttribute('aria-current')).toBe(
+      'page',
+    );
     const c = await screen.findByRole('region', { name: 'Duplicates' });
     expect(within(c).getByRole('button', { name: 'Duplicates' }).getAttribute('aria-expanded')).toBe('true');
   });
@@ -259,9 +358,22 @@ describe('App routing (R28, M2 T14)', () => {
 describe('App: #/project/<id>', () => {
   it('#180: a project shows breadcrumbs, Projects › <project>, whose Projects goes back to the list', async () => {
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.home'
-      ? { ok: true, data: { id: 'repo:acme/web', key: 'acme/web', title: 'acme/web', done: false, tabs: [], linked: [], groups: [] } }
-      : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.home'
+        ? {
+            ok: true,
+            data: {
+              id: 'repo:acme/web',
+              key: 'acme/web',
+              title: 'acme/web',
+              done: false,
+              tabs: [],
+              linked: [],
+              groups: [],
+            },
+          }
+        : base(req),
+    );
     window.location.hash = '#/project/repo%3Aacme%2Fweb';
     render(App);
     expect(await screen.findByRole('heading', { level: 2, name: 'acme/web' })).toBeTruthy();
@@ -274,18 +386,37 @@ describe('App: #/project/<id>', () => {
 
 describe('App: Projects card order (#217)', () => {
   const at = (n: number, lastAccessed: number) => ({
-    id: `jira:ABC-${n}`, key: `ABC-${n}`, title: `ABC-${n}`, done: false, linked: [],
-    tabs: [{ tabId: n, windowId: 1, title: `ABC-${n} ticket`, url: `https://acme.atlassian.net/browse/ABC-${n}`, lastAccessed }],
+    id: `jira:ABC-${n}`,
+    key: `ABC-${n}`,
+    title: `ABC-${n}`,
+    done: false,
+    linked: [],
+    tabs: [
+      {
+        tabId: n,
+        windowId: 1,
+        title: `ABC-${n} ticket`,
+        url: `https://acme.atlassian.net/browse/ABC-${n}`,
+        lastAccessed,
+      },
+    ],
   });
-  const go = (hash: string) => { window.location.hash = hash; window.dispatchEvent(new HashChangeEvent('hashchange')); };
-  const order = async () => within(await screen.findByRole('region', { name: 'Open' })).getAllByRole('link').map((a) => a.textContent!.trim());
+  const go = (hash: string) => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+  const order = async () =>
+    within(await screen.findByRole('region', { name: 'Open' }))
+      .getAllByRole('link')
+      .map((a) => a.textContent!.trim());
 
   it('a project home and back keeps the Open order, though activity changed meanwhile', async () => {
     let cards = [at(1, 10), at(2, 30), at(3, 20)];
     const base = send.getMockImplementation()!;
     send.mockImplementation(async (req: { type: string; id?: string }) => {
       if (req.type === 'projects.list') return { ok: true, data: cards };
-      if (req.type === 'projects.home') return { ok: true, data: { ...cards.find((c) => c.id === req.id)!, groups: [] } };
+      if (req.type === 'projects.home')
+        return { ok: true, data: { ...cards.find((c) => c.id === req.id)!, groups: [] } };
       return base(req);
     });
     window.location.hash = '#/projects';
@@ -305,18 +436,46 @@ describe('App: Projects card order (#217)', () => {
 describe('App: #/connections (M3 T7)', () => {
   it('opens the Connections page from the nav', async () => {
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'connections.list'
-      ? { ok: true, data: { defs: [{ id: 'github', kind: 'github', label: 'GitHub', baseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com', hosts: [], auth: 'device-code', scopes: [] }], status: [{ id: 'github', state: 'not-configured', ssoRequired: [], scopes: [] }] } }
-      : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'connections.list'
+        ? {
+            ok: true,
+            data: {
+              defs: [
+                {
+                  id: 'github',
+                  kind: 'github',
+                  label: 'GitHub',
+                  baseUrl: 'https://github.com',
+                  apiBaseUrl: 'https://api.github.com',
+                  hosts: [],
+                  auth: 'device-code',
+                  scopes: [],
+                },
+              ],
+              status: [{ id: 'github', state: 'not-configured', ssoRequired: [], scopes: [] }],
+            },
+          }
+        : base(req),
+    );
     window.location.hash = '#/connections';
     render(App);
-    expect((screen.getByRole('link', { name: 'Connections' }) as HTMLAnchorElement).getAttribute('aria-current')).toBe('page');
+    expect((screen.getByRole('link', { name: 'Connections' }) as HTMLAnchorElement).getAttribute('aria-current')).toBe(
+      'page',
+    );
     expect(await screen.findByRole('button', { name: 'Connect GitHub' })).toBeTruthy();
   });
 });
 
 describe('App: #/rules/new (M2 T16, R28)', () => {
-  const effects = { moves: [{ tabId: 1, title: 'A tab', to: 'API' }], closes: [], groupsCreated: ['API'], unchanged: 0, anchorsOpened: 0, dryRun: false };
+  const effects = {
+    moves: [{ tabId: 1, title: 'A tab', to: 'API' }],
+    closes: [],
+    groupsCreated: ['API'],
+    unchanged: 0,
+    anchorsOpened: 0,
+    dryRun: false,
+  };
   const NEW = `#/rules/new?url=${encodeURIComponent('https://github.com/acme/api/pull/1')}&kind=group`;
   const types = () => send.mock.calls.map((c) => c[0].type);
   const withPreview = (data: unknown) => {
@@ -342,7 +501,11 @@ describe('App: #/rules/new (M2 T16, R28)', () => {
     const set = send.mock.calls.map((c) => c[0]).filter((r) => r.type === 'config.set');
     expect(set).toHaveLength(1);
     expect(set[0].baseRev).toBe('r1');
-    expect(set[0].config.rules.some((r: { match: unknown }) => JSON.stringify(r.match) === '{"url":"github.com/acme/api/pull/*"}')).toBe(true);
+    expect(
+      set[0].config.rules.some(
+        (r: { match: unknown }) => JSON.stringify(r.match) === '{"url":"github.com/acme/api/pull/*"}',
+      ),
+    ).toBe(true);
     expect(types().indexOf('preview.change')).toBeLessThan(types().indexOf('config.set'));
     await waitFor(() => expect(window.location.hash).toBe('#/rules'));
     expect(screen.queryByText('Unsaved changes')).toBeNull();
@@ -377,7 +540,8 @@ describe('App: #/rules/new (M2 T16, R28)', () => {
     const base = send.getMockImplementation()!;
     send.mockImplementation(async (req: { type: string }) => {
       if (req.type === 'preview.change') return { ok: false, error: 'invalid config', errors: [] };
-      if (req.type === 'config.set') return { ok: false, error: 'invalid config', errors: ['/rules/1/name must be string'] };
+      if (req.type === 'config.set')
+        return { ok: false, error: 'invalid config', errors: ['/rules/1/name must be string'] };
       return base(req);
     });
     window.location.hash = NEW;

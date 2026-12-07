@@ -22,7 +22,7 @@ export function addSection(c: Config, name: string): Config {
 }
 
 const withSection = (c: Config, id: string, f: (s: Section) => Section): Config =>
-  (c.sections?.some((s) => s.id === id) ? { ...c, sections: c.sections.map((s) => (s.id === id ? f(s) : s)) } : c);
+  c.sections?.some((s) => s.id === id) ? { ...c, sections: c.sections.map((s) => (s.id === id ? f(s) : s)) } : c;
 
 /** Renames section `id` (trimmed, max 80). Unknown id or an empty name → `c`. */
 export function renameSection(c: Config, id: string, name: string): Config {
@@ -41,17 +41,30 @@ export function deleteSection(c: Config, id: string): Config {
  * leaves it in place. `null` only
  * removes membership. Unknown rule or section → `c`.
  */
-export function assignSection(c: Config, ruleId: string, sectionId: string | null, builtins: Record<string, Recipe> = builtinRecipes()): Config {
-  if (!c.rules.some((r) => r.id === ruleId) || (sectionId !== null && !c.sections?.some((s) => s.id === sectionId))) return c;
+export function assignSection(
+  c: Config,
+  ruleId: string,
+  sectionId: string | null,
+  builtins: Record<string, Recipe> = builtinRecipes(),
+): Config {
+  if (!c.rules.some((r) => r.id === ruleId) || (sectionId !== null && !c.sections?.some((s) => s.id === sectionId)))
+    return c;
   if (sectionOf(c)(ruleId) === (sectionId ?? undefined)) return c;
   const sections = (c.sections ?? []).map((s) => {
     const rules = s.rules.filter((x) => x !== ruleId);
-    return s.id === sectionId ? { ...s, rules: [...rules, ruleId] } : rules.length === s.rules.length ? s : { ...s, rules };
+    return s.id === sectionId
+      ? { ...s, rules: [...rules, ruleId] }
+      : rules.length === s.rules.length
+        ? s
+        : { ...s, rules };
   });
   const out = { ...c, sections };
   if (sectionId === null) return out;
   const key = userKey(ruleId);
-  const members = sections.find((s) => s.id === sectionId)!.rules.filter((x) => x !== ruleId).map(userKey);
+  const members = sections
+    .find((s) => s.id === sectionId)!
+    .rules.filter((x) => x !== ruleId)
+    .map(userKey);
   const gathered = gatherBlock(out, members, builtins);
   const shown = ruleRows(gathered, builtins).map((r) => r.key);
   const last = shown.reduce((at, k, i) => (members.includes(k) ? i : at), -1);

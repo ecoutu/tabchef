@@ -3,13 +3,19 @@
   import type { DupeSetView } from '../../../engine/messages/protocol';
   import type { PendingAsk } from '../../../engine/ask';
 
-  let { data, onChange }: { data: { sets: DupeSetView[]; pending: PendingAsk[]; locked?: number[] }; onChange: () => void } = $props();
+  let {
+    data,
+    onChange,
+  }: { data: { sets: DupeSetView[]; pending: PendingAsk[]; locked?: number[] }; onChange: () => void } = $props();
   let error = $state('');
 
   /** Runs a request; shows a one-line error on failure, refreshes the list on success. */
   async function act(run: () => Promise<{ ok: boolean; error?: string }>): Promise<void> {
     const r = await run();
-    if (r.ok) { error = ''; onChange(); } else error = r.error ?? 'Something went wrong';
+    if (r.ok) {
+      error = '';
+      onChange();
+    } else error = r.error ?? 'Something went wrong';
   }
   const closeExtras = (key: string) => act(() => send({ type: 'dupes.closeExtras', key }));
   const closeAll = () => act(() => send({ type: 'dupes.closeAll' }));
@@ -21,7 +27,9 @@
   const anyClosable = $derived(data.sets.some((s) => s.closable > 0));
   // Sets whose tabs are listed; locking happens per extra tab there (the kept, oldest tab is never closed anyway).
   let expanded = $state<Record<string, boolean>>({});
-  const toggleExpanded = (key: string) => { expanded[key] = !expanded[key]; };
+  const toggleExpanded = (key: string) => {
+    expanded[key] = !expanded[key];
+  };
 </script>
 
 <section>
@@ -50,8 +58,14 @@
             <span class="fav fav-ph" aria-hidden="true"></span>
           {/if}
           <button type="button" class="title" onclick={() => focus(oldest.id)}>{oldest.title || oldest.url}</button>
-          <button type="button" class="count" aria-expanded={!!expanded[s.key]}
-            aria-label={`${expanded[s.key] ? 'Hide' : 'Show'} ${s.tabs.length} tabs`} onclick={() => toggleExpanded(s.key)}>open {s.tabs.length}×</button>
+          <button
+            type="button"
+            class="count"
+            aria-expanded={!!expanded[s.key]}
+            aria-label={`${expanded[s.key] ? 'Hide' : 'Show'} ${s.tabs.length} tabs`}
+            onclick={() => toggleExpanded(s.key)}>
+            open {s.tabs.length}×
+          </button>
           {#if s.closable > 0}
             <button type="button" class="close" onclick={() => closeExtras(s.key)}>close {s.closable}</button>
           {/if}
@@ -63,8 +77,14 @@
                 {@const name = `copy ${i + 2}: ${t.title || t.url}`}
                 <li class="row extra">
                   <button type="button" class="title" onclick={() => focus(t.id)}>{t.title || t.url}</button>
-                  <button type="button" class="lock" aria-label={`${isLocked(t.id) ? 'Unlock' : 'Lock'} ${name}`}
-                    aria-pressed={isLocked(t.id)} onclick={() => toggleLock(t.id)}>{isLocked(t.id) ? 'Unlock' : 'Lock'}</button>
+                  <button
+                    type="button"
+                    class="lock"
+                    aria-label={`${isLocked(t.id) ? 'Unlock' : 'Lock'} ${name}`}
+                    aria-pressed={isLocked(t.id)}
+                    onclick={() => toggleLock(t.id)}>
+                    {isLocked(t.id) ? 'Unlock' : 'Lock'}
+                  </button>
                 </li>
               {/each}
             </ul>
@@ -80,21 +100,100 @@
 </section>
 
 <style>
-  ul { list-style: none; margin: 0; padding: 0; }
-  .row { display: flex; align-items: center; gap: 8px; padding: 6px 12px; }
-  .row:focus-within, .row:hover { background: var(--hover); }
-  .fav { width: 16px; height: 16px; flex: none; border-radius: 3px; }
-  .fav-ph { background: var(--border); display: inline-block; }
-  .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
-    background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 2px 0; }
-  .count { color: var(--muted); font-size: 12px; white-space: nowrap; background: none; border: 0; cursor: pointer; padding: 2px 4px; }
-  .extra { padding-left: 36px; }
-  button { font: inherit; }
-  .close, .lock, .ask button, .all { border: 1px solid var(--border); background: var(--surface); color: inherit; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
-  .all { display: block; width: calc(100% - 24px); margin: 8px 12px; padding: 6px; }
-  .ask { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--hover); }
-  .ask-text { flex: 1; font-size: 12px; }
-  .error { color: var(--danger); margin: 6px 12px; font-size: 12px; }
-  .empty { color: var(--muted); padding: 12px; margin: 0; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+  }
+  .row:focus-within,
+  .row:hover {
+    background: var(--hover);
+  }
+  .fav {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border-radius: 3px;
+  }
+  .fav-ph {
+    background: var(--border);
+    display: inline-block;
+  }
+  .title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    padding: 2px 0;
+  }
+  .count {
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    padding: 2px 4px;
+  }
+  .extra {
+    padding-left: 36px;
+  }
+  button {
+    font: inherit;
+  }
+  .close,
+  .lock,
+  .ask button,
+  .all {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: inherit;
+    border-radius: 6px;
+    padding: 2px 8px;
+    cursor: pointer;
+  }
+  .all {
+    display: block;
+    width: calc(100% - 24px);
+    margin: 8px 12px;
+    padding: 6px;
+  }
+  .ask {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    background: var(--hover);
+  }
+  .ask-text {
+    flex: 1;
+    font-size: 12px;
+  }
+  .error {
+    color: var(--danger);
+    margin: 6px 12px;
+    font-size: 12px;
+  }
+  .empty {
+    color: var(--muted);
+    padding: 12px;
+    margin: 0;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
 </style>

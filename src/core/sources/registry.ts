@@ -2,7 +2,12 @@
 import type { ConnectionKind } from '../connections/types';
 import type { SourceQueryKind } from './types';
 
-export interface SourceQueryInfo { connectionKind: ConnectionKind; batch: number; final: (data: unknown) => boolean; ttlMs: number }
+export interface SourceQueryInfo {
+  connectionKind: ConnectionKind;
+  batch: number;
+  final: (data: unknown) => boolean;
+  ttlMs: number;
+}
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
@@ -11,7 +16,12 @@ const HOUR = 60 * MIN;
  * an epic's children 15 min, batch 50 parents.
  */
 export const SOURCE_QUERIES: Record<SourceQueryKind, SourceQueryInfo> = {
-  'github.pull_request': { connectionKind: 'github', batch: 50, final: (d) => (d as { state?: unknown } | null)?.state === 'merged', ttlMs: 5 * MIN },
+  'github.pull_request': {
+    connectionKind: 'github',
+    batch: 50,
+    final: (d) => (d as { state?: unknown } | null)?.state === 'merged',
+    ttlMs: 5 * MIN,
+  },
   'github.search_prs_by_key': { connectionKind: 'github', batch: 10, final: () => false, ttlMs: 15 * MIN },
   'github.issue': { connectionKind: 'github', batch: 50, final: () => false, ttlMs: 5 * MIN },
   'jira.issue': { connectionKind: 'jira', batch: 50, final: () => false, ttlMs: 5 * MIN },
@@ -29,7 +39,10 @@ export function pickFields(data: unknown, fields: Record<string, string>): Recor
     const segs = path.split('.');
     let v: unknown = data;
     for (const s of segs) {
-      if (typeof v !== 'object' || v === null || !Object.hasOwn(v, s)) { v = undefined; break; }
+      if (typeof v !== 'object' || v === null || !Object.hasOwn(v, s)) {
+        v = undefined;
+        break;
+      }
       v = (v as Record<string, unknown>)[s];
     }
     if (v === undefined || v === null) continue;

@@ -18,10 +18,21 @@ const withFinished = (params: Record<string, unknown> = {}): Config => {
   return { ...c, recipes: c.recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true, params } : r)) };
 };
 const tab = (url: string): TabSnap => ({
-  id: 1, windowId: 1, index: 0, url, title: 't', pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false,
+  id: 1,
+  windowId: 1,
+  index: 0,
+  url,
+  title: 't',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
 });
 const facts = (url: string, texts?: string[]): TabFacts => ({
-  tab: tab(url), ...(texts ? { page: { texts, extracts: {}, formEdited: false } } : {}),
+  tab: tab(url),
+  ...(texts ? { page: { texts, extracts: {}, formEdited: false } } : {}),
 });
 const evalUrl = (c: Config, url: string, texts?: string[], paused?: Set<string>) => {
   const { program, errors } = compileProgram(c, builtinRecipes(), { paused });
@@ -37,24 +48,40 @@ describe('finished recipe: shape', () => {
       mode: expect.objectContaining({ type: 'string', default: 'auto', enum: ['auto', 'suggest'] }),
       callbackPatterns: expect.objectContaining({
         type: 'string[]',
-        default: ['http://localhost:*/*callback*', 'http://127.0.0.1:*/*callback*', '*/oauth/*/success*', '*/oauth2/*/callback*'],
+        default: [
+          'http://localhost:*/*callback*',
+          'http://127.0.0.1:*/*callback*',
+          '*/oauth/*/success*',
+          '*/oauth2/*/callback*',
+        ],
       }),
-      meetEndedTexts: expect.objectContaining({ type: 'string[]', default: ['You left the meeting', "You've left the call", 'The call has ended'] }),
+      meetEndedTexts: expect.objectContaining({
+        type: 'string[]',
+        default: ['You left the meeting', "You've left the call", 'The call has ended'],
+      }),
       redirectPatterns: expect.objectContaining({ type: 'string[]', default: [] }),
     });
     expect(b.needs).toBeUndefined(); // R5: no recipe-level needs, so enabling never waits on Meet
     expect(b.rules.map((r) => [r.id, r.needs])).toEqual([
-      ['oauth-callback', undefined], ['meet-ended', { hosts: [MEET] }], ['redirect', undefined],
+      ['oauth-callback', undefined],
+      ['meet-ended', { hosts: [MEET] }],
+      ['redirect', undefined],
     ]);
     expect(b.views).toEqual([{ id: 'finished', tab: 'Finished', kind: 'list', actions: ['focus', 'close', 'keep'] }]);
   });
 
   it('compiles: list params land as whole arrays; needs are keyed by recipe id and by rule key', () => {
     const p = programOf(withFinished());
-    expect(p.rules.filter((r) => r.recipeId === 'finished').map((r) => r.key)).toEqual(['finished/oauth-callback', 'finished/meet-ended', 'finished/redirect']);
+    expect(p.rules.filter((r) => r.recipeId === 'finished').map((r) => r.key)).toEqual([
+      'finished/oauth-callback',
+      'finished/meet-ended',
+      'finished/redirect',
+    ]);
     const rule = (k: string) => p.rules.find((r) => r.key === k)!.rule;
     expect(rule('finished/oauth-callback').match).toEqual({ url: body().params!.callbackPatterns!.default });
-    expect(rule('finished/meet-ended').match).toEqual({ all: [{ url: 'meet.google.com/*' }, { pageText: body().params!.meetEndedTexts!.default }] });
+    expect(rule('finished/meet-ended').match).toEqual({
+      all: [{ url: 'meet.google.com/*' }, { pageText: body().params!.meetEndedTexts!.default }],
+    });
     expect(rule('finished/redirect').match).toEqual({ url: [] });
     expect(p.needs.finished).toEqual({ origins: [], permissions: [] });
     expect(p.needs['finished/meet-ended']).toEqual({ origins: [MEET], permissions: [] });
@@ -68,23 +95,36 @@ describe('finished recipe: shape', () => {
 
 describe('finished recipe: oauth-callback', () => {
   it('closes a localhost callback after 3 s (auto)', () => {
-    expect(evalUrl(withFinished(), 'http://localhost:8080/auth/callback?code=x').close)
-      .toEqual({ key: 'finished/oauth-callback', afterMs: 3000, mode: 'auto', dryRun: false });
+    expect(evalUrl(withFinished(), 'http://localhost:8080/auth/callback?code=x').close).toEqual({
+      key: 'finished/oauth-callback',
+      afterMs: 3000,
+      mode: 'auto',
+      dryRun: false,
+    });
   });
 
   it('matches the other default patterns; leaves other pages alone', () => {
     const c = withFinished();
-    for (const u of ['http://127.0.0.1:53682/oauth/callback', 'https://id.example.com/oauth/google/success?x=1', 'https://a.example/oauth2/x/callback']) {
+    for (const u of [
+      'http://127.0.0.1:53682/oauth/callback',
+      'https://id.example.com/oauth/google/success?x=1',
+      'https://a.example/oauth2/x/callback',
+    ]) {
       expect(evalUrl(c, u).close?.key, u).toBe('finished/oauth-callback');
     }
-    for (const u of ['http://localhost:8080/app', 'https://example.com/callback', 'https://localhost.evil.com/callback']) {
+    for (const u of [
+      'http://localhost:8080/app',
+      'https://example.com/callback',
+      'https://localhost.evil.com/callback',
+    ]) {
       expect(evalUrl(c, u).close, u).toBeUndefined();
     }
   });
 
   it("mode 'suggest' and delay come from the params", () => {
-    expect(evalUrl(withFinished({ mode: 'suggest', delay: '10s' }), 'http://localhost:8080/auth/callback').close)
-      .toMatchObject({ afterMs: 10000, mode: 'suggest' });
+    expect(
+      evalUrl(withFinished({ mode: 'suggest', delay: '10s' }), 'http://localhost:8080/auth/callback').close,
+    ).toMatchObject({ afterMs: 10000, mode: 'suggest' });
   });
 
   it("mode outside the enum ('off') is a compile error for the recipe (R14)", () => {
@@ -96,8 +136,12 @@ describe('finished recipe: oauth-callback', () => {
 
 describe('finished recipe: meet-ended', () => {
   it('closes an ended Meet call after 2 s', () => {
-    expect(evalUrl(withFinished(), MEET_URL, ['You left the meeting']).close)
-      .toEqual({ key: 'finished/meet-ended', afterMs: 2000, mode: 'auto', dryRun: false });
+    expect(evalUrl(withFinished(), MEET_URL, ['You left the meeting']).close).toEqual({
+      key: 'finished/meet-ended',
+      afterMs: 2000,
+      mode: 'auto',
+      dryRun: false,
+    });
     expect(evalUrl(withFinished({ mode: 'suggest' }), MEET_URL, ['The call has ended']).close?.mode).toBe('suggest');
   });
 
@@ -110,8 +154,9 @@ describe('finished recipe: meet-ended', () => {
 
   it('redirect with its default [] never matches (inert until configured, R36)', () => {
     expect(evalUrl(withFinished(), 'https://example.com/landed').matched).toEqual([]);
-    expect(evalUrl(withFinished({ redirectPatterns: ['example.com/landed*'] }), 'https://example.com/landed').close)
-      .toMatchObject({ key: 'finished/redirect', afterMs: 3000 });
+    expect(
+      evalUrl(withFinished({ redirectPatterns: ['example.com/landed*'] }), 'https://example.com/landed').close,
+    ).toMatchObject({ key: 'finished/redirect', afterMs: 3000 });
   });
 });
 
@@ -120,7 +165,11 @@ describe('finished recipe: without the Meet grant (R5)', () => {
   async function managed() {
     const cfg = withFinished();
     const holder: { pm?: PermissionsManager } = {};
-    const programs = new ProgramCache(async () => cfg, { builtins: builtinRecipes(), paused: () => holder.pm?.paused() ?? [], warn: () => {} });
+    const programs = new ProgramCache(async () => cfg, {
+      builtins: builtinRecipes(),
+      paused: () => holder.pm?.paused() ?? [],
+      warn: () => {},
+    });
     const pm = new PermissionsManager(new FakeBrowserPort(), () => programs.get(), scripting);
     holder.pm = pm;
     await pm.onChanged();
@@ -135,7 +184,9 @@ describe('finished recipe: without the Meet grant (R5)', () => {
     expect(st['finished/meet-ended']).toMatchObject({ ok: false, reason: 'Paused: needs access to meet.google.com' });
     expect(program.rules.map((r) => r.key)).not.toContain('finished/meet-ended');
     expect(program.needs['finished/meet-ended']).toEqual({ origins: [MEET], permissions: [] }); // listed while paused
-    expect(evaluateTab(program, facts('http://localhost:8080/auth/callback?code=x'), 0).close?.key).toBe('finished/oauth-callback');
+    expect(evaluateTab(program, facts('http://localhost:8080/auth/callback?code=x'), 0).close?.key).toBe(
+      'finished/oauth-callback',
+    );
     expect(evaluateTab(program, facts(MEET_URL, ['You left the meeting']), 0).close).toBeUndefined();
   });
 });

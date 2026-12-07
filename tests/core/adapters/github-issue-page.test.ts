@@ -31,7 +31,15 @@ describe('GitHub issue page adapter: saved pages through the watch extraction', 
 describe('parseIssuePage', () => {
   it('Open is new; Closed, Completed, Not planned and Duplicate are done, case-insensitively', () => {
     expect(parseIssuePage(ex(' open '))).toEqual(OPEN);
-    for (const t of ['Closed', 'Completed', 'Not planned', 'Duplicate', 'Closed as not planned', 'Status: Closed', 'CLOSED']) {
+    for (const t of [
+      'Closed',
+      'Completed',
+      'Not planned',
+      'Duplicate',
+      'Closed as not planned',
+      'Status: Closed',
+      'CLOSED',
+    ]) {
       expect(parseIssuePage(ex(t))).toEqual(CLOSED);
     }
   });

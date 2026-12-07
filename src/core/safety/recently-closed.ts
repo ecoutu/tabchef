@@ -1,7 +1,13 @@
 import { browser } from 'wxt/browser';
 
 export interface RecentlyClosedInput {
-  url: string; title: string; groupTitle?: string; windowId: number; reason: string; ruleId?: string; at: number;
+  url: string;
+  title: string;
+  groupTitle?: string;
+  windowId: number;
+  reason: string;
+  ruleId?: string;
+  at: number;
   /** The closed tab's id: undo gives the tab it reopens to the project's manual entry that held this id (#150). */
   tabId?: number;
 }
@@ -24,14 +30,17 @@ export class RecentlyClosed {
   private async load(): Promise<void> {
     try {
       const stored = (await browser.storage.local.get(RECENTLY_CLOSED_KEY))[RECENTLY_CLOSED_KEY];
-      if (Array.isArray(stored)) this.items = [...this.items, ...(stored as RecentlyClosedItem[])].slice(0, RECENTLY_CLOSED_MAX);
+      if (Array.isArray(stored))
+        this.items = [...this.items, ...(stored as RecentlyClosedItem[])].slice(0, RECENTLY_CLOSED_MAX);
     } catch {
       /* start empty */
     }
   }
 
   private persist(): void {
-    this.chain = this.chain.then(() => browser.storage.local.set({ [RECENTLY_CLOSED_KEY]: this.items })).catch(() => {});
+    this.chain = this.chain
+      .then(() => browser.storage.local.set({ [RECENTLY_CLOSED_KEY]: this.items }))
+      .catch(() => {});
   }
 
   /** Resolves when pending writes have landed. */

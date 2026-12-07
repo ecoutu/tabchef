@@ -30,7 +30,9 @@ function bodyMessage(body: unknown): string | undefined {
   if (typeof body.message === 'string') return body.message;
   if (Array.isArray(body.errorMessages) && body.errorMessages.length) return body.errorMessages.map(String).join('; ');
   if (Array.isArray(body.errors)) {
-    const msgs = body.errors.map((e) => (isObj(e) && typeof e.message === 'string' ? e.message : undefined)).filter(Boolean);
+    const msgs = body.errors
+      .map((e) => (isObj(e) && typeof e.message === 'string' ? e.message : undefined))
+      .filter(Boolean);
     if (msgs.length) return msgs.join('; ');
   }
   return undefined;
@@ -59,8 +61,12 @@ function retryAtFrom(headers: Headers, now: number): number {
   return floor(now + SECONDARY_LIMIT_BACKOFF_MS);
 }
 
-const fail = (kind: ConnErrorKind, status: number, message: string, extra: Partial<Extract<ApiResult, { ok: false }>> = {}): ApiResult =>
-  ({ ok: false, kind, status, message, ...extra });
+const fail = (
+  kind: ConnErrorKind,
+  status: number,
+  message: string,
+  extra: Partial<Extract<ApiResult, { ok: false }>> = {},
+): ApiResult => ({ ok: false, kind, status, message, ...extra });
 
 /** GraphQL `errors[]` entries without a path hit the whole response; with a path they are per-item (the source parsers classify those). */
 function graphqlRateLimited(body: unknown): boolean {
@@ -79,15 +85,19 @@ export function classifyResponse(r: { status: number; headers: Headers; body?: u
   const msg = (fallback: string) => (text ? `${fallback}: ${text}` : fallback);
 
   if (status >= 200 && status < 300) {
-    if (graphqlRateLimited(body)) return fail('rate-limited', status, msg('Rate limit reached'), { retryAt: retryAtFrom(headers, now) });
+    if (graphqlRateLimited(body))
+      return fail('rate-limited', status, msg('Rate limit reached'), { retryAt: retryAtFrom(headers, now) });
     return { ok: true, status, data: body };
   }
   if (status === 401) return fail('unauthorized', status, msg('Unauthorized'));
   if (status === 403 || status === 429) {
     const sso = status === 403 ? parseSsoHeader(headers.get('x-github-sso')) : undefined;
     if (sso) return fail('sso-required', status, `SAML SSO authorization required for ${sso.org}`, { sso });
-    const limited = status === 429 || headers.has('retry-after') || headers.get('x-ratelimit-remaining')?.trim() === '0'
-      || /rate limit/i.test(text ?? '');
+    const limited =
+      status === 429 ||
+      headers.has('retry-after') ||
+      headers.get('x-ratelimit-remaining')?.trim() === '0' ||
+      /rate limit/i.test(text ?? '');
     if (limited) return fail('rate-limited', status, msg('Rate limit reached'), { retryAt: retryAtFrom(headers, now) });
     return fail('not-found', status, msg('Forbidden'));
   }

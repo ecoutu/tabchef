@@ -10,7 +10,8 @@ export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 /** Thrown inside a store update to abort it when the config changed since the UI read it. */
 export class Conflict extends Error {}
 
-export const fail = (error: string, errors?: string[]): Response => (errors ? { ok: false, error, errors } : { ok: false, error });
+export const fail = (error: string, errors?: string[]): Response =>
+  errors ? { ok: false, error, errors } : { ok: false, error };
 export const ok = <T>(data: T): Response<T> => ({ ok: true, data });
 
 /** What createHandler sets up once and passes to its domain handlers. */

@@ -9,10 +9,15 @@ export { adapterKey, type Adapter, type AdapterId, type AdapterSelector } from '
 
 // Whole objects only, no property reads at module level: the bundler keeps those (they could run getters), and with
 // them these selectors in every bundle that imports this module's chunk, content scripts included.
-export const ADAPTERS: Record<AdapterId, Adapter> = { 'github.prPage': GITHUB_PR_PAGE, 'github.issuePage': GITHUB_ISSUE_PAGE, 'jira.issuePage': JIRA_ISSUE_PAGE };
+export const ADAPTERS: Record<AdapterId, Adapter> = {
+  'github.prPage': GITHUB_PR_PAGE,
+  'github.issuePage': GITHUB_ISSUE_PAGE,
+  'jira.issuePage': JIRA_ISSUE_PAGE,
+};
 
 /** The adapter named `id`, or undefined (an id that is not an own key, e.g. from an unvalidated rule). */
-export const adapterOf = (id: string): Adapter | undefined => (Object.hasOwn(ADAPTERS, id) ? ADAPTERS[id as AdapterId] : undefined);
+export const adapterOf = (id: string): Adapter | undefined =>
+  Object.hasOwn(ADAPTERS, id) ? ADAPTERS[id as AdapterId] : undefined;
 
 /**
  * The value of an `{adapter, field}` extract in page.facts `extracts`, or undefined. PrState 'unknown' is never a

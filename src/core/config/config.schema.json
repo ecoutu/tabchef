@@ -1,15 +1,7 @@
 {
   "$id": "https://schemas.tabchef.invalid/config.json",
   "type": "object",
-  "required": [
-    "version",
-    "rules",
-    "recipes",
-    "order",
-    "tables",
-    "dedupe",
-    "dryRun"
-  ],
+  "required": ["version", "rules", "recipes", "order", "tables", "dedupe", "dryRun"],
   "additionalProperties": false,
   "properties": {
     "version": {
@@ -25,12 +17,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "id",
-          "enabled",
-          "params",
-          "source"
-        ],
+        "required": ["id", "enabled", "params", "source"],
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -43,10 +30,7 @@
             "type": "object"
           },
           "source": {
-            "enum": [
-              "builtin",
-              "user"
-            ]
+            "enum": ["builtin", "user"]
           },
           "ruleEnabled": {
             "type": "object",
@@ -77,11 +61,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "id",
-          "name",
-          "rules"
-        ],
+        "required": ["id", "name", "rules"],
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -132,11 +112,7 @@
       "additionalProperties": false,
       "properties": {
         "mode": {
-          "enum": [
-            "always-switch",
-            "ask",
-            "off"
-          ]
+          "enum": ["always-switch", "ask", "off"]
         },
         "keep": {
           "const": "existing"
@@ -178,19 +154,13 @@
           "type": "boolean"
         },
         "scope": {
-          "enum": [
-            "all-windows",
-            "same-window"
-          ]
+          "enum": ["all-windows", "same-window"]
         },
         "urlTransforms": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "pattern",
-              "replacement"
-            ],
+            "required": ["pattern", "replacement"],
             "additionalProperties": false,
             "properties": {
               "pattern": {
@@ -209,10 +179,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "pattern",
-              "keepFragment"
-            ],
+            "required": ["pattern", "keepFragment"],
             "additionalProperties": false,
             "properties": {
               "pattern": {
@@ -231,10 +198,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "pattern",
-              "matchTitle"
-            ],
+            "required": ["pattern", "matchTitle"],
             "additionalProperties": false,
             "properties": {
               "pattern": {

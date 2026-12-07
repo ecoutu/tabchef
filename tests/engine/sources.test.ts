@@ -1,6 +1,15 @@
 // SourceService (M3 T11): a fake ConnectionManager (GraphQL / Jira responses from tables) and a fake clock.
 import { describe, expect, it, vi } from 'vitest';
-import { CACHE_MAX, freshnessMs, LISTING_ERROR_HOLD_MS, POPUP_THROTTLE_MS, SERVER_ERROR_HOLD_MS, SOURCE_CACHE_KEY, SourceService, type SourceServiceDeps } from '../../src/engine/sources';
+import {
+  CACHE_MAX,
+  freshnessMs,
+  LISTING_ERROR_HOLD_MS,
+  POPUP_THROTTLE_MS,
+  SERVER_ERROR_HOLD_MS,
+  SOURCE_CACHE_KEY,
+  SourceService,
+  type SourceServiceDeps,
+} from '../../src/engine/sources';
 import type { ApiRequest, ApiResult, ConnectionDef, ConnectionState } from '../../src/core/connections/types';
 import type { CompiledRule, Program, Rule, SourceSpec, TabFacts } from '../../src/core/lang/types';
 import type { Snapshot, TabSnap } from '../../src/core/types';
@@ -10,46 +19,111 @@ import { TREE_PAGE_CAP } from '../../src/engine/sources/children-lookups';
 
 const MIN = 60_000;
 const GITHUB: ConnectionDef = {
-  id: 'github', kind: 'github', label: 'GitHub', baseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com',
-  hosts: ['https://github.com/*', 'https://api.github.com/*'], auth: 'token', scopes: [],
+  id: 'github',
+  kind: 'github',
+  label: 'GitHub',
+  baseUrl: 'https://github.com',
+  apiBaseUrl: 'https://api.github.com',
+  hosts: ['https://github.com/*', 'https://api.github.com/*'],
+  auth: 'token',
+  scopes: [],
 };
 const JIRA: ConnectionDef = {
-  id: 'jira', kind: 'jira', label: 'Jira', baseUrl: 'https://acme.atlassian.net', apiBaseUrl: 'https://acme.atlassian.net',
-  hosts: ['https://acme.atlassian.net/*'], auth: 'token', scopes: [], jira: { site: 'acme.atlassian.net', tokenKind: 'classic' },
+  id: 'jira',
+  kind: 'jira',
+  label: 'Jira',
+  baseUrl: 'https://acme.atlassian.net',
+  apiBaseUrl: 'https://acme.atlassian.net',
+  hosts: ['https://acme.atlassian.net/*'],
+  auth: 'token',
+  scopes: [],
+  jira: { site: 'acme.atlassian.net', tokenKind: 'classic' },
 };
 
 const prSource: SourceSpec = {
-  connection: 'github', query: 'github.pull_request', args: { owner: '{owner}', repo: '{repo}', number: '{num}' },
-  fields: { state: 'state', mergedAt: 'mergedAt' }, fallback: { adapter: 'github.prPage' },
+  connection: 'github',
+  query: 'github.pull_request',
+  args: { owner: '{owner}', repo: '{repo}', number: '{num}' },
+  fields: { state: 'state', mergedAt: 'mergedAt' },
+  fallback: { adapter: 'github.prPage' },
 };
 const prRule: Rule = {
-  id: 'pr', name: 'PR', enabled: true, source: prSource,
+  id: 'pr',
+  name: 'PR',
+  enabled: true,
+  source: prSource,
   // A field condition: requestsFor treats it as true to get the captures.
-  match: { all: [{ url: 'github.com/:owner/:repo/pull/:num' }, { not: { field: { field: 'source.state', op: '==', value: 'merged' } } }] },
+  match: {
+    all: [
+      { url: 'github.com/:owner/:repo/pull/:num' },
+      { not: { field: { field: 'source.state', op: '==', value: 'merged' } } },
+    ],
+  },
   actions: [{ group: { title: 'PRs', color: 'blue' } }],
 };
 const issueRule: Rule = {
-  id: 'issue', name: 'Issue', enabled: true,
-  source: { connection: 'jira', query: 'jira.issue', args: { key: '{key}' }, fields: { status: 'status', cat: 'statusCategory' }, fallback: { adapter: 'jira.issuePage' } },
-  match: { url: '*.atlassian.net/browse/:key' }, actions: [{ group: { title: 'Issues', color: 'red' } }],
+  id: 'issue',
+  name: 'Issue',
+  enabled: true,
+  source: {
+    connection: 'jira',
+    query: 'jira.issue',
+    args: { key: '{key}' },
+    fields: { status: 'status', cat: 'statusCategory' },
+    fallback: { adapter: 'jira.issuePage' },
+  },
+  match: { url: '*.atlassian.net/browse/:key' },
+  actions: [{ group: { title: 'Issues', color: 'red' } }],
 };
 const program = (...rules: Rule[]): Program => ({
-  rules: rules.map((rule, index): CompiledRule => ({ key: `rec/${rule.id}`, rule, recipeId: 'rec', index, dryRun: false })),
-  views: [], tables: {}, dedupe: { mode: 'exact', followFragment: false, keepFragment: false, matchTitle: false } as unknown as Program['dedupe'], needs: {},
+  rules: rules.map((rule, index): CompiledRule => ({
+    key: `rec/${rule.id}`,
+    rule,
+    recipeId: 'rec',
+    index,
+    dryRun: false,
+  })),
+  views: [],
+  tables: {},
+  dedupe: {
+    mode: 'exact',
+    followFragment: false,
+    keepFragment: false,
+    matchTitle: false,
+  } as unknown as Program['dedupe'],
+  needs: {},
 });
 
 const tab = (id: number, url: string, o: Partial<TabSnap> = {}): TabSnap => ({
-  id, windowId: 1, index: id, url, title: `t${id}`, pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  index: id,
+  url,
+  title: `t${id}`,
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
-const prTab = (id: number, n = id, o: Partial<TabSnap> = {}, repo = 'acme/api') => tab(id, `https://github.com/${repo}/pull/${n}`, o);
+const prTab = (id: number, n = id, o: Partial<TabSnap> = {}, repo = 'acme/api') =>
+  tab(id, `https://github.com/${repo}/pull/${n}`, o);
 
 /** storage.local stand-in (KeyValueArea). */
 function memLocal() {
   const data: Record<string, unknown> = {};
   return {
     data,
-    get: vi.fn(async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => x in data).map((x) => [x, structuredClone(data[x])]))),
-    set: vi.fn(async (o: Record<string, unknown>) => { Object.assign(data, structuredClone(o)); }),
+    get: vi.fn(async (k: string | string[]) =>
+      Object.fromEntries(
+        (Array.isArray(k) ? k : [k]).filter((x) => x in data).map((x) => [x, structuredClone(data[x])]),
+      ),
+    ),
+    set: vi.fn(async (o: Record<string, unknown>) => {
+      Object.assign(data, structuredClone(o));
+    }),
     remove: vi.fn(async () => {}),
   };
 }
@@ -59,14 +133,22 @@ function prResponse(req: ApiRequest, states: Map<string, string>): ApiResult {
   const { query, variables } = req.json as { query: string; variables: Record<string, unknown> };
   const data: Record<string, Record<string, unknown>> = {};
   let repo = '';
-  for (const m of query.matchAll(/(r\d+): repository\(owner: \$(o\d+), name: \$(n\d+)\)|(p\d+): pullRequest\(number: \$(k\d+)\)/g)) {
+  for (const m of query.matchAll(
+    /(r\d+): repository\(owner: \$(o\d+), name: \$(n\d+)\)|(p\d+): pullRequest\(number: \$(k\d+)\)/g,
+  )) {
     if (m[1]) {
       repo = m[1];
       data[repo] = { _key: `${String(variables[m[2]!])}/${String(variables[m[3]!])}` };
     } else {
       const key = `${String(data[repo]!._key)}#${String(variables[m[5]!])}`;
       const state = states.get(key) ?? 'OPEN';
-      data[repo]![m[4]!] = { state, merged: state === 'MERGED', mergedAt: state === 'MERGED' ? '2026-10-01T00:00:00Z' : null, isDraft: false, url: `https://github.com/${key.replace('#', '/pull/')}` };
+      data[repo]![m[4]!] = {
+        state,
+        merged: state === 'MERGED',
+        mergedAt: state === 'MERGED' ? '2026-10-01T00:00:00Z' : null,
+        isDraft: false,
+        url: `https://github.com/${key.replace('#', '/pull/')}`,
+      };
     }
   }
   for (const r of Object.values(data)) delete r._key;
@@ -75,8 +157,14 @@ function prResponse(req: ApiRequest, states: Map<string, string>): ApiResult {
 const prsIn = (req: ApiRequest) => [...(req.json as { query: string }).query.matchAll(/pullRequest\(/g)].length;
 
 interface Setup {
-  tabs?: TabSnap[]; rules?: Rule[]; states?: Map<string, string>; conn?: Record<string, ConnectionState>;
-  facts?: Record<number, NonNullable<TabFacts['page']>>; granted?: boolean; canSend?: boolean; local?: ReturnType<typeof memLocal>;
+  tabs?: TabSnap[];
+  rules?: Rule[];
+  states?: Map<string, string>;
+  conn?: Record<string, ConnectionState>;
+  facts?: Record<number, NonNullable<TabFacts['page']>>;
+  granted?: boolean;
+  canSend?: boolean;
+  local?: ReturnType<typeof memLocal>;
   fetch?: (id: string, req: ApiRequest) => Promise<ApiResult>;
   /** Per rule key, the kind of alternative it runs at (PermissionsManager.levelFor); default: every rule at its connection. */
   levels?: Record<string, NeedsKind | undefined>;
@@ -98,12 +186,24 @@ function setup(o: Setup = {}) {
   const deps: SourceServiceDeps = {
     conn: {
       fetch,
-      status: vi.fn(async (id?: string) => Object.entries(conn).filter(([k]) => id === undefined || k === id)
-        .map(([k, state]) => ({ id: k, state, ssoRequired: [], scopes: [], ...(errorAt[k] !== undefined && { lastErrorAt: errorAt[k] }) }))),
+      status: vi.fn(async (id?: string) =>
+        Object.entries(conn)
+          .filter(([k]) => id === undefined || k === id)
+          .map(([k, state]) => ({
+            id: k,
+            state,
+            ssoRequired: [],
+            scopes: [],
+            ...(errorAt[k] !== undefined && { lastErrorAt: errorAt[k] }),
+          })),
+      ),
       defs: vi.fn(async () => [GITHUB, JIRA]),
     },
     limiter: { canSend },
-    getProgram: async () => ({ ...program(...(o.rules ?? [prRule])), ...(o.refreshEvery && { refreshEvery: o.refreshEvery }) }),
+    getProgram: async () => ({
+      ...program(...(o.rules ?? [prRule])),
+      ...(o.refreshEvery && { refreshEvery: o.refreshEvery }),
+    }),
     levelFor: vi.fn(async (k: string) => (o.levels && Object.hasOwn(o.levels, k) ? o.levels[k] : 'connection')),
     port: { snapshot: vi.fn(async () => structuredClone(snap)), hasPermission: vi.fn(async () => o.granted ?? false) },
     facts,
@@ -113,8 +213,21 @@ function setup(o: Setup = {}) {
   };
   const svc = new SourceService(deps);
   return {
-    svc, deps, fetch, local, canSend, facts, onUpdated, snap, conn, states, errorAt, now: () => now,
-    advance: (ms: number) => { now += ms; },
+    svc,
+    deps,
+    fetch,
+    local,
+    canSend,
+    facts,
+    onUpdated,
+    snap,
+    conn,
+    states,
+    errorAt,
+    now: () => now,
+    advance: (ms: number) => {
+      now += ms;
+    },
     make: () => new SourceService(deps),
   };
 }
@@ -137,14 +250,26 @@ describe('SourceService: batching', () => {
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
     expect(prsIn(t.fetch.mock.calls[0]![1])).toBe(1);
-    expect((t.fetch.mock.calls[0]![1].json as { variables: Record<string, unknown> }).variables).toMatchObject({ o0: 'acme', n0: 'api' });
+    expect((t.fetch.mock.calls[0]![1].json as { variables: Record<string, unknown> }).variables).toMatchObject({
+      o0: 'acme',
+      n0: 'api',
+    });
     expect(stateOf(t.svc, 1)?.data).toEqual({ state: 'open' });
     expect(stateOf(t.svc, 2)?.data).toEqual({ state: 'open' });
   });
 
   it('requestsFor skips exempt URLs and includes discarded and frozen tabs; field conditions count as true', async () => {
     const t = setup();
-    const snap: Snapshot = { ...t.snap, tabs: [prTab(1), prTab(2, 2, { discarded: true }), prTab(3, 3, { frozen: true }), tab(4, 'chrome://newtab/'), tab(5, 'https://example.com/')] };
+    const snap: Snapshot = {
+      ...t.snap,
+      tabs: [
+        prTab(1),
+        prTab(2, 2, { discarded: true }),
+        prTab(3, 3, { frozen: true }),
+        tab(4, 'chrome://newtab/'),
+        tab(5, 'https://example.com/'),
+      ],
+    };
     const reqs = t.svc.requestsFor(snap, program(prRule));
     expect(reqs.map((r) => r.tabId)).toEqual([1, 2, 3]);
     expect(reqs[0]).toMatchObject({ ruleKey: 'rec/pr', connection: 'github', query: 'github.pull_request' });
@@ -153,7 +278,11 @@ describe('SourceService: batching', () => {
 
 describe('SourceService: cache and refresh', () => {
   it("#198: with 'check every' at 1 min, an open PR older than 1 min is refetched on the alarm refresh; a merged one never", async () => {
-    const t = setup({ tabs: [prTab(1), prTab(2)], states: new Map([['acme/api#1', 'MERGED']]), refreshEvery: { 'merged-prs': '1m' } });
+    const t = setup({
+      tabs: [prTab(1), prTab(2)],
+      states: new Map([['acme/api#1', 'MERGED']]),
+      refreshEvery: { 'merged-prs': '1m' },
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
     t.advance(30_000);
@@ -164,7 +293,13 @@ describe('SourceService: cache and refresh', () => {
       await t.svc.refresh('alarm');
     }
     expect(t.fetch).toHaveBeenCalledTimes(11);
-    expect(t.fetch.mock.calls.slice(1).every(([, req]) => prsIn(req) === 1 && (req.json as { variables: Record<string, unknown> }).variables.k0 === 2)).toBe(true);
+    expect(
+      t.fetch.mock.calls
+        .slice(1)
+        .every(
+          ([, req]) => prsIn(req) === 1 && (req.json as { variables: Record<string, unknown> }).variables.k0 === 2,
+        ),
+    ).toBe(true);
   });
 
   it('#198: an alarm firing a moment early still refetches what the last one fetched (no skipped period)', async () => {
@@ -189,7 +324,10 @@ describe('SourceService: cache and refresh', () => {
   });
 
   it("#198: freshnessMs caps the status lookups at the 'check every' period, not the key search or Jira projects", () => {
-    const p = (refreshEvery?: Record<string, string>) => ({ ...program(prRule), ...(refreshEvery && { refreshEvery }) });
+    const p = (refreshEvery?: Record<string, string>) => ({
+      ...program(prRule),
+      ...(refreshEvery && { refreshEvery }),
+    });
     for (const q of ['github.pull_request', 'github.issue', 'jira.issue'] as const) {
       expect(freshnessMs(q, p())).toBe(5 * MIN);
       expect(freshnessMs(q, p({ a: '1m' }))).toBe(MIN);
@@ -204,7 +342,10 @@ describe('SourceService: cache and refresh', () => {
     const t = setup({ tabs: [prTab(1), prTab(2)], states: new Map([['acme/api#1', 'MERGED']]) });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
-    expect(stateOf(t.svc, 1)).toMatchObject({ data: { state: 'merged', mergedAt: '2026-10-01T00:00:00Z' }, final: true });
+    expect(stateOf(t.svc, 1)).toMatchObject({
+      data: { state: 'merged', mergedAt: '2026-10-01T00:00:00Z' },
+      final: true,
+    });
     t.advance(4 * MIN);
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1); // the open one is still fresh
@@ -213,7 +354,13 @@ describe('SourceService: cache and refresh', () => {
       await t.svc.refresh('alarm');
     }
     expect(t.fetch).toHaveBeenCalledTimes(13);
-    expect(t.fetch.mock.calls.slice(1).every(([, req]) => prsIn(req) === 1 && (req.json as { variables: Record<string, unknown> }).variables.k0 === 2)).toBe(true);
+    expect(
+      t.fetch.mock.calls
+        .slice(1)
+        .every(
+          ([, req]) => prsIn(req) === 1 && (req.json as { variables: Record<string, unknown> }).variables.k0 === 2,
+        ),
+    ).toBe(true);
   });
 
   it('calls onUpdated with the tabs whose data changed, and not for an unchanged refetch', async () => {
@@ -239,8 +386,18 @@ describe('SourceService: cache and refresh', () => {
     t.advance(6 * MIN);
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
-    expect(stateOf(t.svc, 1)).toMatchObject({ data: { state: 'merged' }, stale: true, error: 'unauthorized', via: 'api' });
-    expect(stateOf(t.svc, 2)).toMatchObject({ data: { state: 'open' }, stale: true, error: 'unauthorized', via: 'api' });
+    expect(stateOf(t.svc, 1)).toMatchObject({
+      data: { state: 'merged' },
+      stale: true,
+      error: 'unauthorized',
+      via: 'api',
+    });
+    expect(stateOf(t.svc, 2)).toMatchObject({
+      data: { state: 'open' },
+      stale: true,
+      error: 'unauthorized',
+      via: 'api',
+    });
     // fresh -> stale reaches onUpdated, so pending closes on that data are cancelled at evaluation (M3-R90 / M3-R92).
     expect(t.onUpdated).toHaveBeenCalledWith([1, 2]);
     t.onUpdated.mockClear();
@@ -265,14 +422,24 @@ describe('SourceService: cache and refresh', () => {
 
   it('M3-R89: a rule kept at its connection level while needs-reauth reads the page where granted; the final merged entry stays stale', async () => {
     const mergedPage = { texts: [], extracts: { 'adapter:github.prPage.state': 'Status: Merged' }, formEdited: false };
-    const t = setup({ tabs: [prTab(1), prTab(2)], states: new Map([['acme/api#1', 'MERGED']]), granted: true, facts: { 2: mergedPage } });
+    const t = setup({
+      tabs: [prTab(1), prTab(2)],
+      states: new Map([['acme/api#1', 'MERGED']]),
+      granted: true,
+      facts: { 2: mergedPage },
+    });
     await t.svc.refresh('alarm');
     expect(stateOf(t.svc, 2)).toMatchObject({ via: 'api', data: { state: 'open' } });
     t.conn.github = 'needs-reauth'; // levelFor still answers 'connection' (PermissionsManager keeps the level)
     t.advance(6 * MIN);
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
-    expect(stateOf(t.svc, 1)).toMatchObject({ data: { state: 'merged' }, stale: true, error: 'unauthorized', via: 'api' });
+    expect(stateOf(t.svc, 1)).toMatchObject({
+      data: { state: 'merged' },
+      stale: true,
+      error: 'unauthorized',
+      via: 'api',
+    });
     expect(stateOf(t.svc, 2)).toMatchObject({ via: 'page', data: { state: 'merged' }, stale: false });
   });
 
@@ -288,7 +455,11 @@ describe('SourceService: cache and refresh', () => {
   it('#297: a connection in error (a timeout after sleep) is retried on the next refresh, and its data recovers', async () => {
     const t = setup({ tabs: [prTab(1)] });
     await t.svc.refresh('alarm');
-    t.fetch.mockImplementationOnce(async () => ({ ok: false, kind: 'timeout', message: 'GitHub did not respond within 15 s' }));
+    t.fetch.mockImplementationOnce(async () => ({
+      ok: false,
+      kind: 'timeout',
+      message: 'GitHub did not respond within 15 s',
+    }));
     t.advance(6 * MIN);
     await t.svc.refresh('alarm');
     expect(stateOf(t.svc, 1)).toMatchObject({ stale: true, error: 'timeout' });
@@ -380,12 +551,33 @@ describe('SourceService: fallback', () => {
   });
 
   it('the connection is ok but cannot read the PR (repo not visible to the token) → the loaded page is read instead', async () => {
-    const page = { texts: [], extracts: { 'adapter:github.prPage.state': 'Open', 'adapter:github.prPage.branch': 'feat/abc-12/parser' }, formEdited: false };
-    const notVisible = async (): Promise<ApiResult> => ({ ok: true, status: 200, data: { data: { r0: null }, errors: [{ type: 'NOT_FOUND', path: ['r0'], message: 'Could not resolve to a Repository' }] } });
-    const t = setup({ tabs: [prTab(1)], granted: true, facts: { 1: page }, fetch: notVisible, rules: [{ ...prRule, source: { ...prRule.source!, fields: { state: 'state', headRefName: 'headRefName' } } }] });
+    const page = {
+      texts: [],
+      extracts: { 'adapter:github.prPage.state': 'Open', 'adapter:github.prPage.branch': 'feat/abc-12/parser' },
+      formEdited: false,
+    };
+    const notVisible = async (): Promise<ApiResult> => ({
+      ok: true,
+      status: 200,
+      data: {
+        data: { r0: null },
+        errors: [{ type: 'NOT_FOUND', path: ['r0'], message: 'Could not resolve to a Repository' }],
+      },
+    });
+    const t = setup({
+      tabs: [prTab(1)],
+      granted: true,
+      facts: { 1: page },
+      fetch: notVisible,
+      rules: [{ ...prRule, source: { ...prRule.source!, fields: { state: 'state', headRefName: 'headRefName' } } }],
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
-    expect(stateOf(t.svc, 1)).toMatchObject({ via: 'page', data: { state: 'open', headRefName: 'feat/abc-12/parser' }, stale: false });
+    expect(stateOf(t.svc, 1)).toMatchObject({
+      via: 'page',
+      data: { state: 'open', headRefName: 'feat/abc-12/parser' },
+      stale: false,
+    });
     // Without a readable page it stays a failed lookup.
     const u = setup({ tabs: [prTab(1)], granted: true, fetch: notVisible });
     await u.svc.refresh('alarm');
@@ -394,8 +586,17 @@ describe('SourceService: fallback', () => {
 
   it('unreadableRepos: repos of open PR tabs the API answered without the PR, cleared once a PR there is read', async () => {
     let visible = false;
-    const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> => (visible ? prResponse(req, new Map())
-      : { ok: true, status: 200, data: { data: { r0: null }, errors: [{ type: 'NOT_FOUND', path: ['r0'], message: 'Could not resolve to a Repository' }] } });
+    const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> =>
+      visible
+        ? prResponse(req, new Map())
+        : {
+            ok: true,
+            status: 200,
+            data: {
+              data: { r0: null },
+              errors: [{ type: 'NOT_FOUND', path: ['r0'], message: 'Could not resolve to a Repository' }],
+            },
+          };
     const t = setup({ tabs: [prTab(1)], fetch });
     await t.svc.refresh('alarm');
     expect(t.svc.unreadableRepos()).toEqual([{ repo: 'acme/api', error: 'not-found' }]);
@@ -419,7 +620,12 @@ describe('SourceService: fallback', () => {
     await ok.svc.refresh('alarm');
     expect(prsIn(ok.fetch.mock.calls[0]![1])).toBe(1);
 
-    const t = setup({ tabs: [prTab(1, 1, { discarded: true })], conn: { github: 'not-configured' }, granted: true, facts: { 1: merged } });
+    const t = setup({
+      tabs: [prTab(1, 1, { discarded: true })],
+      conn: { github: 'not-configured' },
+      granted: true,
+      facts: { 1: merged },
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch).not.toHaveBeenCalled();
     const e = stateOf(t.svc, 1);
@@ -442,10 +648,18 @@ describe('SourceService: fallback', () => {
 
 describe('SourceService: fix round 1', () => {
   const merged = { texts: [], extracts: { 'adapter:github.prPage.state': 'Status: Merged' }, formEdited: false };
-  const issueBody = (keys: string[]) => ({ issues: keys.map((key) => ({ key, fields: { status: { name: 'Done', statusCategory: { key: 'done' } } } })) });
+  const issueBody = (keys: string[]) => ({
+    issues: keys.map((key) => ({ key, fields: { status: { name: 'Done', statusCategory: { key: 'done' } } } })),
+  });
 
   it('a page-read merged PR is not final: once the connection is ok it is fetched once and gets mergedAt', async () => {
-    const t = setup({ tabs: [prTab(1)], conn: { github: 'not-configured' }, granted: true, facts: { 1: merged }, states: new Map([['acme/api#1', 'MERGED']]) });
+    const t = setup({
+      tabs: [prTab(1)],
+      conn: { github: 'not-configured' },
+      granted: true,
+      facts: { 1: merged },
+      states: new Map([['acme/api#1', 'MERGED']]),
+    });
     await t.svc.refresh('alarm');
     expect(stateOf(t.svc, 1)).toMatchObject({ via: 'page', data: { state: 'merged' }, final: false });
     expect(stateOf(t.svc, 1)?.data).not.toHaveProperty('mergedAt');
@@ -455,15 +669,27 @@ describe('SourceService: fix round 1', () => {
     t.advance(60 * MIN);
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
-    expect(stateOf(t.svc, 1)).toMatchObject({ via: 'api', final: true, data: { state: 'merged', mergedAt: '2026-10-01T00:00:00Z' } });
+    expect(stateOf(t.svc, 1)).toMatchObject({
+      via: 'api',
+      final: true,
+      data: { state: 'merged', mergedAt: '2026-10-01T00:00:00Z' },
+    });
   });
 
   it('issues() changing data a tab rule reads fires onUpdated with that tab', async () => {
-    const t = setup({ tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')], rules: [issueRule], conn: { jira: 'not-configured' } });
+    const t = setup({
+      tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')],
+      rules: [issueRule],
+      conn: { jira: 'not-configured' },
+    });
     await t.svc.refresh('alarm');
     t.onUpdated.mockClear();
     t.conn.jira = 'ok';
-    t.fetch.mockImplementation(async (_id, req) => ({ ok: true, status: 200, data: issueBody(/key in \((.*)\)/.exec(req.query!.jql!)![1]!.split(',')) }));
+    t.fetch.mockImplementation(async (_id, req) => ({
+      ok: true,
+      status: 200,
+      data: issueBody(/key in \((.*)\)/.exec(req.query!.jql!)![1]!.split(',')),
+    }));
     await t.svc.issues(['ABC-1']);
     expect(t.onUpdated).toHaveBeenCalledWith([1]);
     t.onUpdated.mockClear();
@@ -472,11 +698,16 @@ describe('SourceService: fix round 1', () => {
   });
 
   it('a run that throws midway still saves and reports what it changed', async () => {
-    const t = setup({ tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')], rules: [prRule, issueRule] });
+    const t = setup({
+      tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')],
+      rules: [prRule, issueRule],
+    });
     vi.mocked(t.deps.conn.defs).mockRejectedValue(new Error('storage gone'));
     await expect(t.svc.refresh('alarm')).rejects.toThrow('storage gone');
     expect(t.onUpdated).toHaveBeenCalledWith([1]);
-    expect((t.local.data[SOURCE_CACHE_KEY] as [string, unknown][]).map(([k]) => k)).toContain('github|github.pull_request|acme/api#1');
+    expect((t.local.data[SOURCE_CACHE_KEY] as [string, unknown][]).map(([k]) => k)).toContain(
+      'github|github.pull_request|acme/api#1',
+    );
   });
 
   it('stale and none entries always carry an error, not-configured included (M3-R62)', async () => {
@@ -510,14 +741,21 @@ describe('SourceService: fix round 1', () => {
   it('a failed cache load is retried before the next write and never overwritten by an empty cache', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const local = memLocal();
-    local.data[SOURCE_CACHE_KEY] = [['github|github.pull_request|acme/api#9', { data: { state: 'merged' }, fetchedAt: 1, via: 'api', final: true, stale: false, usedAt: 1 }]];
+    local.data[SOURCE_CACHE_KEY] = [
+      [
+        'github|github.pull_request|acme/api#9',
+        { data: { state: 'merged' }, fetchedAt: 1, via: 'api', final: true, stale: false, usedAt: 1 },
+      ],
+    ];
     local.get.mockRejectedValueOnce(new Error('busy'));
     const t = setup({ tabs: [prTab(1)], local });
     await t.svc.ready;
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('source cache load failed'), expect.any(Error));
     await t.svc.refresh('alarm');
     const keys = (local.data[SOURCE_CACHE_KEY] as [string, unknown][]).map(([k]) => k);
-    expect(keys).toEqual(expect.arrayContaining(['github|github.pull_request|acme/api#9', 'github|github.pull_request|acme/api#1']));
+    expect(keys).toEqual(
+      expect.arrayContaining(['github|github.pull_request|acme/api#9', 'github|github.pull_request|acme/api#1']),
+    );
     // Still failing: nothing is written.
     const l2 = memLocal();
     l2.data[SOURCE_CACHE_KEY] = local.data[SOURCE_CACHE_KEY];
@@ -535,7 +773,10 @@ describe('SourceService: follow-up round', () => {
   it('a page reading keeps a rate-limited retryAt: no API call until it passes', async () => {
     const retryAt = Date.parse('2026-11-02T10:10:00Z');
     const t = setup({
-      tabs: [prTab(1)], conn: { github: 'not-configured' }, granted: true, facts: { 1: open },
+      tabs: [prTab(1)],
+      conn: { github: 'not-configured' },
+      granted: true,
+      facts: { 1: open },
       fetch: async () => ({ ok: false, kind: 'rate-limited', message: 'slow down', retryAt }),
     });
     await t.svc.refresh('alarm'); // page entry
@@ -557,11 +798,17 @@ describe('SourceService: follow-up round', () => {
 
   it("a run's own error wins over a failing save in its finally", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const t = setup({ tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')], rules: [prRule, issueRule] });
+    const t = setup({
+      tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')],
+      rules: [prRule, issueRule],
+    });
     vi.mocked(t.deps.conn.defs).mockRejectedValue(new Error('storage gone'));
     t.local.set.mockRejectedValue(new Error('quota'));
     await expect(t.svc.refresh('alarm')).rejects.toThrow('storage gone');
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('source save failed after a failed refresh'), expect.objectContaining({ message: 'quota' }));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('source save failed after a failed refresh'),
+      expect.objectContaining({ message: 'quota' }),
+    );
     warn.mockRestore();
     const ok = setup({ tabs: [prTab(1)] });
     ok.local.set.mockRejectedValue(new Error('quota'));
@@ -571,36 +818,60 @@ describe('SourceService: follow-up round', () => {
 
 describe('SourceService: Jira', () => {
   const issues = (keys: string[]) => ({
-    issues: keys.map((key) => ({ key, fields: { summary: `S ${key}`, status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } } })),
+    issues: keys.map((key) => ({
+      key,
+      fields: { summary: `S ${key}`, status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } },
+    })),
   });
   const jql = (req: ApiRequest) => /key in \((.*)\)/.exec(req.query!.jql!)![1]!.split(',');
 
   it('jira.issue tabs batch through resolveInHalves; a rate-limited batch records retryAt and is not retried before it (M3-R60)', async () => {
     let limited = true;
     const t = setup({
-      tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1'), tab(2, 'https://acme.atlassian.net/browse/ABC-2')], rules: [issueRule],
-      fetch: async (_id, req) => (limited ? { ok: false, kind: 'rate-limited', message: 'slow down', retryAt: Date.parse('2026-11-02T10:10:00Z') } : { ok: true, status: 200, data: issues(jql(req)) }),
+      tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1'), tab(2, 'https://acme.atlassian.net/browse/ABC-2')],
+      rules: [issueRule],
+      fetch: async (_id, req) =>
+        limited
+          ? { ok: false, kind: 'rate-limited', message: 'slow down', retryAt: Date.parse('2026-11-02T10:10:00Z') }
+          : { ok: true, status: 200, data: issues(jql(req)) },
     });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
-    expect(t.fetch.mock.calls[0]![1]).toMatchObject({ method: 'GET', path: '/rest/api/3/search/jql', background: true });
-    expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({ via: 'none', error: 'rate-limited', retryAt: Date.parse('2026-11-02T10:10:00Z') });
+    expect(t.fetch.mock.calls[0]![1]).toMatchObject({
+      method: 'GET',
+      path: '/rest/api/3/search/jql',
+      background: true,
+    });
+    expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({
+      via: 'none',
+      error: 'rate-limited',
+      retryAt: Date.parse('2026-11-02T10:10:00Z'),
+    });
     limited = false;
     t.advance(5 * MIN);
     await t.svc.refresh('alarm');
     t.advance(MIN);
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
-    expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({ error: 'rate-limited', retryAt: Date.parse('2026-11-02T10:10:00Z') });
+    expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({
+      error: 'rate-limited',
+      retryAt: Date.parse('2026-11-02T10:10:00Z'),
+    });
     t.advance(5 * MIN);
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(2);
-    expect(stateOf(t.svc, 2, 'rec/issue')).toMatchObject({ via: 'api', data: { status: 'In Progress', cat: 'indeterminate' }, stale: false });
+    expect(stateOf(t.svc, 2, 'rec/issue')).toMatchObject({
+      via: 'api',
+      data: { status: 'In Progress', cat: 'indeterminate' },
+      stale: false,
+    });
   });
 
   it("#198: with 'check every' at 1 min, a ticket tab and issues() refetch a ticket older than 1 min", async () => {
     const t = setup({
-      tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')], rules: [issueRule], refreshEvery: { 'merged-prs': '1m' },
+      tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')],
+      rules: [issueRule],
+      refreshEvery: { 'merged-prs': '1m' },
       fetch: async (_id, req) => ({ ok: true, status: 200, data: issues(jql(req)) }),
     });
     await t.svc.refresh('alarm');
@@ -617,11 +888,18 @@ describe('SourceService: Jira', () => {
 
   it('issues() returns entries per key and bisects a bad request', async () => {
     const t = setup({
-      fetch: async (_id, req) => (jql(req).includes('BAD-1') && jql(req).length > 1 ? { ok: false, kind: 'bad-request', status: 400, message: 'x' }
-        : jql(req).includes('BAD-1') ? { ok: true, status: 200, data: { issues: [] } } : { ok: true, status: 200, data: issues(jql(req)) }),
+      fetch: async (_id, req) =>
+        jql(req).includes('BAD-1') && jql(req).length > 1
+          ? { ok: false, kind: 'bad-request', status: 400, message: 'x' }
+          : jql(req).includes('BAD-1')
+            ? { ok: true, status: 200, data: { issues: [] } }
+            : { ok: true, status: 200, data: issues(jql(req)) },
     });
     const r = await t.svc.issues(['ABC-1', 'BAD-1']);
-    expect(r.get('ABC-1')).toMatchObject({ via: 'api', data: { key: 'ABC-1', status: 'In Progress', url: 'https://acme.atlassian.net/browse/ABC-1' } });
+    expect(r.get('ABC-1')).toMatchObject({
+      via: 'api',
+      data: { key: 'ABC-1', status: 'In Progress', url: 'https://acme.atlassian.net/browse/ABC-1' },
+    });
     expect(r.get('BAD-1')).toMatchObject({ via: 'none', error: 'not-found' });
     const n = t.fetch.mock.calls.length;
     await t.svc.issues(['ABC-1']); // fresh: from the cache
@@ -632,24 +910,40 @@ describe('SourceService: Jira', () => {
   it('a 200 omitting every key (anonymous / expired) is not cached as not-found and re-validates GET /myself (M3-R100)', async () => {
     let anonymous = false;
     const t = setup({
-      fetch: async (_id, req) => (req.path === '/rest/api/3/myself' ? { ok: false, kind: 'unauthorized', status: 401, message: 'Sign in to Jira again' }
-        : { ok: true, status: 200, data: anonymous ? { issues: [], isLast: true } : issues(jql(req)) }),
+      fetch: async (_id, req) =>
+        req.path === '/rest/api/3/myself'
+          ? { ok: false, kind: 'unauthorized', status: 401, message: 'Sign in to Jira again' }
+          : { ok: true, status: 200, data: anonymous ? { issues: [], isLast: true } : issues(jql(req)) },
     });
     expect((await t.svc.issues(['ABC-1'])).get('ABC-1')).toMatchObject({ via: 'api', data: { status: 'In Progress' } });
     anonymous = true;
     t.advance(6 * MIN);
     const r = await t.svc.issues(['ABC-1', 'ABC-2']);
-    expect(r.get('ABC-1')).toMatchObject({ via: 'api', data: { status: 'In Progress' }, stale: true, error: 'unauthorized' });
+    expect(r.get('ABC-1')).toMatchObject({
+      via: 'api',
+      data: { status: 'In Progress' },
+      stale: true,
+      error: 'unauthorized',
+    });
     expect(r.get('ABC-2')).toMatchObject({ via: 'none', error: 'unauthorized' });
     const paths = t.fetch.mock.calls.map(([, req]) => req.path);
     expect(paths.filter((p) => p === '/rest/api/3/myself')).toHaveLength(1);
-    expect(t.fetch.mock.calls.find(([, req]) => req.path === '/rest/api/3/myself')![1]).toMatchObject({ method: 'GET', background: false });
+    expect(t.fetch.mock.calls.find(([, req]) => req.path === '/rest/api/3/myself')![1]).toMatchObject({
+      method: 'GET',
+      background: false,
+    });
   });
 
   it('M3-R110: a ticket tab on another Jira site is never looked up on the connected one, nor shares its cache entry', async () => {
-    const done = (keys: string[]) => ({ issues: keys.map((key) => ({ key, fields: { summary: `Acme ${key}`, status: { name: 'Done', statusCategory: { key: 'done' } } } })) });
+    const done = (keys: string[]) => ({
+      issues: keys.map((key) => ({
+        key,
+        fields: { summary: `Acme ${key}`, status: { name: 'Done', statusCategory: { key: 'done' } } },
+      })),
+    });
     const t = setup({
-      tabs: [tab(1, 'https://other.atlassian.net/browse/SCRUM-1')], rules: [issueRule],
+      tabs: [tab(1, 'https://other.atlassian.net/browse/SCRUM-1')],
+      rules: [issueRule],
       fetch: async (_id, req) => ({ ok: true, status: 200, data: done(jql(req)) }),
     });
     await t.svc.refresh('manual');
@@ -664,13 +958,18 @@ describe('SourceService: Jira', () => {
     expect(stateOf(t.svc, 1, 'rec/issue')?.via).not.toBe('api');
     expect(stateOf(t.svc, 1, 'rec/issue')?.data ?? {}).not.toHaveProperty('status');
     // issues() (the connected site) shares the on-site tab's entry, not the other site's.
-    expect((await t.svc.issues(['SCRUM-1'])).get('SCRUM-1')).toMatchObject({ via: 'api', data: { summary: 'Acme SCRUM-1' } });
+    expect((await t.svc.issues(['SCRUM-1'])).get('SCRUM-1')).toMatchObject({
+      via: 'api',
+      data: { summary: 'Acme SCRUM-1' },
+    });
     expect(t.fetch).toHaveBeenCalledTimes(1);
     expect(await t.svc.jiraSite()).toBe('acme.atlassian.net');
   });
 
   it('a 200 with some keys keeps the absent ones not-found and does not re-validate (M3-R100)', async () => {
-    const t = setup({ fetch: async (_id, req) => ({ ok: true, status: 200, data: issues(jql(req).filter((k) => k !== 'ABC-9')) }) });
+    const t = setup({
+      fetch: async (_id, req) => ({ ok: true, status: 200, data: issues(jql(req).filter((k) => k !== 'ABC-9')) }),
+    });
     const r = await t.svc.issues(['ABC-1', 'ABC-9']);
     expect(r.get('ABC-9')).toMatchObject({ via: 'none', error: 'not-found' });
     expect(t.fetch.mock.calls.map(([, req]) => req.path)).toEqual(['/rest/api/3/search/jql']);
@@ -678,11 +977,18 @@ describe('SourceService: Jira', () => {
 
   describe('a failed lookup backs off (#190)', () => {
     // A ticket that does not exist or that the user cannot browse is absent from the search answer.
-    const search = (absent: string[]) => async (_id: string, req: ApiRequest): Promise<ApiResult> =>
-      req.path.includes('myself') ? { ok: true, status: 200, data: { accountId: 'me' } } : { ok: true, status: 200, data: issues(jql(req).filter((k) => !absent.includes(k))) };
+    const search =
+      (absent: string[]) =>
+      async (_id: string, req: ApiRequest): Promise<ApiResult> =>
+        req.path.includes('myself')
+          ? { ok: true, status: 200, data: { accountId: 'me' } }
+          : { ok: true, status: 200, data: issues(jql(req).filter((k) => !absent.includes(k))) };
     const minuteOfPolling = async (t: ReturnType<typeof setup>, keys: string[]) => {
       const before = t.fetch.mock.calls.length;
-      for (let i = 0; i < 12; i++) { await t.svc.issues(keys); t.advance(5000); }
+      for (let i = 0; i < 12; i++) {
+        await t.svc.issues(keys);
+        t.advance(5000);
+      }
       return t.fetch.mock.calls.slice(before).map((c) => c[1].path);
     };
 
@@ -724,7 +1030,21 @@ describe('SourceService: linkedFor', () => {
     const data: Record<string, unknown> = {};
     for (const [k, q] of Object.entries(variables)) {
       const key = /"([A-Z]+-\d+)"/.exec(q)?.[1] ?? /head:(\S+)/.exec(q)![1]!;
-      data[`s${k.slice(1)}`] = { nodes: q.startsWith('"') ? [{ number: 3, title: `${key} fix`, url: 'u', state: 'MERGED', merged: true, headRefName: 'b', repository: { owner: { login: 'acme' }, name: 'api' } }] : [] };
+      data[`s${k.slice(1)}`] = {
+        nodes: q.startsWith('"')
+          ? [
+              {
+                number: 3,
+                title: `${key} fix`,
+                url: 'u',
+                state: 'MERGED',
+                merged: true,
+                headRefName: 'b',
+                repository: { owner: { login: 'acme' }, name: 'api' },
+              },
+            ]
+          : [],
+      };
     }
     return { ok: true, status: 200, data: { data } };
   };
@@ -734,8 +1054,12 @@ describe('SourceService: linkedFor', () => {
     const keys = Array.from({ length: 11 }, (_, i) => `ABC-${i + 1}`);
     const r = await t.svc.linkedFor(keys, ['Acme']);
     expect(t.fetch).toHaveBeenCalledTimes(2);
-    expect(Object.values((t.fetch.mock.calls[0]![1].json as { variables: Record<string, string> }).variables)[0]).toContain('org:acme');
-    expect(r.get('ABC-1')).toEqual([expect.objectContaining({ owner: 'acme', repo: 'api', number: 3, state: 'merged' })]);
+    expect(
+      Object.values((t.fetch.mock.calls[0]![1].json as { variables: Record<string, string> }).variables)[0],
+    ).toContain('org:acme');
+    expect(r.get('ABC-1')).toEqual([
+      expect.objectContaining({ owner: 'acme', repo: 'api', number: 3, state: 'merged' }),
+    ]);
     t.advance(14 * MIN);
     await t.svc.linkedFor(['ABC-1'], ['acme']);
     expect(t.fetch).toHaveBeenCalledTimes(2);
@@ -777,10 +1101,12 @@ describe('SourceService: same-document navigation', () => {
   it("keeps a PR's data when the tab moves to one of its sub-pages, before the next refresh re-indexes it", async () => {
     const t = await at();
     for (const sub of ['/files', '/commits', '/commits/abc123', '#issuecomment-1']) {
-      expect(t.svc.factsFor(1, `https://github.com/acme/api/pull/7${sub}`)?.['rec/pr']).toMatchObject({ data: { state: 'open' } });
+      expect(t.svc.factsFor(1, `https://github.com/acme/api/pull/7${sub}`)?.['rec/pr']).toMatchObject({
+        data: { state: 'open' },
+      });
     }
   });
-  it("drops the data when the tab moves to another PR or off the PR", async () => {
+  it('drops the data when the tab moves to another PR or off the PR', async () => {
     const t = await at();
     expect(t.svc.factsFor(1, 'https://github.com/acme/api/pull/8')).toBeUndefined();
     expect(t.svc.factsFor(1, 'https://github.com/acme/web/pull/7/files')).toBeUndefined();
@@ -790,9 +1116,17 @@ describe('SourceService: same-document navigation', () => {
 
 describe('SourceService: GitHub issues', () => {
   const ghIssueRule: Rule = {
-    id: 'ghissue', name: 'GitHub issue', enabled: true,
-    source: { connection: 'github', query: 'github.issue', args: { owner: '{owner}', repo: '{repo}', number: '{num}' }, fields: { status: 'status', statusCategory: 'statusCategory', summary: 'summary' } },
-    match: { url: 'github.com/:owner/:repo/issues/:num' }, actions: [{ group: { title: 'Issues', color: 'green' } }],
+    id: 'ghissue',
+    name: 'GitHub issue',
+    enabled: true,
+    source: {
+      connection: 'github',
+      query: 'github.issue',
+      args: { owner: '{owner}', repo: '{repo}', number: '{num}' },
+      fields: { status: 'status', statusCategory: 'statusCategory', summary: 'summary' },
+    },
+    match: { url: 'github.com/:owner/:repo/issues/:num' },
+    actions: [{ group: { title: 'Issues', color: 'green' } }],
   };
   /** A GraphQL issue response for the query's aliases; issues in `missing` ('owner/repo#n') come back null and NOT_FOUND. */
   function issueResponse(req: ApiRequest, missing: string[] = []): ApiResult {
@@ -801,7 +1135,9 @@ describe('SourceService: GitHub issues', () => {
     const errors: unknown[] = [];
     let repo = '';
     let repoKey = '';
-    for (const m of query.matchAll(/(r\d+): repository\(owner: \$(o\d+), name: \$(n\d+)\)|(i\d+): issue\(number: \$(k\d+)\)/g)) {
+    for (const m of query.matchAll(
+      /(r\d+): repository\(owner: \$(o\d+), name: \$(n\d+)\)|(i\d+): issue\(number: \$(k\d+)\)/g,
+    )) {
       if (m[1]) {
         repo = m[1];
         repoKey = `${String(variables[m[2]!])}/${String(variables[m[3]!])}`;
@@ -812,7 +1148,13 @@ describe('SourceService: GitHub issues', () => {
           data[repo]![m[4]!] = null;
           errors.push({ type: 'NOT_FOUND', path: [repo, m[4]!], message: 'Could not resolve to an Issue' });
         } else {
-          data[repo]![m[4]!] = { title: `T ${key}`, state: 'OPEN', stateReason: null, url: `https://github.com/${key.replace('#', '/issues/')}`, closedByPullRequestsReferences: { nodes: [] } };
+          data[repo]![m[4]!] = {
+            title: `T ${key}`,
+            state: 'OPEN',
+            stateReason: null,
+            url: `https://github.com/${key.replace('#', '/issues/')}`,
+            closedByPullRequestsReferences: { nodes: [] },
+          };
         }
       }
     }
@@ -822,45 +1164,85 @@ describe('SourceService: GitHub issues', () => {
   const issueTab = (id: number, path: string) => tab(id, `https://github.com/${path}`);
 
   it('an issue tab on an ok connection sends one GraphQL POST and exposes status, statusCategory and summary', async () => {
-    const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [ghIssueRule], fetch: async (_id, req) => issueResponse(req) });
+    const t = setup({
+      tabs: [issueTab(1, 'acme/web/issues/5')],
+      rules: [ghIssueRule],
+      fetch: async (_id, req) => issueResponse(req),
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
-    expect(t.fetch.mock.calls[0]).toEqual(['github', expect.objectContaining({ method: 'POST', path: '/graphql', background: true })]);
-    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'api', stale: false, data: { status: 'Open', statusCategory: 'new', summary: 'T acme/web#5' } });
+    expect(t.fetch.mock.calls[0]).toEqual([
+      'github',
+      expect.objectContaining({ method: 'POST', path: '/graphql', background: true }),
+    ]);
+    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({
+      via: 'api',
+      stale: false,
+      data: { status: 'Open', statusCategory: 'new', summary: 'T acme/web#5' },
+    });
   });
 
   it('mixed-case owner/repo are lower-cased: Acme/Web and acme/web are one issue, and it is found', async () => {
-    const t = setup({ tabs: [issueTab(1, 'Acme/Web/issues/5'), issueTab(2, 'acme/web/issues/5')], rules: [ghIssueRule], fetch: async (_id, req) => issueResponse(req) });
+    const t = setup({
+      tabs: [issueTab(1, 'Acme/Web/issues/5'), issueTab(2, 'acme/web/issues/5')],
+      rules: [ghIssueRule],
+      fetch: async (_id, req) => issueResponse(req),
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
     expect(issuesIn(t.fetch.mock.calls[0]![1])).toBe(1);
-    expect((t.fetch.mock.calls[0]![1].json as { variables: Record<string, unknown> }).variables).toMatchObject({ o0: 'acme', n0: 'web', k0: 5 });
-    for (const id of [1, 2]) expect(stateOf(t.svc, id, 'rec/ghissue')).toMatchObject({ via: 'api', data: { status: 'Open' } });
+    expect((t.fetch.mock.calls[0]![1].json as { variables: Record<string, unknown> }).variables).toMatchObject({
+      o0: 'acme',
+      n0: 'web',
+      k0: 5,
+    });
+    for (const id of [1, 2])
+      expect(stateOf(t.svc, id, 'rec/ghissue')).toMatchObject({ via: 'api', data: { status: 'Open' } });
   });
 
-  it('githubIssues() reuses the tab lookup\'s cache entry (no second request)', async () => {
-    const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [ghIssueRule], fetch: async (_id, req) => issueResponse(req) });
+  it("githubIssues() reuses the tab lookup's cache entry (no second request)", async () => {
+    const t = setup({
+      tabs: [issueTab(1, 'acme/web/issues/5')],
+      rules: [ghIssueRule],
+      fetch: async (_id, req) => issueResponse(req),
+    });
     await t.svc.refresh('alarm');
     const r = await t.svc.githubIssues(['acme/web#5']);
     expect(t.fetch).toHaveBeenCalledTimes(1);
-    expect(r.get('acme/web#5')).toMatchObject({ via: 'api', data: { owner: 'acme', repo: 'web', number: 5, state: 'open', summary: 'T acme/web#5' } });
+    expect(r.get('acme/web#5')).toMatchObject({
+      via: 'api',
+      data: { owner: 'acme', repo: 'web', number: 5, state: 'open', summary: 'T acme/web#5' },
+    });
   });
 
   it('githubIssues() fetches due keys in the foreground, mixed case included, and a tab rule then reads that entry', async () => {
-    const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [ghIssueRule], fetch: async (_id, req) => issueResponse(req, ['acme/web#9']) });
+    const t = setup({
+      tabs: [issueTab(1, 'acme/web/issues/5')],
+      rules: [ghIssueRule],
+      fetch: async (_id, req) => issueResponse(req, ['acme/web#9']),
+    });
     const r = await t.svc.githubIssues(['Acme/Web#5', 'acme/web#9']);
     expect(t.fetch).toHaveBeenCalledTimes(1);
     expect(t.fetch.mock.calls[0]![1].background).toBe(false);
     expect(issuesIn(t.fetch.mock.calls[0]![1])).toBe(2);
     expect(r.get('Acme/Web#5')).toMatchObject({ via: 'api', data: { state: 'open' } });
-    expect(r.get('acme/web#9')).toMatchObject({ via: 'none', error: 'not-found', data: { owner: 'acme', repo: 'web', number: 9, state: 'unknown' } });
+    expect(r.get('acme/web#9')).toMatchObject({
+      via: 'none',
+      error: 'not-found',
+      data: { owner: 'acme', repo: 'web', number: 9, state: 'unknown' },
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
     expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'api', data: { summary: 'T acme/web#5' } });
   });
 
   it("#198: with 'check every' at 1 min, an issue tab and githubIssues() refetch an issue older than 1 min", async () => {
-    const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [ghIssueRule], refreshEvery: { 'merged-prs': '1m' }, fetch: async (_id, req) => issueResponse(req) });
+    const t = setup({
+      tabs: [issueTab(1, 'acme/web/issues/5')],
+      rules: [ghIssueRule],
+      refreshEvery: { 'merged-prs': '1m' },
+      fetch: async (_id, req) => issueResponse(req),
+    });
     await t.svc.refresh('alarm');
     t.advance(MIN);
     await t.svc.refresh('alarm');
@@ -880,7 +1262,12 @@ describe('SourceService: GitHub issues', () => {
   });
 
   it('an issue the API cannot read, with no page adapter, is a failed lookup (not-found)', async () => {
-    const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [ghIssueRule], granted: true, fetch: async (_id, req) => issueResponse(req, ['acme/web#5']) });
+    const t = setup({
+      tabs: [issueTab(1, 'acme/web/issues/5')],
+      rules: [ghIssueRule],
+      granted: true,
+      fetch: async (_id, req) => issueResponse(req, ['acme/web#5']),
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(1);
     expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'none', error: 'not-found' });
@@ -891,7 +1278,14 @@ describe('SourceService: GitHub issues', () => {
     const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> => {
       if (!issuesIn(req)) return prResponse(req, new Map());
       if (allowed) return issueResponse(req);
-      return { ok: true, status: 200, data: { data: { r0: { i0: null } }, errors: [{ type: 'FORBIDDEN', path: ['r0', 'i0'], message: 'Resource not accessible by integration' }] } };
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          data: { r0: { i0: null } },
+          errors: [{ type: 'FORBIDDEN', path: ['r0', 'i0'], message: 'Resource not accessible by integration' }],
+        },
+      };
     };
     const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5'), prTab(2)], rules: [ghIssueRule, prRule], fetch });
     expect(t.svc.missingIssuesPermission()).toBe(false);
@@ -909,10 +1303,15 @@ describe('SourceService: GitHub issues', () => {
   });
 
   it('a PR lost to a refused closingIssuesReferences (the PR node or data null) is asked again once without it: read via api, flag set, 2 POSTs', async () => {
-    const error = { type: 'FORBIDDEN', path: ['r0', 'p0', 'closingIssuesReferences'], message: 'Resource not accessible by integration' };
+    const error = {
+      type: 'FORBIDDEN',
+      path: ['r0', 'p0', 'closingIssuesReferences'],
+      message: 'Resource not accessible by integration',
+    };
     for (const lost of [{ r0: { p0: null } }, null]) {
       const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> => {
-        if (!(req.json as { query: string }).query.includes('closingIssuesReferences')) return prResponse(req, new Map([['acme/api#1', 'MERGED']]));
+        if (!(req.json as { query: string }).query.includes('closingIssuesReferences'))
+          return prResponse(req, new Map([['acme/api#1', 'MERGED']]));
         return { ok: true, status: 200, data: { data: lost, errors: [error] } };
       };
       const t = setup({ tabs: [prTab(1)], fetch });
@@ -925,25 +1324,47 @@ describe('SourceService: GitHub issues', () => {
   });
 
   /** prResponse with `edit` applied to its data (PR alias -> node) and `errors` set, for closingIssuesReferences shapes. */
-  const prResponseWith = (req: ApiRequest, states: Map<string, string>, edit: (r0: Record<string, unknown>) => void, errors: unknown[]): ApiResult => {
-    const res = prResponse(req, states) as ApiResult & { data: { data: { r0: Record<string, unknown> }; errors?: unknown[] } };
+  const prResponseWith = (
+    req: ApiRequest,
+    states: Map<string, string>,
+    edit: (r0: Record<string, unknown>) => void,
+    errors: unknown[],
+  ): ApiResult => {
+    const res = prResponse(req, states) as ApiResult & {
+      data: { data: { r0: Record<string, unknown> }; errors?: unknown[] };
+    };
     edit(res.data.data.r0);
     res.data.errors = errors;
     return res;
   };
   const closingQuery = (req: ApiRequest) => (req.json as { query: string }).query.includes('closingIssuesReferences');
-  const refusedAt = (alias: string) => ({ type: 'FORBIDDEN', path: ['r0', alias, 'closingIssuesReferences'], message: 'Resource not accessible by integration' });
+  const refusedAt = (alias: string) => ({
+    type: 'FORBIDDEN',
+    path: ['r0', alias, 'closingIssuesReferences'],
+    message: 'Resource not accessible by integration',
+  });
 
   it('only the PRs lost to a refused closingIssuesReferences are asked again: a PR read the first time keeps its closingIssues (and, merged, stays final with them)', async () => {
     const states = new Map([['acme/api#1', 'MERGED']]);
     const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> => {
       if (!closingQuery(req)) return prResponse(req, states);
-      return prResponseWith(req, states, (r0) => {
-        if (r0.p0) (r0.p0 as Record<string, unknown>).closingIssuesReferences = { nodes: [{ number: 5, repository: { owner: { login: 'acme' }, name: 'web' } }] };
-        if ('p1' in r0) r0.p1 = null;
-      }, prsIn(req) > 1 ? [refusedAt('p1')] : []);
+      return prResponseWith(
+        req,
+        states,
+        (r0) => {
+          if (r0.p0)
+            (r0.p0 as Record<string, unknown>).closingIssuesReferences = {
+              nodes: [{ number: 5, repository: { owner: { login: 'acme' }, name: 'web' } }],
+            };
+          if ('p1' in r0) r0.p1 = null;
+        },
+        prsIn(req) > 1 ? [refusedAt('p1')] : [],
+      );
     };
-    const rule: Rule = { ...prRule, source: { ...prSource, fields: { state: 'state', closingIssues: 'closingIssues' } } };
+    const rule: Rule = {
+      ...prRule,
+      source: { ...prSource, fields: { state: 'state', closingIssues: 'closingIssues' } },
+    };
     const t = setup({ tabs: [prTab(1), prTab(2)], rules: [rule], fetch });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(2);
@@ -961,7 +1382,9 @@ describe('SourceService: GitHub issues', () => {
 
   it('with data null for a refused closingIssuesReferences, every PR of the batch is asked again', async () => {
     const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> =>
-      closingQuery(req) ? { ok: true, status: 200, data: { data: null, errors: [refusedAt('p1')] } } : prResponse(req, new Map());
+      closingQuery(req)
+        ? { ok: true, status: 200, data: { data: null, errors: [refusedAt('p1')] } }
+        : prResponse(req, new Map());
     const t = setup({ tabs: [prTab(1), prTab(2), prTab(3)], fetch });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(2);
@@ -969,11 +1392,18 @@ describe('SourceService: GitHub issues', () => {
     for (const id of [1, 2, 3]) expect(stateOf(t.svc, id)).toMatchObject({ via: 'api', data: { state: 'open' } });
   });
 
-  it('a refused retry keeps the first answer\'s PRs and goes on to the next batch', async () => {
+  it("a refused retry keeps the first answer's PRs and goes on to the next batch", async () => {
     const tabs = Array.from({ length: 51 }, (_, i) => prTab(i + 1));
     const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> => {
       if (prsIn(req) === 1) return prResponse(req, new Map());
-      return prResponseWith(req, new Map(), (r0) => { r0.p1 = null; }, [refusedAt('p1')]);
+      return prResponseWith(
+        req,
+        new Map(),
+        (r0) => {
+          r0.p1 = null;
+        },
+        [refusedAt('p1')],
+      );
     };
     const t = setup({ tabs, fetch });
     t.canSend.mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false }); // the retry is refused
@@ -990,7 +1420,14 @@ describe('SourceService: GitHub issues', () => {
   it('a failed retry fails only the PRs it asked for again', async () => {
     const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> => {
       if (!closingQuery(req)) return { ok: false, kind: 'server', message: 'boom' };
-      return prResponseWith(req, new Map(), (r0) => { r0.p1 = null; }, [refusedAt('p1')]);
+      return prResponseWith(
+        req,
+        new Map(),
+        (r0) => {
+          r0.p1 = null;
+        },
+        [refusedAt('p1')],
+      );
     };
     const t = setup({ tabs: [prTab(1), prTab(2)], fetch });
     await t.svc.refresh('alarm');
@@ -1001,7 +1438,14 @@ describe('SourceService: GitHub issues', () => {
 
   it('a PR read with only its closingIssuesReferences null (as GitHub documents it) is 1 POST per refresh', async () => {
     const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> =>
-      prResponseWith(req, new Map(), (r0) => { (r0.p0 as Record<string, unknown>).closingIssuesReferences = null; }, [refusedAt('p0')]);
+      prResponseWith(
+        req,
+        new Map(),
+        (r0) => {
+          (r0.p0 as Record<string, unknown>).closingIssuesReferences = null;
+        },
+        [refusedAt('p0')],
+      );
     const t = setup({ tabs: [prTab(1)], fetch });
     await t.svc.refresh('alarm');
     t.advance(10 * MIN);
@@ -1013,9 +1457,17 @@ describe('SourceService: GitHub issues', () => {
 
   it('a PR read with only its closingIssuesReferences refused is not asked again (1 POST)', async () => {
     const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> => {
-      const res = prResponse(req, new Map()) as ApiResult & { data: { data: { r0: { p0: Record<string, unknown> } }; errors?: unknown[] } };
+      const res = prResponse(req, new Map()) as ApiResult & {
+        data: { data: { r0: { p0: Record<string, unknown> } }; errors?: unknown[] };
+      };
       res.data.data.r0.p0.closingIssuesReferences = null;
-      res.data.errors = [{ type: 'FORBIDDEN', path: ['r0', 'p0', 'closingIssuesReferences'], message: 'Resource not accessible by integration' }];
+      res.data.errors = [
+        {
+          type: 'FORBIDDEN',
+          path: ['r0', 'p0', 'closingIssuesReferences'],
+          message: 'Resource not accessible by integration',
+        },
+      ];
       return res;
     };
     const t = setup({ tabs: [prTab(1)], fetch });
@@ -1028,10 +1480,21 @@ describe('SourceService: GitHub issues', () => {
   it('a PR whose closingIssuesReferences is refused sets missingIssuesPermission(); one read clears it', async () => {
     let allowed = false;
     const fetch = async (_id: string, req: ApiRequest): Promise<ApiResult> => {
-      const res = prResponse(req, new Map()) as ApiResult & { data: { data: { r0: { p0: Record<string, unknown> } }; errors?: unknown[] } };
+      const res = prResponse(req, new Map()) as ApiResult & {
+        data: { data: { r0: { p0: Record<string, unknown> } }; errors?: unknown[] };
+      };
       const p0 = res.data.data.r0.p0;
       if (allowed) p0.closingIssuesReferences = { nodes: [] };
-      else { p0.closingIssuesReferences = null; res.data.errors = [{ type: 'FORBIDDEN', path: ['r0', 'p0', 'closingIssuesReferences'], message: 'Resource not accessible by integration' }]; }
+      else {
+        p0.closingIssuesReferences = null;
+        res.data.errors = [
+          {
+            type: 'FORBIDDEN',
+            path: ['r0', 'p0', 'closingIssuesReferences'],
+            message: 'Resource not accessible by integration',
+          },
+        ];
+      }
       return res;
     };
     const t = setup({ tabs: [prTab(1)], fetch });
@@ -1045,21 +1508,46 @@ describe('SourceService: GitHub issues', () => {
   });
 
   it('an issue the API cannot read reads its page; an unrecognized page is not a page result', async () => {
-    const rule: Rule = { ...ghIssueRule, source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } } };
-    const page = (state: string) => ({ texts: [], extracts: { 'adapter:github.issuePage.state': state }, formEdited: false });
+    const rule: Rule = {
+      ...ghIssueRule,
+      source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } },
+    };
+    const page = (state: string) => ({
+      texts: [],
+      extracts: { 'adapter:github.issuePage.state': state },
+      formEdited: false,
+    });
     const run = async (state: string) => {
-      const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [rule], granted: true, facts: { 1: page(state) }, fetch: async (_id, req) => issueResponse(req, ['acme/web#5']) });
+      const t = setup({
+        tabs: [issueTab(1, 'acme/web/issues/5')],
+        rules: [rule],
+        granted: true,
+        facts: { 1: page(state) },
+        fetch: async (_id, req) => issueResponse(req, ['acme/web#5']),
+      });
       await t.svc.refresh('alarm');
       return stateOf(t.svc, 1, 'rec/ghissue');
     };
-    expect(await run('Closed as not planned')).toMatchObject({ via: 'page', data: { status: 'Closed', statusCategory: 'done' } });
+    expect(await run('Closed as not planned')).toMatchObject({
+      via: 'page',
+      data: { status: 'Closed', statusCategory: 'done' },
+    });
     expect(await run('Merged')).toMatchObject({ via: 'none', error: 'not-found' });
   });
 
   it('#297: while the API is down an issue tab reads its granted page: an issue closed meanwhile is fresh page data', async () => {
-    const rule: Rule = { ...ghIssueRule, source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } } };
+    const rule: Rule = {
+      ...ghIssueRule,
+      source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } },
+    };
     const facts = { 1: { texts: [], extracts: { 'adapter:github.issuePage.state': 'Open' }, formEdited: false } };
-    const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [rule], granted: true, facts, fetch: async (_id, req) => issueResponse(req) });
+    const t = setup({
+      tabs: [issueTab(1, 'acme/web/issues/5')],
+      rules: [rule],
+      granted: true,
+      facts,
+      fetch: async (_id, req) => issueResponse(req),
+    });
     await t.svc.refresh('alarm');
     expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'api' });
     facts[1] = { texts: [], extracts: { 'adapter:github.issuePage.state': 'Closed as completed' }, formEdited: false };
@@ -1068,14 +1556,26 @@ describe('SourceService: GitHub issues', () => {
     t.advance(6 * MIN);
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(2);
-    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'page', data: { statusCategory: 'done' }, stale: false });
+    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({
+      via: 'page',
+      data: { statusCategory: 'done' },
+      stale: false,
+    });
   });
 
   it('#297: githubIssues() keeps a page reading (no stale flip) when the API is down', async () => {
-    const rule: Rule = { ...ghIssueRule, source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } } };
+    const rule: Rule = {
+      ...ghIssueRule,
+      source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } },
+    };
     const t = setup({
-      tabs: [issueTab(1, 'acme/web/issues/5')], rules: [rule], granted: true, levels: { 'rec/ghissue': 'page' },
-      facts: { 1: { texts: [], extracts: { 'adapter:github.issuePage.state': 'Closed as completed' }, formEdited: false } },
+      tabs: [issueTab(1, 'acme/web/issues/5')],
+      rules: [rule],
+      granted: true,
+      levels: { 'rec/ghissue': 'page' },
+      facts: {
+        1: { texts: [], extracts: { 'adapter:github.issuePage.state': 'Closed as completed' }, formEdited: false },
+      },
       fetch: async () => ({ ok: false, kind: 'network', message: 'Failed to fetch' }),
     });
     await t.svc.refresh('alarm');
@@ -1089,17 +1589,36 @@ describe('SourceService: GitHub issues', () => {
   });
 
   it('githubIssues() leaves a fresh page reading alone when the API cannot read the issue: no stale flip, no update, no request', async () => {
-    const rule: Rule = { ...ghIssueRule, source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } } };
-    const forbidden = async (): Promise<ApiResult> => ({ ok: true, status: 200, data: { data: { r0: { i0: null } }, errors: [{ type: 'FORBIDDEN', path: ['r0', 'i0'], message: 'Resource not accessible by integration' }] } });
+    const rule: Rule = {
+      ...ghIssueRule,
+      source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } },
+    };
+    const forbidden = async (): Promise<ApiResult> => ({
+      ok: true,
+      status: 200,
+      data: {
+        data: { r0: { i0: null } },
+        errors: [{ type: 'FORBIDDEN', path: ['r0', 'i0'], message: 'Resource not accessible by integration' }],
+      },
+    });
     const t = setup({
-      tabs: [issueTab(1, 'acme/web/issues/5')], rules: [rule], granted: true, fetch: forbidden,
-      facts: { 1: { texts: [], extracts: { 'adapter:github.issuePage.state': 'Closed as completed' }, formEdited: false } },
+      tabs: [issueTab(1, 'acme/web/issues/5')],
+      rules: [rule],
+      granted: true,
+      fetch: forbidden,
+      facts: {
+        1: { texts: [], extracts: { 'adapter:github.issuePage.state': 'Closed as completed' }, formEdited: false },
+      },
     });
     await t.svc.refresh('alarm');
     expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'page', stale: false });
     const sent = t.fetch.mock.calls.length;
     t.onUpdated.mockClear();
-    expect((await t.svc.githubIssues(['acme/web#5'])).get('acme/web#5')).toMatchObject({ via: 'page', stale: false, data: { statusCategory: 'done' } });
+    expect((await t.svc.githubIssues(['acme/web#5'])).get('acme/web#5')).toMatchObject({
+      via: 'page',
+      stale: false,
+      data: { statusCategory: 'done' },
+    });
     expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'page', stale: false });
     expect(t.onUpdated).not.toHaveBeenCalled();
     expect(t.fetch).toHaveBeenCalledTimes(sent);
@@ -1108,19 +1627,36 @@ describe('SourceService: GitHub issues', () => {
     // Past the TTL the API is asked again; its refusal still leaves the page reading as it is.
     t.advance(6 * MIN);
     const before = t.fetch.mock.calls.length;
-    expect((await t.svc.githubIssues(['acme/web#5'])).get('acme/web#5')).toMatchObject({ via: 'page', stale: false, data: { statusCategory: 'done' } });
+    expect((await t.svc.githubIssues(['acme/web#5'])).get('acme/web#5')).toMatchObject({
+      via: 'page',
+      stale: false,
+      data: { statusCategory: 'done' },
+    });
     expect(t.fetch).toHaveBeenCalledTimes(before + 1);
     expect(t.onUpdated).not.toHaveBeenCalled();
   });
 
   describe('a failed lookup backs off (#190)', () => {
-    const forbidden = async (): Promise<ApiResult> => ({ ok: true, status: 200, data: { data: { r0: { i0: null } }, errors: [{ type: 'FORBIDDEN', path: ['r0', 'i0'], message: 'Resource not accessible by integration' }] } });
-    const pageRule: Rule = { ...ghIssueRule, source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } } };
+    const forbidden = async (): Promise<ApiResult> => ({
+      ok: true,
+      status: 200,
+      data: {
+        data: { r0: { i0: null } },
+        errors: [{ type: 'FORBIDDEN', path: ['r0', 'i0'], message: 'Resource not accessible by integration' }],
+      },
+    });
+    const pageRule: Rule = {
+      ...ghIssueRule,
+      source: { ...ghIssueRule.source!, fallback: { adapter: 'github.issuePage' } },
+    };
     const openPage = { texts: [], extracts: { 'adapter:github.issuePage.state': 'Open' }, formEdited: false };
     /** A minute of a list view polling (LIVE_MS = 5 s): `list` once per tick; the requests sent. */
     async function minuteOfPolling(t: ReturnType<typeof setup>, list: () => Promise<unknown>) {
       const before = t.fetch.mock.calls.length;
-      for (let i = 0; i < 12; i++) { await list(); t.advance(5000); }
+      for (let i = 0; i < 12; i++) {
+        await list();
+        t.advance(5000);
+      }
       return t.fetch.mock.calls.length - before;
     }
 
@@ -1146,7 +1682,13 @@ describe('SourceService: GitHub issues', () => {
     });
 
     it('a refused issue with a page reading older than the window is asked once per window, and the reading does not flap', async () => {
-      const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [pageRule], granted: true, fetch: forbidden, facts: { 1: openPage } });
+      const t = setup({
+        tabs: [issueTab(1, 'acme/web/issues/5')],
+        rules: [pageRule],
+        granted: true,
+        fetch: forbidden,
+        facts: { 1: openPage },
+      });
       await t.svc.refresh('alarm');
       t.advance(6 * MIN);
       t.onUpdated.mockClear();
@@ -1157,7 +1699,14 @@ describe('SourceService: GitHub issues', () => {
     });
 
     it("#198: with 'check every' at 1 min, the back-off follows that window", async () => {
-      const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [pageRule], granted: true, fetch: forbidden, facts: { 1: openPage }, refreshEvery: { 'merged-prs': '1m' } });
+      const t = setup({
+        tabs: [issueTab(1, 'acme/web/issues/5')],
+        rules: [pageRule],
+        granted: true,
+        fetch: forbidden,
+        facts: { 1: openPage },
+        refreshEvery: { 'merged-prs': '1m' },
+      });
       await t.svc.refresh('alarm');
       t.advance(MIN);
       expect(await minuteOfPolling(t, () => t.svc.githubIssues(['acme/web#5']))).toBe(2); // 55 s apart
@@ -1197,7 +1746,11 @@ describe('SourceService: GitHub issues', () => {
     });
 
     it('the tab path still asks a failed issue on its own schedule, and the alarm does not rewrite an unchanged failure', async () => {
-      const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [ghIssueRule], fetch: async (_id, req) => issueResponse(req, ['acme/web#5']) });
+      const t = setup({
+        tabs: [issueTab(1, 'acme/web/issues/5')],
+        rules: [ghIssueRule],
+        fetch: async (_id, req) => issueResponse(req, ['acme/web#5']),
+      });
       await t.svc.githubIssues(['acme/web#5']);
       t.advance(MIN);
       await t.svc.refresh('alarm');
@@ -1211,7 +1764,12 @@ describe('SourceService: GitHub issues', () => {
   });
 
   it('with the connection not ok, an issue tab sends nothing and is via none', async () => {
-    const t = setup({ tabs: [issueTab(1, 'acme/web/issues/5')], rules: [ghIssueRule], conn: { github: 'not-configured' }, fetch: async (_id, req) => issueResponse(req) });
+    const t = setup({
+      tabs: [issueTab(1, 'acme/web/issues/5')],
+      rules: [ghIssueRule],
+      conn: { github: 'not-configured' },
+      fetch: async (_id, req) => issueResponse(req),
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch).not.toHaveBeenCalled();
     expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'none', error: 'not-configured' });
@@ -1222,20 +1780,43 @@ describe('SourceService: GitHub issues', () => {
 
 describe('SourceService: a page showing a change refetches a fresh API entry', () => {
   const ISSUE: Rule = {
-    id: 'ghissue', name: 'GitHub issue', enabled: true,
-    source: { connection: 'github', query: 'github.issue', args: { owner: '{owner}', repo: '{repo}', number: '{num}' }, fields: { status: 'status', statusCategory: 'statusCategory', summary: 'summary' }, fallback: { adapter: 'github.issuePage' } },
-    match: { url: 'github.com/:owner/:repo/issues/:num*' }, actions: [{ group: { title: 'Issues', color: 'green' } }],
+    id: 'ghissue',
+    name: 'GitHub issue',
+    enabled: true,
+    source: {
+      connection: 'github',
+      query: 'github.issue',
+      args: { owner: '{owner}', repo: '{repo}', number: '{num}' },
+      fields: { status: 'status', statusCategory: 'statusCategory', summary: 'summary' },
+      fallback: { adapter: 'github.issuePage' },
+    },
+    match: { url: 'github.com/:owner/:repo/issues/:num*' },
+    actions: [{ group: { title: 'Issues', color: 'green' } }],
   };
   /** The issue on GitHub: OPEN until `closed.v` flips. */
-  const ghIssueApi = (closed: { v: boolean }) => async (_id: string, req: ApiRequest): Promise<ApiResult> => {
-    const { query } = req.json as { query: string };
-    const data: Record<string, Record<string, unknown>> = {};
-    for (const m of query.matchAll(/(r\d+): repository\(owner: \$o\d+, name: \$n\d+\) \{ (i\d+): issue/g)) {
-      data[m[1]!] = { [m[2]!]: { title: 'Fix signup form', state: closed.v ? 'CLOSED' : 'OPEN', stateReason: closed.v ? 'COMPLETED' : null, url: 'https://github.com/acme/web/issues/3', closedByPullRequestsReferences: { nodes: [] } } };
-    }
-    return { ok: true, status: 200, data: { data } };
-  };
-  const issuePage = (state: string) => ({ texts: [], extracts: { 'adapter:github.issuePage.state': state }, formEdited: false });
+  const ghIssueApi =
+    (closed: { v: boolean }) =>
+    async (_id: string, req: ApiRequest): Promise<ApiResult> => {
+      const { query } = req.json as { query: string };
+      const data: Record<string, Record<string, unknown>> = {};
+      for (const m of query.matchAll(/(r\d+): repository\(owner: \$o\d+, name: \$n\d+\) \{ (i\d+): issue/g)) {
+        data[m[1]!] = {
+          [m[2]!]: {
+            title: 'Fix signup form',
+            state: closed.v ? 'CLOSED' : 'OPEN',
+            stateReason: closed.v ? 'COMPLETED' : null,
+            url: 'https://github.com/acme/web/issues/3',
+            closedByPullRequestsReferences: { nodes: [] },
+          },
+        };
+      }
+      return { ok: true, status: 200, data: { data } };
+    };
+  const issuePage = (state: string) => ({
+    texts: [],
+    extracts: { 'adapter:github.issuePage.state': state },
+    formEdited: false,
+  });
   const KEY = 'acme/web#3';
   const URL3 = 'https://github.com/acme/web/issues/3';
 
@@ -1252,11 +1833,15 @@ describe('SourceService: a page showing a change refetches a fresh API entry', (
 
   it('closed in-page: the next refresh(tabs) asks the API again and the issue is Closed (one extra request)', async () => {
     const { t, closed, facts } = await opened();
-    closed.v = true; facts[1] = issuePage('Closed');
+    closed.v = true;
+    facts[1] = issuePage('Closed');
     t.onUpdated.mockClear();
     await t.svc.refresh('tabs');
     expect(t.fetch).toHaveBeenCalledTimes(2);
-    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'api', data: { status: 'Closed', statusCategory: 'done' } });
+    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({
+      via: 'api',
+      data: { status: 'Closed', statusCategory: 'done' },
+    });
     expect((await t.svc.githubIssues([KEY])).get(KEY)).toMatchObject({ via: 'api', data: { statusCategory: 'done' } });
     expect(t.onUpdated).toHaveBeenCalledWith([1]);
     // The page keeps reporting Closed: it agrees now, nothing more is asked.
@@ -1267,13 +1852,18 @@ describe('SourceService: a page showing a change refetches a fresh API entry', (
 
   it('reopened in-page: Open again at the next refresh(tabs)', async () => {
     const { t, closed, facts } = await opened();
-    closed.v = true; facts[1] = issuePage('Closed');
+    closed.v = true;
+    facts[1] = issuePage('Closed');
     await t.svc.refresh('tabs');
     t.advance(MIN);
-    closed.v = false; facts[1] = issuePage('Open');
+    closed.v = false;
+    facts[1] = issuePage('Open');
     await t.svc.refresh('tabs');
     expect(t.fetch).toHaveBeenCalledTimes(3);
-    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'api', data: { status: 'Open', statusCategory: 'new' } });
+    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({
+      via: 'api',
+      data: { status: 'Open', statusCategory: 'new' },
+    });
   });
 
   it('a page that agrees with the API asks nothing', async () => {
@@ -1299,25 +1889,39 @@ describe('SourceService: a page showing a change refetches a fresh API entry', (
   it('two tabs of the issue reporting the same change: one request', async () => {
     const closed = { v: false };
     const facts: Record<number, NonNullable<TabFacts['page']>> = { 1: issuePage('Open'), 2: issuePage('Open') };
-    const t = setup({ tabs: [tab(1, URL3), tab(2, URL3)], rules: [ISSUE], granted: true, facts, fetch: ghIssueApi(closed) });
+    const t = setup({
+      tabs: [tab(1, URL3), tab(2, URL3)],
+      rules: [ISSUE],
+      granted: true,
+      facts,
+      fetch: ghIssueApi(closed),
+    });
     await t.svc.refresh('tabs');
     t.advance(MIN);
-    closed.v = true; facts[1] = issuePage('Closed'); facts[2] = issuePage('Closed');
+    closed.v = true;
+    facts[1] = issuePage('Closed');
+    facts[2] = issuePage('Closed');
     await t.svc.refresh('tabs');
     await t.svc.refresh('tabs');
     expect(t.fetch).toHaveBeenCalledTimes(2);
-    for (const id of [1, 2]) expect(stateOf(t.svc, id, 'rec/ghissue')).toMatchObject({ data: { statusCategory: 'done' } });
+    for (const id of [1, 2])
+      expect(stateOf(t.svc, id, 'rec/ghissue')).toMatchObject({ data: { statusCategory: 'done' } });
   });
 
   it('the background budget refusing: nothing sent and nothing changes; the next refresh asks once it allows', async () => {
     let allow = true;
     const { t, closed, facts } = await opened();
     t.canSend.mockImplementation(async () => ({ ok: allow }));
-    closed.v = true; facts[1] = issuePage('Closed');
+    closed.v = true;
+    facts[1] = issuePage('Closed');
     allow = false;
     await t.svc.refresh('tabs');
     expect(t.fetch).toHaveBeenCalledTimes(1);
-    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({ via: 'api', stale: false, data: { statusCategory: 'new' } });
+    expect(stateOf(t.svc, 1, 'rec/ghissue')).toMatchObject({
+      via: 'api',
+      stale: false,
+      data: { statusCategory: 'new' },
+    });
     allow = true;
     await t.svc.refresh('tabs');
     expect(t.fetch).toHaveBeenCalledTimes(2);
@@ -1326,23 +1930,49 @@ describe('SourceService: a page showing a change refetches a fresh API entry', (
 
   it('without page access (github.com not granted) the page is not read and nothing is asked', async () => {
     const { t, closed, facts } = await opened({ granted: false });
-    closed.v = true; facts[1] = issuePage('Closed');
+    closed.v = true;
+    facts[1] = issuePage('Closed');
     await t.svc.refresh('tabs');
     expect(t.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('Jira: a ticket moved to Done in-page is Done at the next refresh(tabs)', async () => {
     const done = { v: false };
-    const fetch = vi.fn(async (): Promise<ApiResult> => ({ ok: true, status: 200, data: { issues: [{ key: 'ABC-1', fields: { summary: 's', status: { name: done.v ? 'Done' : 'To Do', statusCategory: { key: done.v ? 'done' : 'new' } } } }] } }));
-    const jiraPage = (status: string) => ({ texts: [], extracts: { 'adapter:jira.issuePage.status': status }, formEdited: false });
+    const fetch = vi.fn(async (): Promise<ApiResult> => ({
+      ok: true,
+      status: 200,
+      data: {
+        issues: [
+          {
+            key: 'ABC-1',
+            fields: {
+              summary: 's',
+              status: { name: done.v ? 'Done' : 'To Do', statusCategory: { key: done.v ? 'done' : 'new' } },
+            },
+          },
+        ],
+      },
+    }));
+    const jiraPage = (status: string) => ({
+      texts: [],
+      extracts: { 'adapter:jira.issuePage.status': status },
+      formEdited: false,
+    });
     const facts: Record<number, NonNullable<TabFacts['page']>> = { 1: jiraPage('To Do') };
-    const t = setup({ tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')], rules: [issueRule], granted: true, facts, fetch });
+    const t = setup({
+      tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')],
+      rules: [issueRule],
+      granted: true,
+      facts,
+      fetch,
+    });
     await t.svc.refresh('tabs');
     t.advance(MIN);
     facts[1] = jiraPage('TO DO'); // the same status, as the page writes it: agrees
     await t.svc.refresh('tabs');
     expect(fetch).toHaveBeenCalledTimes(1);
-    done.v = true; facts[1] = jiraPage('Done');
+    done.v = true;
+    facts[1] = jiraPage('Done');
     await t.svc.refresh('tabs');
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({ via: 'api', data: { status: 'Done', cat: 'done' } });
@@ -1351,17 +1981,23 @@ describe('SourceService: a page showing a change refetches a fresh API entry', (
 
   it('PR: a PR closed in-page is closed at the next refresh(tabs); a merged (final) PR is never asked again', async () => {
     const states = new Map<string, string>();
-    const prPage = (state: string) => ({ texts: [], extracts: { 'adapter:github.prPage.state': state }, formEdited: false });
+    const prPage = (state: string) => ({
+      texts: [],
+      extracts: { 'adapter:github.prPage.state': state },
+      formEdited: false,
+    });
     const facts: Record<number, NonNullable<TabFacts['page']>> = { 1: prPage('Open') };
     const t = setup({ tabs: [prTab(1)], granted: true, facts, states });
     await t.svc.refresh('tabs');
     t.advance(MIN);
-    states.set('acme/api#1', 'CLOSED'); facts[1] = prPage('Closed');
+    states.set('acme/api#1', 'CLOSED');
+    facts[1] = prPage('Closed');
     await t.svc.refresh('tabs');
     expect(t.fetch).toHaveBeenCalledTimes(2);
     expect(stateOf(t.svc, 1)).toMatchObject({ via: 'api', data: { state: 'closed' } });
     t.advance(MIN);
-    states.set('acme/api#1', 'MERGED'); facts[1] = prPage('Merged');
+    states.set('acme/api#1', 'MERGED');
+    facts[1] = prPage('Merged');
     await t.svc.refresh('tabs');
     expect(stateOf(t.svc, 1)).toMatchObject({ via: 'api', final: true, data: { state: 'merged' } });
     t.advance(MIN);
@@ -1376,7 +2012,17 @@ describe('SourceService: #297, a connection in error', () => {
   const prPage = (s: string) => page('adapter:github.prPage.state', `Status: ${s}`);
   const ticketPage = (s: string) => page('adapter:jira.issuePage.status', s);
   const jql = (req: ApiRequest) => /key in \((.*)\)/.exec(req.query!.jql!)![1]!.split(',');
-  const tickets = (keys: string[], status = 'To Do') => ({ ok: true, status: 200, data: { issues: keys.map((key) => ({ key, fields: { summary: `S ${key}`, status: { name: status, statusCategory: { key: 'new' } } } })) } }) as ApiResult;
+  const tickets = (keys: string[], status = 'To Do') =>
+    ({
+      ok: true,
+      status: 200,
+      data: {
+        issues: keys.map((key) => ({
+          key,
+          fields: { summary: `S ${key}`, status: { name: status, statusCategory: { key: 'new' } } },
+        })),
+      },
+    }) as ApiResult;
   const down: ApiResult = { ok: false, kind: 'server', status: 502, message: 'Bad gateway' };
 
   it('a final or fresh entry stays usable (not stale) and sends nothing: an error is not lost access, unlike needs-reauth', async () => {
@@ -1399,23 +2045,31 @@ describe('SourceService: #297, a connection in error', () => {
     ['a 5xx', down],
   ];
 
-  it.each(downs)('after %s, a failed API batch reads a granted page instead: a PR merged meanwhile is fresh page data', async (_what, failure) => {
-    const facts = { 1: prPage('Open') };
-    const t = setup({ tabs: [prTab(1)], granted: true, facts });
-    await t.svc.refresh('alarm');
-    facts[1] = prPage('Merged');
-    t.conn.github = 'error';
-    t.fetch.mockImplementation(async () => failure);
-    t.advance(6 * MIN);
-    await t.svc.refresh('alarm');
-    expect(t.fetch).toHaveBeenCalledTimes(2);
-    expect(stateOf(t.svc, 1)).toMatchObject({ via: 'page', data: { state: 'merged' }, stale: false });
-  });
+  it.each(downs)(
+    'after %s, a failed API batch reads a granted page instead: a PR merged meanwhile is fresh page data',
+    async (_what, failure) => {
+      const facts = { 1: prPage('Open') };
+      const t = setup({ tabs: [prTab(1)], granted: true, facts });
+      await t.svc.refresh('alarm');
+      facts[1] = prPage('Merged');
+      t.conn.github = 'error';
+      t.fetch.mockImplementation(async () => failure);
+      t.advance(6 * MIN);
+      await t.svc.refresh('alarm');
+      expect(t.fetch).toHaveBeenCalledTimes(2);
+      expect(stateOf(t.svc, 1)).toMatchObject({ via: 'page', data: { state: 'merged' }, stale: false });
+    },
+  );
 
   it('the same for a Jira ticket: its page supplies the status while the API fails', async () => {
     const facts = { 1: ticketPage('To Do') };
-    const t = setup({ tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')], rules: [issueRule], granted: true, facts,
-      fetch: async (_id, req) => tickets(jql(req)) });
+    const t = setup({
+      tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')],
+      rules: [issueRule],
+      granted: true,
+      facts,
+      fetch: async (_id, req) => tickets(jql(req)),
+    });
     await t.svc.refresh('alarm');
     facts[1] = ticketPage('Done');
     t.conn.jira = 'error';
@@ -1427,30 +2081,50 @@ describe('SourceService: #297, a connection in error', () => {
   });
 
   it('a rate limit or a 401 still fails the batch (keeps retryAt), it does not read the page', async () => {
-    const t = setup({ tabs: [prTab(1)], granted: true, facts: { 1: prPage('Merged') },
-      fetch: async () => ({ ok: false, kind: 'rate-limited', message: 'slow down', retryAt: Date.parse('2026-11-02T10:10:00Z') }) });
+    const t = setup({
+      tabs: [prTab(1)],
+      granted: true,
+      facts: { 1: prPage('Merged') },
+      fetch: async () => ({
+        ok: false,
+        kind: 'rate-limited',
+        message: 'slow down',
+        retryAt: Date.parse('2026-11-02T10:10:00Z'),
+      }),
+    });
     await t.svc.refresh('alarm');
-    expect(stateOf(t.svc, 1)).toMatchObject({ via: 'none', error: 'rate-limited', retryAt: Date.parse('2026-11-02T10:10:00Z') });
+    expect(stateOf(t.svc, 1)).toMatchObject({
+      via: 'none',
+      error: 'rate-limited',
+      retryAt: Date.parse('2026-11-02T10:10:00Z'),
+    });
   });
 
-  it.each(downs.slice(0, 2))('after %s, one refresh stops asking that connection; the next refresh asks again and recovers', async (_what, failure) => {
-    const tabs = Array.from({ length: 120 }, (_, i) => prTab(i + 1));
-    const t = setup({ tabs, fetch: async () => failure });
-    await t.svc.refresh('alarm');
-    expect(t.fetch).toHaveBeenCalledTimes(1); // not 3 batches of up to 15 s each
-    expect(stateOf(t.svc, 120)).toMatchObject({ via: 'none', error: failure.ok ? undefined : failure.kind });
-    t.conn.github = 'error';
-    await t.svc.refresh('tabs');
-    expect(t.fetch).toHaveBeenCalledTimes(2);
-    t.fetch.mockImplementation(async (_id, req) => prResponse(req, t.states));
-    await t.svc.refresh('tabs');
-    expect(t.fetch).toHaveBeenCalledTimes(5);
-    expect(stateOf(t.svc, 120)).toMatchObject({ via: 'api', data: { state: 'open' }, stale: false });
-  });
+  it.each(downs.slice(0, 2))(
+    'after %s, one refresh stops asking that connection; the next refresh asks again and recovers',
+    async (_what, failure) => {
+      const tabs = Array.from({ length: 120 }, (_, i) => prTab(i + 1));
+      const t = setup({ tabs, fetch: async () => failure });
+      await t.svc.refresh('alarm');
+      expect(t.fetch).toHaveBeenCalledTimes(1); // not 3 batches of up to 15 s each
+      expect(stateOf(t.svc, 120)).toMatchObject({ via: 'none', error: failure.ok ? undefined : failure.kind });
+      t.conn.github = 'error';
+      await t.svc.refresh('tabs');
+      expect(t.fetch).toHaveBeenCalledTimes(2);
+      t.fetch.mockImplementation(async (_id, req) => prResponse(req, t.states));
+      await t.svc.refresh('tabs');
+      expect(t.fetch).toHaveBeenCalledTimes(5);
+      expect(stateOf(t.svc, 120)).toMatchObject({ via: 'api', data: { state: 'open' }, stale: false });
+    },
+  );
 
   it('a GitHub failure does not stop Jira lookups in the same refresh', async () => {
-    const t = setup({ tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')], rules: [prRule, issueRule],
-      fetch: async (id, req) => (id === 'github' ? { ok: false, kind: 'network', message: 'offline' } : tickets(jql(req))) });
+    const t = setup({
+      tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')],
+      rules: [prRule, issueRule],
+      fetch: async (id, req) =>
+        id === 'github' ? { ok: false, kind: 'network', message: 'offline' } : tickets(jql(req)),
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch.mock.calls.map(([id]) => id).sort()).toEqual(['github', 'jira']);
     expect(stateOf(t.svc, 2, 'rec/issue')).toMatchObject({ via: 'api', data: { status: 'To Do' } });
@@ -1459,8 +2133,12 @@ describe('SourceService: #297, a connection in error', () => {
   it('a 5xx from one batch does not stop the others: it comes back fast, and may be that query alone (its PRs read their page)', async () => {
     const tabs = Array.from({ length: 120 }, (_, i) => prTab(i + 1));
     let n = 0;
-    const t = setup({ tabs, granted: true, facts: { 1: prPage('Merged') },
-      fetch: async (_id, req) => (n++ === 0 ? down : prResponse(req, new Map())) });
+    const t = setup({
+      tabs,
+      granted: true,
+      facts: { 1: prPage('Merged') },
+      fetch: async (_id, req) => (n++ === 0 ? down : prResponse(req, new Map())),
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(3);
     expect(stateOf(t.svc, 1)).toMatchObject({ via: 'page', data: { state: 'merged' } });
@@ -1488,7 +2166,12 @@ describe('SourceService: #297, a connection in error', () => {
 
   it('a fetch that throws (a local bug, not the network) is logged, and fails its lookups as a network error', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const t = setup({ tabs: [prTab(1)], fetch: async () => { throw new Error('storage read failed'); } });
+    const t = setup({
+      tabs: [prTab(1)],
+      fetch: async () => {
+        throw new Error('storage read failed');
+      },
+    });
     await t.svc.refresh('alarm');
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('github'), expect.any(Error));
     expect(stateOf(t.svc, 1)).toMatchObject({ via: 'none', error: 'network' });
@@ -1499,7 +2182,13 @@ describe('SourceService: #297, a connection in error', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const tabs = Array.from({ length: 120 }, (_, i) => prTab(i + 1));
     let calls = 0;
-    const t = setup({ tabs, fetch: async (_id, req) => { if (calls++ === 0) throw new Error('storage read failed'); return prResponse(req, new Map()); } });
+    const t = setup({
+      tabs,
+      fetch: async (_id, req) => {
+        if (calls++ === 0) throw new Error('storage read failed');
+        return prResponse(req, new Map());
+      },
+    });
     await t.svc.refresh('alarm');
     expect(t.fetch).toHaveBeenCalledTimes(3);
     expect(stateOf(t.svc, 120)).toMatchObject({ via: 'api' });
@@ -1511,9 +2200,14 @@ describe('SourceService: #297, a connection in error', () => {
     async function holdFirst(t: ReturnType<typeof setup>) {
       await t.svc.ready;
       let release!: () => void;
-      const gate = new Promise<void>((res) => { release = res; });
+      const gate = new Promise<void>((res) => {
+        release = res;
+      });
       const before = vi.mocked(t.deps.port.snapshot).mock.calls.length;
-      vi.mocked(t.deps.port.snapshot).mockImplementationOnce(async () => { await gate; return structuredClone(t.snap); });
+      vi.mocked(t.deps.port.snapshot).mockImplementationOnce(async () => {
+        await gate;
+        return structuredClone(t.snap);
+      });
       const first = t.svc.refresh('manual', ['other/rule']); // looks up nothing
       await vi.waitFor(() => expect(t.deps.port.snapshot).toHaveBeenCalledTimes(before + 1));
       return { first, release };
@@ -1523,7 +2217,15 @@ describe('SourceService: #297, a connection in error', () => {
     it('wait in at most one refresh per slot, background, manual and popup: a hanging outage does not queue one per tab event', async () => {
       const t = setup({ tabs: [prTab(1)] });
       const h = await holdFirst(t);
-      const ps = [t.svc.refresh('tabs'), t.svc.refresh('alarm'), t.svc.refresh('manual', ['x']), t.svc.refresh('tabs'), t.svc.refresh('popup'), t.svc.refresh('manual', ['y']), t.svc.refresh('alarm')];
+      const ps = [
+        t.svc.refresh('tabs'),
+        t.svc.refresh('alarm'),
+        t.svc.refresh('manual', ['x']),
+        t.svc.refresh('tabs'),
+        t.svc.refresh('popup'),
+        t.svc.refresh('manual', ['y']),
+        t.svc.refresh('alarm'),
+      ];
       const n = runs(t);
       h.release();
       await Promise.all([h.first, ...ps]);
@@ -1551,7 +2253,10 @@ describe('SourceService: #297, a connection in error', () => {
     });
 
     it('a keyed refresh joining a keyed one adds its rules: a second kind change is looked up now, not at the next alarm', async () => {
-      const t = setup({ tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')], rules: [prRule, issueRule] });
+      const t = setup({
+        tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')],
+        rules: [prRule, issueRule],
+      });
       const h = await holdFirst(t);
       const ps = [t.svc.refresh('manual', ['other/rule']), t.svc.refresh('manual', ['rec/pr'])];
       h.release();
@@ -1560,7 +2265,11 @@ describe('SourceService: #297, a connection in error', () => {
     });
 
     it("a keyed manual refresh does not turn a queued background refresh foreground: other rules keep the user's reserve", async () => {
-      const t = setup({ tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')], rules: [prRule, issueRule], canSend: false });
+      const t = setup({
+        tabs: [prTab(1), tab(2, 'https://acme.atlassian.net/browse/ABC-1')],
+        rules: [prRule, issueRule],
+        canSend: false,
+      });
       const h = await holdFirst(t);
       const ps = [t.svc.refresh('tabs'), t.svc.refresh('manual', ['rec/pr'])];
       h.release();
@@ -1629,13 +2338,17 @@ describe('SourceService: #297, a connection in error', () => {
 
     it('right after a timeout, opening the popup does not wait out the request timeout: its refresh answers from the cache (#297)', async () => {
       let release!: (r: ApiResult) => void;
-      const hung = new Promise<ApiResult>((res) => { release = res; });
+      const hung = new Promise<ApiResult>((res) => {
+        release = res;
+      });
       const t = setup({ tabs: [prTab(1)], conn: { github: 'error', jira: 'error' }, fetch: () => hung });
       t.errorAt.github = t.now() - 1000;
       t.errorAt.jira = t.now() - 1000;
       let listed = false;
       const refreshed = t.svc.refresh('popup'); // sources.refresh, sent as the popup opens
-      const listing = listAll(t).then(() => { listed = true; }); // projects.list, behind it on the chain
+      const listing = listAll(t).then(() => {
+        listed = true;
+      }); // projects.list, behind it on the chain
       await vi.waitFor(() => expect(listed).toBe(true));
       expect(t.fetch).not.toHaveBeenCalled();
       release({ ok: false, kind: 'timeout', message: 'GitHub did not respond within 15 s' });
@@ -1663,13 +2376,17 @@ describe('SourceService: #297, a connection in error', () => {
 
     it('right after a timeout, a tab refresh does not ask either: the Projects list does not wait behind one per tab change (#297)', async () => {
       let release!: (r: ApiResult) => void;
-      const hung = new Promise<ApiResult>((res) => { release = res; });
+      const hung = new Promise<ApiResult>((res) => {
+        release = res;
+      });
       const t = setup({ tabs: [prTab(1)], conn: { github: 'error', jira: 'error' }, fetch: () => hung });
       t.errorAt.github = t.now() - 1000;
       t.errorAt.jira = t.now() - 1000;
       let listed = false;
       const refreshed = t.svc.refresh('tabs'); // a tab changed (scheduleSources)
-      const listing = listAll(t).then(() => { listed = true; }); // projects.list, behind it on the chain
+      const listing = listAll(t).then(() => {
+        listed = true;
+      }); // projects.list, behind it on the chain
       await vi.waitFor(() => expect(listed).toBe(true));
       expect(t.fetch).not.toHaveBeenCalled();
       release({ ok: false, kind: 'timeout', message: 'GitHub did not respond within 15 s' });
@@ -1692,8 +2409,14 @@ describe('SourceService: #297, a connection in error', () => {
   });
 
   it('a Jira listing keeps a fresh page reading when the API batch fails (no stale flip, M3-R92)', async () => {
-    const t = setup({ tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')], rules: [issueRule], granted: true, facts: { 1: ticketPage('Done') },
-      levels: { 'rec/issue': 'page' }, fetch: async () => down });
+    const t = setup({
+      tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1')],
+      rules: [issueRule],
+      granted: true,
+      facts: { 1: ticketPage('Done') },
+      levels: { 'rec/issue': 'page' },
+      fetch: async () => down,
+    });
     await t.svc.refresh('alarm');
     expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({ via: 'page', stale: false });
     t.conn.jira = 'error';
@@ -1709,27 +2432,45 @@ describe('SourceService: #297, a connection in error', () => {
 describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
   const T0 = Date.parse('2026-11-02T10:00:00Z');
   const body = (keys: string[]) => ({
-    issues: keys.map((key) => ({ key, fields: { summary: `S ${key}`, issuetype: { name: 'Story', hierarchyLevel: 0 }, parent: { key: 'EPIC-1' } } })),
+    issues: keys.map((key) => ({
+      key,
+      fields: { summary: `S ${key}`, issuetype: { name: 'Story', hierarchyLevel: 0 }, parent: { key: 'EPIC-1' } },
+    })),
   });
   const jql = (req: ApiRequest) => /key in \((.*)\)/.exec(req.query!.jql!)![1]!.split(',');
-  const known = (key: string) => ({ key, url: `https://acme.atlassian.net/browse/${key}`, status: 'To Do', level: 0, parent: { key: 'EPIC-1' }, hierarchyKnown: true });
+  const known = (key: string) => ({
+    key,
+    url: `https://acme.atlassian.net/browse/${key}`,
+    status: 'To Do',
+    level: 0,
+    parent: { key: 'EPIC-1' },
+    hierarchyKnown: true,
+  });
   /** storage.local holding these jira.issue entries of the connection's site, before the service loads. */
   const seeded = (entries: Record<string, Record<string, unknown>>) => {
     const local = memLocal();
-    local.data[SOURCE_CACHE_KEY] = Object.entries(entries).map(([k, e]) =>
-      [`jira|jira.issue|acme.atlassian.net/${k}`, { fetchedAt: T0, via: 'api', final: false, stale: false, usedAt: 0, ...e }]);
+    local.data[SOURCE_CACHE_KEY] = Object.entries(entries).map(([k, e]) => [
+      `jira|jira.issue|acme.atlassian.net/${k}`,
+      { fetchedAt: T0, via: 'api', final: false, stale: false, usedAt: 0, ...e },
+    ]);
     return local;
   };
-  const jiraSetup = (o: Setup = {}) => setup({ fetch: async (_id, req) => ({ ok: true, status: 200, data: body(jql(req)) }), ...o });
+  const jiraSetup = (o: Setup = {}) =>
+    setup({ fetch: async (_id, req) => ({ ok: true, status: 200, data: body(jql(req)) }), ...o });
 
   it('answers from the cache only: a fresh entry with hierarchyKnown, and a stale one, are answered', async () => {
-    const t = jiraSetup({ local: seeded({
-      'ABC-1': { data: known('ABC-1') },
-      'ABC-2': { data: known('ABC-2'), fetchedAt: T0 - 60 * MIN },
-      'ABC-3': { data: known('ABC-3'), stale: true, error: 'server' },
-    }) });
+    const t = jiraSetup({
+      local: seeded({
+        'ABC-1': { data: known('ABC-1') },
+        'ABC-2': { data: known('ABC-2'), fetchedAt: T0 - 60 * MIN },
+        'ABC-3': { data: known('ABC-3'), stale: true, error: 'server' },
+      }),
+    });
     const h = await t.svc.hierarchy();
-    expect(h.jiraIssue('ABC-1')).toMatchObject({ state: 'answered', data: { key: 'ABC-1', parent: { key: 'EPIC-1' } } });
+    expect(h.jiraIssue('ABC-1')).toMatchObject({
+      state: 'answered',
+      data: { key: 'ABC-1', parent: { key: 'EPIC-1' } },
+    });
     expect(h.jiraIssue('ABC-2')).toMatchObject({ state: 'answered', data: { key: 'ABC-2' } });
     expect(h.jiraIssue('ABC-3')).toMatchObject({ state: 'answered', data: { key: 'ABC-3' } });
     // R3-REPARENT: the stale ones are flagged for a refetch, the fresh one is not.
@@ -1740,7 +2481,7 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
     expect(t.fetch).not.toHaveBeenCalled();
   });
 
-  it('EG-R93: answeredPrefixes are those of the keys answered with hierarchy data on the connection\'s site', async () => {
+  it("EG-R93: answeredPrefixes are those of the keys answered with hierarchy data on the connection's site", async () => {
     const noHierarchy: Record<string, unknown> = known('OLD-1');
     delete noHierarchy.hierarchyKnown;
     const local = seeded({
@@ -1749,7 +2490,10 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
       'OLD-1': { data: noHierarchy }, // an older build's entry: no answer
       'KAFKA-1234': { via: 'none', error: 'not-found' }, // Jira doesn't have it
     });
-    (local.data[SOURCE_CACHE_KEY] as unknown[]).push(['jira|jira.issue|other.atlassian.net/OTHER-1', { data: known('OTHER-1'), fetchedAt: T0, via: 'api', final: false, stale: false, usedAt: 0 }]);
+    (local.data[SOURCE_CACHE_KEY] as unknown[]).push([
+      'jira|jira.issue|other.atlassian.net/OTHER-1',
+      { data: known('OTHER-1'), fetchedAt: T0, via: 'api', final: false, stale: false, usedAt: 0 },
+    ]);
     const t = jiraSetup({ local });
     expect(new Set((await t.svc.hierarchy()).answeredPrefixes())).toEqual(new Set(['WEB', 'PLAT']));
     expect(t.fetch).not.toHaveBeenCalled();
@@ -1758,11 +2502,16 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
   it('Review Focus 3: an api entry without hierarchyKnown and a fresh page reading are pending, and both are fetched in one request', async () => {
     const old: Record<string, unknown> = known('ABC-4');
     delete old.hierarchyKnown;
-    const t = jiraSetup({ local: seeded({
-      'ABC-4': { data: old }, // an older build's answer, fresh
-      'ABC-5': { data: { key: 'ABC-5', url: 'https://acme.atlassian.net/browse/ABC-5', status: 'To Do' }, via: 'page' },
-      'ABC-1': { data: known('ABC-1') }, // fresh with hierarchy: not fetched
-    }) });
+    const t = jiraSetup({
+      local: seeded({
+        'ABC-4': { data: old }, // an older build's answer, fresh
+        'ABC-5': {
+          data: { key: 'ABC-5', url: 'https://acme.atlassian.net/browse/ABC-5', status: 'To Do' },
+          via: 'page',
+        },
+        'ABC-1': { data: known('ABC-1') }, // fresh with hierarchy: not fetched
+      }),
+    });
     const h = await t.svc.hierarchy();
     expect(h.jiraIssue('ABC-4')).toEqual({ state: 'pending' });
     expect(h.jiraIssue('ABC-5')).toEqual({ state: 'pending' });
@@ -1772,7 +2521,10 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
     expect(req.query!.fields!.split(',')).toContain('parent');
     expect(jql(req).sort()).toEqual(['ABC-4', 'ABC-5']);
     const after = await t.svc.hierarchy();
-    expect(after.jiraIssue('ABC-4')).toMatchObject({ state: 'answered', data: { hierarchyKnown: true, parent: { key: 'EPIC-1' } } });
+    expect(after.jiraIssue('ABC-4')).toMatchObject({
+      state: 'answered',
+      data: { hierarchyKnown: true, parent: { key: 'EPIC-1' } },
+    });
     expect(after.jiraIssue('ABC-5')).toMatchObject({ state: 'answered', data: { hierarchyKnown: true, level: 0 } });
   });
 
@@ -1790,7 +2542,9 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
   });
 
   it('queueHierarchy refetches an answered entry once it is due, and leaves a fresh one', async () => {
-    const t = jiraSetup({ local: seeded({ 'ABC-1': { data: known('ABC-1') }, 'ABC-2': { data: known('ABC-2'), fetchedAt: T0 - 60 * MIN } }) });
+    const t = jiraSetup({
+      local: seeded({ 'ABC-1': { data: known('ABC-1') }, 'ABC-2': { data: known('ABC-2'), fetchedAt: T0 - 60 * MIN } }),
+    });
     await t.svc.queueHierarchy(['ABC-1', 'ABC-2']);
     expect(t.fetch).toHaveBeenCalledTimes(1);
     expect(jql(t.fetch.mock.calls[0]![1])).toEqual(['ABC-2']);
@@ -1800,15 +2554,31 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
     const page = (s: string) => ({ texts: [], extracts: { 'adapter:jira.issuePage.status': s }, formEdited: false });
     const t = jiraSetup({
       tabs: [tab(1, 'https://acme.atlassian.net/browse/ABC-1'), tab(2, 'https://acme.atlassian.net/browse/EPIC-1')],
-      rules: [issueRule], granted: true, facts: { 1: page('Done'), 2: page('In Progress') },
-      local: seeded({ 'ABC-1': { data: known('ABC-1') }, 'EPIC-1': { data: { key: 'EPIC-1', url: 'https://acme.atlassian.net/browse/EPIC-1', status: 'To Do', level: 1, hierarchyKnown: true } } }),
+      rules: [issueRule],
+      granted: true,
+      facts: { 1: page('Done'), 2: page('In Progress') },
+      local: seeded({
+        'ABC-1': { data: known('ABC-1') },
+        'EPIC-1': {
+          data: {
+            key: 'EPIC-1',
+            url: 'https://acme.atlassian.net/browse/EPIC-1',
+            status: 'To Do',
+            level: 1,
+            hierarchyKnown: true,
+          },
+        },
+      }),
     });
     t.advance(60 * MIN);
     t.conn.jira = 'needs-reauth';
     await t.svc.refresh('alarm');
     expect(stateOf(t.svc, 1, 'rec/issue')).toMatchObject({ via: 'page', data: { status: 'Done' } });
     const h = await t.svc.hierarchy();
-    expect(h.jiraIssue('ABC-1')).toMatchObject({ state: 'answered', data: { status: 'Done', level: 0, parent: { key: 'EPIC-1' }, hierarchyKnown: true } });
+    expect(h.jiraIssue('ABC-1')).toMatchObject({
+      state: 'answered',
+      data: { status: 'Done', level: 0, parent: { key: 'EPIC-1' }, hierarchyKnown: true },
+    });
     expect(h.hasTree('EPIC-1')).toBe(true); // the card still reads the epic's cached tree (t8-r3 I1)
     expect(t.fetch).not.toHaveBeenCalled();
   });
@@ -1840,8 +2610,14 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
   });
 
   it('Revision 4: not set up is failed; needing re-auth is pending (an expired session passes); cached answers stay answered, nothing is sent', async () => {
-    for (const [state, missing] of [['not-configured', 'failed'], ['needs-reauth', 'pending']] as const) {
-      const t = jiraSetup({ conn: { jira: state }, local: seeded({ 'ABC-1': { data: known('ABC-1'), fetchedAt: T0 - 60 * MIN } }) });
+    for (const [state, missing] of [
+      ['not-configured', 'failed'],
+      ['needs-reauth', 'pending'],
+    ] as const) {
+      const t = jiraSetup({
+        conn: { jira: state },
+        local: seeded({ 'ABC-1': { data: known('ABC-1'), fetchedAt: T0 - 60 * MIN } }),
+      });
       const h = await t.svc.hierarchy();
       expect(h.jiraIssue('ABC-1')).toMatchObject({ state: 'answered' });
       expect(h.jiraIssue('ABC-2')).toEqual({ state: missing });
@@ -1900,7 +2676,10 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
         expect(n).toBeGreaterThan(0);
         const h = await t.svc.hierarchy();
         expect(h.jiraIssue('ABC-1')).toEqual({ state: 'pending' });
-        expect(walk({ kind: 'jira-key', id: 'ABC-1' }, { rootKind: 'jira-key', data: h })).toEqual({ pending: true, need: ['ABC-1'] });
+        expect(walk({ kind: 'jira-key', id: 'ABC-1' }, { rootKind: 'jira-key', data: h })).toEqual({
+          pending: true,
+          need: ['ABC-1'],
+        });
         expect(await t.svc.queueHierarchy(['ABC-1'])).toBe(false); // backing off: nothing sent, so no re-plan loop
         expect(t.fetch).toHaveBeenCalledTimes(n);
       });
@@ -1920,18 +2699,38 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
 
     it('a ticket Jira says does not exist (or cannot be seen) is an answer with no parent: Root(K) = K, no wait', async () => {
       // ABC-1 answers in the same request, so the missing ABC-404 is a real "not found" (M3-R100), not a lost session.
-      const t = jiraSetup({ fetch: async (_id, req) => ({ ok: true, status: 200, data: body(jql(req).filter((k) => k !== 'ABC-404')) }) });
+      const t = jiraSetup({
+        fetch: async (_id, req) => ({ ok: true, status: 200, data: body(jql(req).filter((k) => k !== 'ABC-404')) }),
+      });
       await t.svc.queueHierarchy(['ABC-1', 'ABC-404']);
       const h = await t.svc.hierarchy();
-      expect(h.jiraIssue('ABC-404')).toMatchObject({ state: 'answered', data: { key: 'ABC-404', hierarchyKnown: true } });
+      expect(h.jiraIssue('ABC-404')).toMatchObject({
+        state: 'answered',
+        data: { key: 'ABC-404', hierarchyKnown: true },
+      });
       expect(h.jiraIssue('ABC-404')).not.toHaveProperty('data.parent');
-      expect(walk({ kind: 'jira-key', id: 'ABC-404' }, { rootKind: 'jira-key', data: h })).toMatchObject({ root: { id: 'ABC-404' } });
+      expect(walk({ kind: 'jira-key', id: 'ABC-404' }, { rootKind: 'jira-key', data: h })).toMatchObject({
+        root: { id: 'ABC-404' },
+      });
     });
   });
 
   describe('Revision 4 wake-ups: a waiting tab re-plans when its answer can come, with no timer', () => {
-    const subtask = { key: 'ABC-8', url: 'https://acme.atlassian.net/browse/ABC-8', level: -1, parent: { key: 'ABC-6', level: 0 }, hierarchyKnown: true };
-    const story = { key: 'ABC-6', fields: { summary: 'Story', issuetype: { hierarchyLevel: 0 }, parent: { key: 'EPIC-1', fields: { summary: 'Epic', issuetype: { hierarchyLevel: 1 } } } } };
+    const subtask = {
+      key: 'ABC-8',
+      url: 'https://acme.atlassian.net/browse/ABC-8',
+      level: -1,
+      parent: { key: 'ABC-6', level: 0 },
+      hierarchyKnown: true,
+    };
+    const story = {
+      key: 'ABC-6',
+      fields: {
+        summary: 'Story',
+        issuetype: { hierarchyLevel: 0 },
+        parent: { key: 'EPIC-1', fields: { summary: 'Epic', issuetype: { hierarchyLevel: 1 } } },
+      },
+    };
     const ok: ApiResult = { ok: true, status: 200, data: { issues: [story] } };
     /** Jira answers the ABC-6 lookup with `s.res` while it is set, else with ABC-6. ABC-8 (the open subtask) is cached. */
     const jira = () => {
@@ -1939,7 +2738,8 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
       const t = setup({ local: seeded({ 'ABC-8': { data: subtask } }), fetch: async () => s.res ?? ok });
       return { t, s };
     };
-    const asked = (t: ReturnType<typeof setup>) => t.fetch.mock.calls.filter(([, r]) => (r.query?.jql ?? '').includes('ABC-6')).length;
+    const asked = (t: ReturnType<typeof setup>) =>
+      t.fetch.mock.calls.filter(([, r]) => (r.query?.jql ?? '').includes('ABC-6')).length;
     /**
      * One live pass as the engine runs it (projects/roll-up.ts): walk ABC-8 over the cache and queue the walk's keys.
      * `sent`: afterPass re-plans (reconciler.schedule('sourceUpdated')).
@@ -1998,17 +2798,24 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
   });
 
   describe('EG-R88: a key Jira answers without, while /myself says the session is fine, is an answer with no parent', () => {
-    const me = (search: (req: ApiRequest) => ApiResult, myself: ApiResult = { ok: true, status: 200, data: { accountId: 'me' } }) =>
-      setup({ fetch: async (_id, req) => (req.path.includes('myself') ? myself : search(req)) });
+    const me = (
+      search: (req: ApiRequest) => ApiResult,
+      myself: ApiResult = { ok: true, status: 200, data: { accountId: 'me' } },
+    ) => setup({ fetch: async (_id, req) => (req.path.includes('myself') ? myself : search(req)) });
     const empty = (): ApiResult => ({ ok: true, status: 200, data: { issues: [] } });
 
     it('a lone deleted or hidden ticket: Root(K) = K at once, one search and one /myself', async () => {
       const t = me(empty);
       await t.svc.queueHierarchy(['ABC-404']);
       const h = await t.svc.hierarchy();
-      expect(h.jiraIssue('ABC-404')).toMatchObject({ state: 'answered', data: { key: 'ABC-404', hierarchyKnown: true } });
+      expect(h.jiraIssue('ABC-404')).toMatchObject({
+        state: 'answered',
+        data: { key: 'ABC-404', hierarchyKnown: true },
+      });
       expect(h.jiraIssue('ABC-404')).not.toHaveProperty('data.parent');
-      expect(walk({ kind: 'jira-key', id: 'ABC-404' }, { rootKind: 'jira-key', data: h })).toMatchObject({ root: { id: 'ABC-404' } });
+      expect(walk({ kind: 'jira-key', id: 'ABC-404' }, { rootKind: 'jira-key', data: h })).toMatchObject({
+        root: { id: 'ABC-404' },
+      });
       expect(t.fetch.mock.calls.map(([, r]) => r.path)).toEqual(['/rest/api/3/search/jql', '/rest/api/3/myself']);
     });
 
@@ -2016,7 +2823,8 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
       const t = me(empty);
       await t.svc.queueHierarchy(['ABC-404', 'ABC-405']);
       const h = await t.svc.hierarchy();
-      for (const k of ['ABC-404', 'ABC-405']) expect(h.jiraIssue(k)).toMatchObject({ state: 'answered', data: { key: k, hierarchyKnown: true } });
+      for (const k of ['ABC-404', 'ABC-405'])
+        expect(h.jiraIssue(k)).toMatchObject({ state: 'answered', data: { key: k, hierarchyKnown: true } });
     });
 
     it('an expired session (/myself 401) or no /myself answer (network) still waits: pending, never Root(K) = K', async () => {
@@ -2035,23 +2843,76 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
     const site = 'acme.atlassian.net';
     /** Jira now: ABC-8 (subtask) → ABC-6 (story) → EPIC-2 (ABC-6 was moved from EPIC-1). */
     const now: Record<string, unknown> = {
-      'ABC-8': { key: 'ABC-8', fields: { summary: 'Sub', issuetype: { hierarchyLevel: -1 }, parent: { key: 'ABC-6', fields: { summary: 'Story', issuetype: { hierarchyLevel: 0 } } } } },
-      'ABC-6': { key: 'ABC-6', fields: { summary: 'Story', issuetype: { hierarchyLevel: 0 }, parent: { key: 'EPIC-2', fields: { summary: 'Epic two', issuetype: { hierarchyLevel: 1 } } } } },
+      'ABC-8': {
+        key: 'ABC-8',
+        fields: {
+          summary: 'Sub',
+          issuetype: { hierarchyLevel: -1 },
+          parent: { key: 'ABC-6', fields: { summary: 'Story', issuetype: { hierarchyLevel: 0 } } },
+        },
+      },
+      'ABC-6': {
+        key: 'ABC-6',
+        fields: {
+          summary: 'Story',
+          issuetype: { hierarchyLevel: 0 },
+          parent: { key: 'EPIC-2', fields: { summary: 'Epic two', issuetype: { hierarchyLevel: 1 } } },
+        },
+      },
     };
     const jqlKeys = (req: ApiRequest) => /key in \((.*)\)/.exec(req.query?.jql ?? '')?.[1]?.split(',') ?? [];
-    const asked = (t: ReturnType<typeof setup>, k: string) => t.fetch.mock.calls.filter(([, r]) => jqlKeys(r).includes(k)).length;
+    const asked = (t: ReturnType<typeof setup>, k: string) =>
+      t.fetch.mock.calls.filter(([, r]) => jqlKeys(r).includes(k)).length;
 
     it('the sources alarm refreshes the open subtask, and a pass walks and queues; the story is asked again and the root becomes EPIC-2', async () => {
       const local = memLocal();
       local.data[SOURCE_CACHE_KEY] = [
-        [`jira|jira.issue|${site}/ABC-8`, { fetchedAt: T0, via: 'api', final: false, stale: false, usedAt: 0,
-          data: { key: 'ABC-8', url: `https://${site}/browse/ABC-8`, level: -1, parent: { key: 'ABC-6', level: 0 }, hierarchyKnown: true } }],
+        [
+          `jira|jira.issue|${site}/ABC-8`,
+          {
+            fetchedAt: T0,
+            via: 'api',
+            final: false,
+            stale: false,
+            usedAt: 0,
+            data: {
+              key: 'ABC-8',
+              url: `https://${site}/browse/ABC-8`,
+              level: -1,
+              parent: { key: 'ABC-6', level: 0 },
+              hierarchyKnown: true,
+            },
+          },
+        ],
         // Cached when ABC-6 was still under EPIC-1.
-        [`jira|jira.issue|${site}/ABC-6`, { fetchedAt: T0, via: 'api', final: false, stale: false, usedAt: 0,
-          data: { key: 'ABC-6', url: `https://${site}/browse/ABC-6`, level: 0, parent: { key: 'EPIC-1', summary: 'Epic one', level: 1 }, hierarchyKnown: true } }],
+        [
+          `jira|jira.issue|${site}/ABC-6`,
+          {
+            fetchedAt: T0,
+            via: 'api',
+            final: false,
+            stale: false,
+            usedAt: 0,
+            data: {
+              key: 'ABC-6',
+              url: `https://${site}/browse/ABC-6`,
+              level: 0,
+              parent: { key: 'EPIC-1', summary: 'Epic one', level: 1 },
+              hierarchyKnown: true,
+            },
+          },
+        ],
       ];
-      const t = setup({ local, tabs: [tab(1, `https://${site}/browse/ABC-8`)], rules: [issueRule],
-        fetch: async (_id, req) => ({ ok: true, status: 200, data: { issues: jqlKeys(req).flatMap((k) => (now[k] ? [now[k]] : [])) } }) });
+      const t = setup({
+        local,
+        tabs: [tab(1, `https://${site}/browse/ABC-8`)],
+        rules: [issueRule],
+        fetch: async (_id, req) => ({
+          ok: true,
+          status: 200,
+          data: { issues: jqlKeys(req).flatMap((k) => (now[k] ? [now[k]] : [])) },
+        }),
+      });
       const pass = async () => {
         const w = walk({ kind: 'jira-key', id: 'ABC-8' }, { rootKind: 'jira-key', data: await t.svc.hierarchy() });
         await t.svc.queueHierarchy(('need' in w && w.need) || []);
@@ -2060,7 +2921,10 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
       t.advance(60 * MIN); // an hour later: every entry is past its 5 min TTL
       await t.svc.refresh('alarm'); // the regular status refresh of open tabs
       expect(asked(t, 'ABC-8')).toBe(1); // the open subtask's own entry is refreshed
-      for (let i = 0; i < 3; i++) { await pass(); t.advance(MIN); }
+      for (let i = 0; i < 3; i++) {
+        await pass();
+        t.advance(MIN);
+      }
       expect(asked(t, 'ABC-6')).toBeGreaterThan(0);
       expect(await pass()).toMatchObject({ root: { id: 'EPIC-2' } });
       // No loop: once refetched, the walk names nothing until the next TTL.
@@ -2071,9 +2935,29 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
 
     it('a failed refetch of a stale step keeps its answer and is not named again within the back-off (no loop)', async () => {
       const local = memLocal();
-      local.data[SOURCE_CACHE_KEY] = [[`jira|jira.issue|${site}/ABC-6`, { fetchedAt: T0 - 60 * MIN, via: 'api', final: false, stale: false, usedAt: 0,
-        data: { key: 'ABC-6', url: `https://${site}/browse/ABC-6`, level: 0, parent: { key: 'EPIC-1', level: 1 }, hierarchyKnown: true } }]];
-      const t = setup({ local, fetch: async () => ({ ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult) });
+      local.data[SOURCE_CACHE_KEY] = [
+        [
+          `jira|jira.issue|${site}/ABC-6`,
+          {
+            fetchedAt: T0 - 60 * MIN,
+            via: 'api',
+            final: false,
+            stale: false,
+            usedAt: 0,
+            data: {
+              key: 'ABC-6',
+              url: `https://${site}/browse/ABC-6`,
+              level: 0,
+              parent: { key: 'EPIC-1', level: 1 },
+              hierarchyKnown: true,
+            },
+          },
+        ],
+      ];
+      const t = setup({
+        local,
+        fetch: async () => ({ ok: false, status: 500, kind: 'server', message: 'boom' }) as ApiResult,
+      });
       const w1 = walk({ kind: 'jira-key', id: 'ABC-6' }, { rootKind: 'jira-key', data: await t.svc.hierarchy() });
       expect(w1).toMatchObject({ root: { id: 'EPIC-1' }, need: ['ABC-6'] });
       await t.svc.queueHierarchy(['ABC-6']);
@@ -2089,7 +2973,12 @@ describe('SourceService: Jira hierarchy lookups (epic grouping)', () => {
 describe('SourceService: epic tree (#324)', () => {
   const site = 'acme.atlassian.net';
   const issue = (key: string, cat: 'new' | 'indeterminate' | 'done' = 'new', lvl = 0) => ({
-    key, fields: { summary: `S ${key}`, status: { name: cat, statusCategory: { key: cat } }, issuetype: { hierarchyLevel: lvl } },
+    key,
+    fields: {
+      summary: `S ${key}`,
+      status: { name: cat, statusCategory: { key: cat } },
+      issuetype: { hierarchyLevel: lvl },
+    },
   });
   const stories = Array.from({ length: 60 }, (_, i) => `ST-${i + 1}`);
   /** EPIC-1: 60 stories; ST-1 has a done subtask, ST-55 an open one. */
@@ -2103,20 +2992,33 @@ describe('SourceService: epic tree (#324)', () => {
     return /^parent = (\S+)$/.exec(jql)?.[1]?.split(',') ?? /^parent in \((.*)\)$/.exec(jql)![1]!.split(',');
   };
   /** A /search/jql that pages 40 issues at a time (`nextPageToken`: the offset). */
-  const jiraTree = (tree: Record<string, ReturnType<typeof issue>[]>) => async (_id: string, req: ApiRequest): Promise<ApiResult> => {
-    const all = [...(/^key = (\S+) OR /.test(req.query!.jql!) ? [issue(/^key = (\S+)/.exec(req.query!.jql!)![1]!, 'new', 1)] : []), ...parentsOf(req).flatMap((p) => tree[p] ?? [])];
-    const from = Number(req.query!.nextPageToken ?? 0);
-    const last = from + 40 >= all.length;
-    return { ok: true, status: 200, data: { issues: all.slice(from, from + 40), isLast: last, ...(!last && { nextPageToken: String(from + 40) }) } };
-  };
+  const jiraTree =
+    (tree: Record<string, ReturnType<typeof issue>[]>) =>
+    async (_id: string, req: ApiRequest): Promise<ApiResult> => {
+      const all = [
+        ...(/^key = (\S+) OR /.test(req.query!.jql!)
+          ? [issue(/^key = (\S+)/.exec(req.query!.jql!)![1]!, 'new', 1)]
+          : []),
+        ...parentsOf(req).flatMap((p) => tree[p] ?? []),
+      ];
+      const from = Number(req.query!.nextPageToken ?? 0);
+      const last = from + 40 >= all.length;
+      return {
+        ok: true,
+        status: 200,
+        data: { issues: all.slice(from, from + 40), isLast: last, ...(!last && { nextPageToken: String(from + 40) }) },
+      };
+    };
 
-  it('pages the epic\'s children, then asks their children 50 parents a query (60 stories: two `parent in` requests)', async () => {
+  it("pages the epic's children, then asks their children 50 parents a query (60 stories: two `parent in` requests)", async () => {
     const t = setup({ fetch: jiraTree(TREE) });
     const tree = await t.svc.treeOf('EPIC-1');
     const reqs = t.fetch.mock.calls.map(([, r]) => r);
     expect(reqs.map((r) => r.query!.jql)).toEqual([
-      'key = EPIC-1 OR parent = EPIC-1', 'key = EPIC-1 OR parent = EPIC-1',
-      `parent in (${stories.slice(0, 50).join(',')})`, `parent in (${stories.slice(50).join(',')})`,
+      'key = EPIC-1 OR parent = EPIC-1',
+      'key = EPIC-1 OR parent = EPIC-1',
+      `parent in (${stories.slice(0, 50).join(',')})`,
+      `parent in (${stories.slice(50).join(',')})`,
     ]);
     expect(reqs.map((r) => r.query!.nextPageToken)).toEqual([undefined, '40', undefined, undefined]);
     // A listing's lookup, as SourceService.issues: in the foreground, no background budget asked.
@@ -2150,7 +3052,10 @@ describe('SourceService: epic tree (#324)', () => {
   it('a failed fetch: undefined with no tree known, then backs off; a known tree stays, marked stale', async () => {
     let fail = true;
     const ok = jiraTree(TREE);
-    const t = setup({ fetch: async (id, req) => (fail ? { ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult : ok(id, req)) });
+    const t = setup({
+      fetch: async (id, req) =>
+        fail ? ({ ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult) : ok(id, req),
+    });
     expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
     expect(t.fetch).toHaveBeenCalledTimes(1);
     expect(await t.svc.treeOf('EPIC-1')).toBeUndefined(); // backing off (#190): not asked again
@@ -2166,7 +3071,12 @@ describe('SourceService: epic tree (#324)', () => {
 
   it('a failure on a later page fails the whole fetch: no half tree is cached', async () => {
     const ok = jiraTree(TREE);
-    const t = setup({ fetch: async (id, req) => (req.query!.jql!.startsWith('parent in') ? { ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult : ok(id, req)) });
+    const t = setup({
+      fetch: async (id, req) =>
+        req.query!.jql!.startsWith('parent in')
+          ? ({ ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult)
+          : ok(id, req),
+    });
     expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
   });
 
@@ -2183,7 +3093,10 @@ describe('SourceService: epic tree (#324)', () => {
     let retryAt = Date.parse('2026-11-02T10:20:00Z'); // 20 min ahead: later than the 15-min back-off
     let limited = true;
     const ok = jiraTree(TREE);
-    const t = setup({ fetch: async (id, req) => (limited ? { ok: false, kind: 'rate-limited', message: 'slow down', retryAt } as ApiResult : ok(id, req)) });
+    const t = setup({
+      fetch: async (id, req) =>
+        limited ? ({ ok: false, kind: 'rate-limited', message: 'slow down', retryAt } as ApiResult) : ok(id, req),
+    });
     expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
     expect(t.fetch).toHaveBeenCalledTimes(1);
     t.advance(16 * MIN); // the back-off is over, the retryAt is not
@@ -2217,7 +3130,10 @@ describe('SourceService: epic tree (#324)', () => {
   it('a network error: a known tree stays and is not asked again within the back-off', async () => {
     let down = false;
     const ok = jiraTree(TREE);
-    const t = setup({ fetch: async (id, req) => (down ? { ok: false, kind: 'network', message: 'offline' } as ApiResult : ok(id, req)) });
+    const t = setup({
+      fetch: async (id, req) =>
+        down ? ({ ok: false, kind: 'network', message: 'offline' } as ApiResult) : ok(id, req),
+    });
     const tree = await t.svc.treeOf('EPIC-1');
     t.advance(15 * MIN);
     down = true;
@@ -2228,8 +3144,16 @@ describe('SourceService: epic tree (#324)', () => {
   });
 
   it('reads at most TREE_PAGE_CAP pages, even from a server that never ends its paging', async () => {
-    const t = setup({ fetch: async () => ({ ok: true, status: 200, data: { issues: [issue('ST-1')], isLast: false, nextPageToken: 'again' } }) });
-    expect(await t.svc.treeOf('EPIC-1')).toEqual([{ key: 'ST-1', url: `https://${site}/browse/ST-1`, statusCategory: 'new' }]);
+    const t = setup({
+      fetch: async () => ({
+        ok: true,
+        status: 200,
+        data: { issues: [issue('ST-1')], isLast: false, nextPageToken: 'again' },
+      }),
+    });
+    expect(await t.svc.treeOf('EPIC-1')).toEqual([
+      { key: 'ST-1', url: `https://${site}/browse/ST-1`, statusCategory: 'new' },
+    ]);
     expect(t.fetch).toHaveBeenCalledTimes(TREE_PAGE_CAP);
   });
 
@@ -2237,8 +3161,12 @@ describe('SourceService: epic tree (#324)', () => {
     let anonymous = false;
     const ok = jiraTree(TREE);
     const t = setup({
-      fetch: async (id, req) => (req.path === '/rest/api/3/myself' ? { ok: false, kind: 'unauthorized', status: 401, message: 'Sign in to Jira again' } as ApiResult
-        : anonymous ? { ok: true, status: 200, data: { issues: [], isLast: true } } : ok(id, req)),
+      fetch: async (id, req) =>
+        req.path === '/rest/api/3/myself'
+          ? ({ ok: false, kind: 'unauthorized', status: 401, message: 'Sign in to Jira again' } as ApiResult)
+          : anonymous
+            ? { ok: true, status: 200, data: { issues: [], isLast: true } }
+            : ok(id, req),
     });
     const tree = await t.svc.treeOf('EPIC-1');
     expect(tree).toHaveLength(62);
@@ -2251,10 +3179,13 @@ describe('SourceService: epic tree (#324)', () => {
     expect(await t.svc.treeOf('EPIC-1')).toEqual(tree);
   });
 
-  it('P2R2-EMPTYTREE (M1): a failed tree fetch is retried after jira.issue\'s back-off (5 min), not the 15-min tree TTL', async () => {
+  it("P2R2-EMPTYTREE (M1): a failed tree fetch is retried after jira.issue's back-off (5 min), not the 15-min tree TTL", async () => {
     let fail = true;
     const ok = jiraTree(TREE);
-    const t = setup({ fetch: async (id, req) => (fail ? { ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult : ok(id, req)) });
+    const t = setup({
+      fetch: async (id, req) =>
+        fail ? ({ ok: false, status: 500, kind: 'server', message: 'boom' } as ApiResult) : ok(id, req),
+    });
     expect(await t.svc.treeOf('EPIC-1')).toBeUndefined();
     fail = false;
     t.advance(5 * MIN);

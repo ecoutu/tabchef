@@ -17,8 +17,18 @@
   import type { ViewRow, ViewSummary } from '../../../engine/views';
   import type { DoneProject } from '../../../core/projects/types';
 
-  let { view, rows, projects = [], syncOn = false, onChange }: {
-    view: ViewSummary; rows: ViewRow[]; projects?: DoneProject[]; syncOn?: boolean; onChange: () => void;
+  let {
+    view,
+    rows,
+    projects = [],
+    syncOn = false,
+    onChange,
+  }: {
+    view: ViewSummary;
+    rows: ViewRow[];
+    projects?: DoneProject[];
+    syncOn?: boolean;
+    onChange: () => void;
   } = $props();
   let error = $state('');
   let status = $state('');
@@ -26,25 +36,36 @@
   let toast = $state<Toast | undefined>(undefined);
   const done = $derived(buildDoneRows(projects));
   const projectActions = createProjectActions({
-    reload: async () => { onChange(); },
-    setError: (e) => { error = e; },
+    reload: async () => {
+      onChange();
+    },
+    setError: (e) => {
+      error = e;
+    },
     getToast: () => toast,
-    setToast: (t) => { toast = t; },
+    setToast: (t) => {
+      toast = t;
+    },
   });
 
   const can = (a: ViewSummary['actions'][number]): boolean => view.actions.includes(a);
   /** Rows split into runs of the same `group` (rows arrive grouped and sorted). */
-  const groups = $derived(rows.reduce<{ name?: string; rows: ViewRow[] }[]>((out, r) => {
-    const last = out[out.length - 1];
-    if (last && last.name === r.group) last.rows.push(r);
-    else out.push({ ...(r.group !== undefined && { name: r.group }), rows: [r] });
-    return out;
-  }, []));
+  const groups = $derived(
+    rows.reduce<{ name?: string; rows: ViewRow[] }[]>((out, r) => {
+      const last = out[out.length - 1];
+      if (last && last.name === r.group) last.rows.push(r);
+      else out.push({ ...(r.group !== undefined && { name: r.group }), rows: [r] });
+      return out;
+    }, []),
+  );
 
   /** Runs a request; shows a one-line error on failure, refreshes on success. */
   async function act(run: () => Promise<{ ok: boolean; error?: string; data?: unknown }>): Promise<void> {
     const r = await run();
-    if (!r.ok) { error = r.error ?? 'Something went wrong'; return; }
+    if (!r.ok) {
+      error = r.error ?? 'Something went wrong';
+      return;
+    }
     error = '';
     const skipped = (r.data as { skipped?: unknown } | null | undefined)?.skipped;
     status = typeof skipped === 'number' && skipped > 0 ? `${skipped} skipped` : '';
@@ -55,9 +76,11 @@
   const close = (r: ViewRow) => act(() => send({ type: 'view.close', viewId: view.id, tabId: r.tabId, url: r.url }));
   const keep = (r: ViewRow) => act(() => send({ type: 'view.keep', viewId: view.id, tabId: r.tabId, url: r.url }));
   // One request: the worker skips (and counts) pinned, locked and protected tabs (M3-R76).
-  const closeAll = () => act(() => send({ type: 'view.close', viewId: view.id, tabs: rows.map((r) => ({ tabId: r.tabId, url: r.url })) }));
+  const closeAll = () =>
+    act(() => send({ type: 'view.close', viewId: view.id, tabs: rows.map((r) => ({ tabId: r.tabId, url: r.url })) }));
   /** The row's source state (e.g. merged), shown as a pill. */
-  const stateOf = (r: ViewRow): string | undefined => (typeof r.source?.state === 'string' ? r.source.state : undefined);
+  const stateOf = (r: ViewRow): string | undefined =>
+    typeof r.source?.state === 'string' ? r.source.state : undefined;
 
   async function connect(): Promise<void> {
     try {
@@ -68,9 +91,14 @@
   }
   /** The permission request is the handler's first statement (user gesture), before any await. */
   function allow(lock: NonNullable<ViewSummary['locked']>): void {
-    requestNeeds({ origins: lock.origins, permissions: lock.permissions }).then((granted) => { if (granted) onChange(); }, (e: unknown) => {
-      error = e instanceof Error ? e.message : String(e);
-    });
+    requestNeeds({ origins: lock.origins, permissions: lock.permissions }).then(
+      (granted) => {
+        if (granted) onChange();
+      },
+      (e: unknown) => {
+        error = e instanceof Error ? e.message : String(e);
+      },
+    );
   }
 </script>
 
@@ -99,7 +127,9 @@
     {@const t = toast}
     <p class="toast" role="status">
       {t.text}
-      {#if t.ids.length > 0}<button type="button" class="act" onclick={() => projectActions.undo(t.ids)}>Undo</button>{/if}
+      {#if t.ids.length > 0}<button type="button" class="act" onclick={() => projectActions.undo(t.ids)}>
+          Undo
+        </button>{/if}
     </p>
   {/if}
   {#if done.length > 0}
@@ -115,9 +145,27 @@
             {#if d.status}<span class={`status tone-${d.status.tone}`}>{d.status.label}</span>{/if}
             <span class="count">{d.tabCount} {d.tabCount === 1 ? 'tab' : 'tabs'}</span>
             <span class="project-actions">
-              <button type="button" class="act" aria-label={`Close group ${d.title}`} onclick={() => projectActions.closeGroup(d.id)}>Close group</button>
-              <button type="button" class="act" aria-label={`Close and archive ${d.title}`} onclick={() => projectActions.closeAndArchive(d.id)}>Close and archive</button>
-              <button type="button" class="act" aria-label={`${keepLabel} ${d.title}`} onclick={() => projectActions.keepDone(d.id)}>{keepLabel}</button>
+              <button
+                type="button"
+                class="act"
+                aria-label={`Close group ${d.title}`}
+                onclick={() => projectActions.closeGroup(d.id)}>
+                Close group
+              </button>
+              <button
+                type="button"
+                class="act"
+                aria-label={`Close and archive ${d.title}`}
+                onclick={() => projectActions.closeAndArchive(d.id)}>
+                Close and archive
+              </button>
+              <button
+                type="button"
+                class="act"
+                aria-label={`${keepLabel} ${d.title}`}
+                onclick={() => projectActions.keepDone(d.id)}>
+                {keepLabel}
+              </button>
             </span>
           </div>
         </li>
@@ -144,7 +192,10 @@
             {/if}
             {#if r.reason}<span class="reason">{r.reason}</span>{/if}
           </span>
-          <PrPill state={stateOf(r)} stale={r.stale === true} staleLabel="Could not refresh this; it may be out of date" />
+          <PrPill
+            state={stateOf(r)}
+            stale={r.stale === true}
+            staleLabel="Could not refresh this; it may be out of date" />
           {#if can('keep') && r.suggested}
             <button type="button" class="act" aria-label={`Keep ${name}`} onclick={() => keep(r)}>Keep</button>
           {/if}
@@ -162,35 +213,156 @@
 </section>
 
 <style>
-  ul { list-style: none; margin: 0; padding: 0; }
-  .row { display: flex; align-items: center; gap: 8px; padding: 6px 12px; }
-  .row:focus-within, .row:hover { background: var(--hover); }
-  .fav { width: 16px; height: 16px; flex: none; border-radius: 3px; }
-  .fav-ph { background: var(--border); display: inline-block; }
-  .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
-    background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 2px 0; }
-  span.title { cursor: default; }
-  .reason { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .group { font-size: 11px; font-weight: 600; color: var(--muted); margin: 0; padding: 8px 12px 2px; text-transform: none; }
-  button { font: inherit; }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+  }
+  .row:focus-within,
+  .row:hover {
+    background: var(--hover);
+  }
+  .fav {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border-radius: 3px;
+  }
+  .fav-ph {
+    background: var(--border);
+    display: inline-block;
+  }
+  .text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    padding: 2px 0;
+  }
+  span.title {
+    cursor: default;
+  }
+  .reason {
+    color: var(--muted);
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .group {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    margin: 0;
+    padding: 8px 12px 2px;
+    text-transform: none;
+  }
+  button {
+    font: inherit;
+  }
   /* .act: src/ui/tokens.css; .all looks the same. */
-  .all { border: 1px solid var(--border); background: var(--surface); color: inherit; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
-  .all { display: block; width: calc(100% - 24px); margin: 8px 12px; padding: 6px; }
-  .error { color: var(--danger); margin: 6px 12px; font-size: 12px; }
-  .paused { color: var(--muted); margin: 6px 12px; font-size: 12px; }
-  .empty { color: var(--muted); padding: 12px; margin: 0; }
+  .all {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: inherit;
+    border-radius: 6px;
+    padding: 2px 8px;
+    cursor: pointer;
+  }
+  .all {
+    display: block;
+    width: calc(100% - 24px);
+    margin: 8px 12px;
+    padding: 6px;
+  }
+  .error {
+    color: var(--danger);
+    margin: 6px 12px;
+    font-size: 12px;
+  }
+  .paused {
+    color: var(--muted);
+    margin: 6px 12px;
+    font-size: 12px;
+  }
+  .empty {
+    color: var(--muted);
+    padding: 12px;
+    margin: 0;
+  }
   /* A done project (#195): the card header's status pill and tab count; the buttons wrap below when narrow. */
-  .project { flex-wrap: wrap; }
-  .count { color: var(--muted); font-size: 11px; flex: none; }
-  .status { flex: none; font-size: 11px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--border); color: var(--muted); }
-  .tone-progress { color: var(--accent); border-color: var(--accent); }
-  .tone-done { color: var(--ok); border-color: var(--ok); }
-  .project-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-  .toast { display: flex; align-items: center; gap: 8px; margin: 6px 12px; padding: 6px 8px; border-radius: 6px; background: var(--surface); }
-  .toast .act { background: var(--bg); }
-  .locked { padding: 12px; }
-  .locked-text { margin: 0 0 8px; font-weight: 600; }
-  .locked-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .project {
+    flex-wrap: wrap;
+  }
+  .count {
+    color: var(--muted);
+    font-size: 11px;
+    flex: none;
+  }
+  .status {
+    flex: none;
+    font-size: 11px;
+    border-radius: 999px;
+    padding: 1px 8px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .tone-progress {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .tone-done {
+    color: var(--ok);
+    border-color: var(--ok);
+  }
+  .project-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .toast {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 12px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--surface);
+  }
+  .toast .act {
+    background: var(--bg);
+  }
+  .locked {
+    padding: 12px;
+  }
+  .locked-text {
+    margin: 0 0 8px;
+    font-weight: 600;
+  }
+  .locked-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
 </style>

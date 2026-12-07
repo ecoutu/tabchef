@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { lateBound } from '../../../src/entrypoints/background/late';
 
-interface Services { safety: { isPaused: () => boolean }; scheduleBadge: () => void }
+interface Services {
+  safety: { isPaused: () => boolean };
+  scheduleBadge: () => void;
+}
 
 describe('lateBound', () => {
   it('throws an error naming the service when it is read before it is built', () => {
@@ -26,6 +29,8 @@ describe('lateBound', () => {
   it('refuses to build a service twice', () => {
     const late = lateBound<Services>('background service');
     late.scheduleBadge = () => {};
-    expect(() => { late.scheduleBadge = () => {}; }).toThrow('[tabchef] background service "scheduleBadge" was built twice');
+    expect(() => {
+      late.scheduleBadge = () => {};
+    }).toThrow('[tabchef] background service "scheduleBadge" was built twice');
   });
 });

@@ -3,8 +3,16 @@ import { compilePattern, PatternError } from '../match/pattern';
 import { canonicalizers } from './canonicalizers';
 
 const EXEMPT_PROTOCOLS = new Set([
-  'chrome:', 'chrome-extension:', 'about:', 'devtools:', 'view-source:', 'file:',
-  'edge:', 'data:', 'blob:', 'javascript:',
+  'chrome:',
+  'chrome-extension:',
+  'about:',
+  'devtools:',
+  'view-source:',
+  'file:',
+  'edge:',
+  'data:',
+  'blob:',
+  'javascript:',
 ]);
 
 function parse(url: string | undefined): URL | null {

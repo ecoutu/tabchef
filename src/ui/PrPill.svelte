@@ -5,11 +5,36 @@
 </script>
 
 {#if state}<span class={`pill pill-${state}`}>{state}</span>{/if}
-{#if stale}<span class="pr-stale" role="img" title={staleLabel} aria-label={staleLabel}><span class="dot" aria-hidden="true"></span>stale</span>{/if}
+{#if stale}<span class="pr-stale" role="img" title={staleLabel} aria-label={staleLabel}>
+    <span class="dot" aria-hidden="true"></span>stale
+  </span>{/if}
 
 <style>
-  .pill { flex: none; font-size: 11px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--border); color: var(--muted); }
-  .pill-merged { color: var(--accent); border-color: var(--accent); }
-  .pr-stale { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); font-style: italic; }
-  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+  .pill {
+    flex: none;
+    font-size: 11px;
+    border-radius: 999px;
+    padding: 1px 8px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .pill-merged {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .pr-stale {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--muted);
+    font-style: italic;
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
 </style>

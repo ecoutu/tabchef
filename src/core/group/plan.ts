@@ -35,7 +35,11 @@ const urlOf = (t: TabSnap): string => (t.pendingUrl ? t.pendingUrl : t.url);
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** True if `title` could have been rendered from the rule's title template. */
 function templateProduces(template: string, title: string): boolean {
-  const re = new RegExp(`^${parseTemplateLenient(template).map((p) => ('lit' in p ? escapeRe(p.lit) : '[\\s\\S]*')).join('')}$`);
+  const re = new RegExp(
+    `^${parseTemplateLenient(template)
+      .map((p) => ('lit' in p ? escapeRe(p.lit) : '[\\s\\S]*'))
+      .join('')}$`,
+  );
   return re.test(title);
 }
 
@@ -51,9 +55,8 @@ function bucketCompare(ctx: PlanContext, groupTitle: (gid: number) => string | u
   return (a: Bucket, b: Bucket): number => {
     const byRule = cmp(a.match.ruleIndex, b.match.ruleIndex);
     if (byRule) return byRule;
-    const second = a.match.sortGroups === 'alphabetical'
-      ? a.title.localeCompare(b.title)
-      : cmp(createdAt(a), createdAt(b));
+    const second =
+      a.match.sortGroups === 'alphabetical' ? a.title.localeCompare(b.title) : cmp(createdAt(a), createdAt(b));
     if (second) return second;
     const byId = cmp(a.groupId ?? Infinity, b.groupId ?? Infinity);
     if (byId) return byId;
@@ -70,7 +73,10 @@ function planMoves(windowTabs: TabSnap[], desired: number[], fixed: Set<number> 
   const units: { gid: number; size: number }[] = [];
   let pinned = 0;
   for (const t of windowTabs) {
-    if (t.pinned) { pinned++; continue; }
+    if (t.pinned) {
+      pinned++;
+      continue;
+    }
     const last = units[units.length - 1];
     if (t.groupId !== -1 && last?.gid === t.groupId) last.size++;
     else units.push({ gid: t.groupId, size: 1 });
@@ -86,7 +92,8 @@ function planMoves(windowTabs: TabSnap[], desired: number[], fixed: Set<number> 
     const at = units.findIndex((u) => u.gid === gid);
     if (at < 0) continue;
     const [unit] = units.splice(at, 1) as [{ gid: number; size: number }];
-    if (at !== p) ops.push({ kind: 'moveGroup', groupId: gid, index: pinned + units.slice(0, p).reduce((n, u) => n + u.size, 0) });
+    if (at !== p)
+      ops.push({ kind: 'moveGroup', groupId: gid, index: pinned + units.slice(0, p).reduce((n, u) => n + u.size, 0) });
     units.splice(p, 0, unit);
     p++;
   }
@@ -126,7 +133,12 @@ export interface Targets {
  * Whether planTargets holds an evaluated tab: its group outcome needs page facts that are on their way, or it waits for
  * its epic and no group rule ranked before (or with) the candidate it waits on takes it (EG-R97).
  */
-function heldAfterEvaluation(t: TabSnap, needsPage: boolean, evaluated: GroupTarget | null, page?: PageLookup): boolean {
+function heldAfterEvaluation(
+  t: TabSnap,
+  needsPage: boolean,
+  evaluated: GroupTarget | null,
+  page?: PageLookup,
+): boolean {
   if (needsPage && page?.awaiting(t.id)) return true;
   return (evaluated?.ruleIndex ?? Infinity) > (page?.waits?.(t) ?? Infinity);
 }
@@ -144,7 +156,13 @@ function heldAfterEvaluation(t: TabSnap, needsPage: boolean, evaluated: GroupTar
  * The planner treats every rule of `p` as live. The engine plans live ops with liveProgram(p) (dry-run rules fall
  * through, R48) and plans what dry-run rules would do in a separate pass over the full Program (R10, M2 T12).
  */
-export function planTargets(snap: Snapshot, p: Program, ctx: ManagedCtx, now: number = Date.now(), page?: PageLookup): Targets {
+export function planTargets(
+  snap: Snapshot,
+  p: Program,
+  ctx: ManagedCtx,
+  now: number = Date.now(),
+  page?: PageLookup,
+): Targets {
   const normal = new Set(snap.windows.filter((w) => w.type === 'normal').map((w) => w.id));
   const tabs = snap.tabs.filter((t) => normal.has(t.windowId)).sort(byPos);
   const held = new Set<number>();
@@ -156,22 +174,38 @@ export function planTargets(snap: Snapshot, p: Program, ctx: ManagedCtx, now: nu
   const groupTitles = new Map(snap.groups.map((g) => [g.id, g.title]));
   // An override ranked ahead of every group rule wins whatever the page says: neither evaluated nor held (M3-R56).
   // Infinity when no rule has a group action (Math.min of nothing): then every override wins outright.
-  const firstGroupRule = Math.min(...p.rules.filter((r) => r.rule.actions.some((a) => 'group' in a)).map((r) => r.index));
+  const firstGroupRule = Math.min(
+    ...p.rules.filter((r) => r.rule.actions.some((a) => 'group' in a)).map((r) => r.index),
+  );
   for (const t of tabs) {
     if (!baseEligible(t)) continue;
     const override = ctx.overrides?.get(t.id);
     if (override === null) continue;
     let m: GroupMatch | null | undefined = override;
     if (!override || override.ruleIndex >= firstGroupRule) {
-      if (page?.loading?.(t)) { held.add(t.id); continue; }
+      if (page?.loading?.(t)) {
+        held.add(t.id);
+        continue;
+      }
       const opener = t.openerTabId !== undefined ? byId.get(t.openerTabId) : undefined;
       const groupTitle = t.groupId !== -1 ? groupTitles.get(t.groupId) : undefined;
       const pf = page?.get(t.id);
       const source = page?.source?.(t.id, urlOf(t));
-      const { target: evaluated, needsPage } = evaluateGroup(t, p, {
-        ...(opener && { opener }), ...(groupTitle !== undefined && { groupTitle }), ...(pf && { page: pf }), ...(source && { source }),
-      }, now);
-      if (heldAfterEvaluation(t, needsPage, evaluated, page)) { held.add(t.id); continue; }
+      const { target: evaluated, needsPage } = evaluateGroup(
+        t,
+        p,
+        {
+          ...(opener && { opener }),
+          ...(groupTitle !== undefined && { groupTitle }),
+          ...(pf && { page: pf }),
+          ...(source && { source }),
+        },
+        now,
+      );
+      if (heldAfterEvaluation(t, needsPage, evaluated, page)) {
+        held.add(t.id);
+        continue;
+      }
       m = override && (!evaluated || override.ruleIndex < evaluated.ruleIndex) ? override : evaluated;
     }
     if (!m) continue;
@@ -180,9 +214,13 @@ export function planTargets(snap: Snapshot, p: Program, ctx: ManagedCtx, now: nu
     if (!prev || m.ruleIndex < prev.ruleIndex) titleMatch.set(m.title, m);
   }
   // Untitled groups are always the user's (Tabchef never renders an empty title).
-  const managed = new Set(snap.groups
-    .filter((g) => normal.has(g.windowId) && g.title !== '' && (ctx.managedTitles.has(g.title) || titleMatch.has(g.title)))
-    .map((g) => g.id));
+  const managed = new Set(
+    snap.groups
+      .filter(
+        (g) => normal.has(g.windowId) && g.title !== '' && (ctx.managedTitles.has(g.title) || titleMatch.has(g.title)),
+      )
+      .map((g) => g.id),
+  );
   return { normal, tabs, eligible, matches, titleMatch, managed };
 }
 
@@ -204,8 +242,10 @@ export function managedGroupIds(snap: Snapshot, p: Program, ctx: ManagedCtx, pre
  *   non-strict, so a tab matching neither rule is still strict-ungrouped.
  */
 export function dryRunGroupTabs(snap: Snapshot, p: Program, now: number = Date.now(), page?: PageLookup): number[] {
-  const templates = (dry: boolean) => p.rules.filter((r) => r.dryRun === dry)
-    .flatMap((r) => r.rule.actions.flatMap((a) => ('group' in a ? [a.group.title] : [])));
+  const templates = (dry: boolean) =>
+    p.rules
+      .filter((r) => r.dryRun === dry)
+      .flatMap((r) => r.rule.actions.flatMap((a) => ('group' in a ? [a.group.title] : [])));
   const dry = templates(true);
   if (dry.length === 0) return [];
   const live = templates(false);
@@ -215,12 +255,20 @@ export function dryRunGroupTabs(snap: Snapshot, p: Program, now: number = Date.n
   for (const g of snap.groups) {
     if (!normal.has(g.windowId) || g.title === '' || !dry.some((t) => templateProduces(t, g.title))) continue;
     const members = snap.tabs.filter((t) => t.groupId === g.id);
-    if (!live.some((t) => templateProduces(t, g.title))) { out.push(...members.map((t) => t.id)); continue; }
+    if (!live.some((t) => templateProduces(t, g.title))) {
+      out.push(...members.map((t) => t.id));
+      continue;
+    }
     for (const t of members) {
       const opener = t.openerTabId !== undefined ? byId.get(t.openerTabId) : undefined;
       const pf = page?.get(t.id);
       const source = page?.source?.(t.id, urlOf(t));
-      const { target } = evaluateGroup(t, p, { ...(opener && { opener }), groupTitle: g.title, ...(pf && { page: pf }), ...(source && { source }) }, now);
+      const { target } = evaluateGroup(
+        t,
+        p,
+        { ...(opener && { opener }), groupTitle: g.title, ...(pf && { page: pf }), ...(source && { source }) },
+        now,
+      );
       if (target?.dryRun && target.title === g.title) out.push(t.id);
     }
   }
@@ -245,16 +293,30 @@ const titleOfKey = (k: string): string => k.slice(k.indexOf('|') + 1);
  * With `prune`, a number survives while its title is pending a retitle, and is dropped only after its group was
  * absent for ABSENT_LIMIT consecutive flushes (a group that is briefly empty or untitled keeps its place).
  */
-export function syncCreationOrder(snap: Snapshot, managed: Set<number>, order: Map<string, number>, prune?: CreationPrune): void {
+export function syncCreationOrder(
+  snap: Snapshot,
+  managed: Set<number>,
+  order: Map<string, number>,
+  prune?: CreationPrune,
+): void {
   const groupsById = new Map(snap.groups.map((g) => [g.id, g]));
   const live = new Set(snap.groups.map((g) => `${g.windowId}|${g.title}`));
   const pending = new Set(prune?.pendingTitles ?? []);
   for (const k of [...order.keys()]) {
-    if (live.has(k) || pending.has(titleOfKey(k))) { prune?.absent.delete(k); continue; }
-    if (!prune) { order.delete(k); continue; }
+    if (live.has(k) || pending.has(titleOfKey(k))) {
+      prune?.absent.delete(k);
+      continue;
+    }
+    if (!prune) {
+      order.delete(k);
+      continue;
+    }
     if (!prune.count) continue;
     const n = (prune.absent.get(k) ?? 0) + 1;
-    if (n >= ABSENT_LIMIT) { order.delete(k); prune.absent.delete(k); } else prune.absent.set(k, n);
+    if (n >= ABSENT_LIMIT) {
+      order.delete(k);
+      prune.absent.delete(k);
+    } else prune.absent.set(k, n);
   }
   if (prune) for (const k of [...prune.absent.keys()]) if (!order.has(k)) prune.absent.delete(k);
   let next = Math.max(0, ...order.values());
@@ -285,7 +347,8 @@ export function planGroups(snap: Snapshot, p: Program, ctx: PlanContext, pre?: T
   const byTitle = new Map<string, GroupSnap[]>();
   for (const g of [...snap.groups].filter((x) => normal.has(x.windowId)).sort((a, b) => a.id - b.id)) {
     const list = byTitle.get(g.title);
-    if (list) list.push(g); else byTitle.set(g.title, [g]);
+    if (list) list.push(g);
+    else byTitle.set(g.title, [g]);
   }
 
   const isManaged = (g: GroupSnap): boolean => managed.has(g.id);
@@ -296,8 +359,15 @@ export function planGroups(snap: Snapshot, p: Program, ctx: PlanContext, pre?: T
     const accepts = m.titleMatches;
     if (!accepts) return undefined;
     const g = snap.groups
-      .filter((x) => x.windowId === w && x.title !== '' && isManaged(x) && !titleMatch.has(x.title)
-        && (renamed.get(x.id) ?? m.title) === m.title && accepts(x.title))
+      .filter(
+        (x) =>
+          x.windowId === w &&
+          x.title !== '' &&
+          isManaged(x) &&
+          !titleMatch.has(x.title) &&
+          (renamed.get(x.id) ?? m.title) === m.title &&
+          accepts(x.title),
+      )
       .sort((a, b) => a.id - b.id)[0];
     if (g) renamed.set(g.id, m.title);
     return g;
@@ -311,7 +381,8 @@ export function planGroups(snap: Snapshot, p: Program, ctx: PlanContext, pre?: T
     if (m) return { strict: m.strict, ruleId: m.ruleId };
     for (const r of p.rules) {
       for (const a of r.rule.actions) {
-        if ('group' in a && templateProduces(a.group.title, g.title)) return { strict: a.group.strict ?? true, ruleId: r.key };
+        if ('group' in a && templateProduces(a.group.title, g.title))
+          return { strict: a.group.strict ?? true, ruleId: r.key };
       }
     }
     return { strict: true };
@@ -357,7 +428,8 @@ export function planGroups(snap: Snapshot, p: Program, ctx: PlanContext, pre?: T
       key = home ? `${t.windowId}|${m.title}` : `merge|${incog}|${m.title}`;
     } else {
       key = `${t.windowId}|${m.title}`;
-      home = candidates.find((g) => g.windowId === t.windowId) ?? (buckets.has(key) ? undefined : adoptable(t.windowId, m));
+      home =
+        candidates.find((g) => g.windowId === t.windowId) ?? (buckets.has(key) ? undefined : adoptable(t.windowId, m));
     }
     let b = buckets.get(key);
     if (!b) {
@@ -368,7 +440,10 @@ export function planGroups(snap: Snapshot, p: Program, ctx: PlanContext, pre?: T
   }
 
   for (const [w] of ungroups) dirty.add(w);
-  for (const mv of moveTabs.values()) { dirty.add(mv.from); dirty.add(mv.to.windowId); }
+  for (const mv of moveTabs.values()) {
+    dirty.add(mv.from);
+    dirty.add(mv.to.windowId);
+  }
   for (const b of buckets.values()) {
     if (b.join.length === 0) continue;
     dirty.add(b.windowId);
@@ -384,22 +459,33 @@ export function planGroups(snap: Snapshot, p: Program, ctx: PlanContext, pre?: T
       ops.push(ruleId !== undefined ? { kind: 'ungroup', tabIds, ruleId } : { kind: 'ungroup', tabIds });
     }
     for (const mv of moveTabs.values()) {
-      if (mv.from === w) ops.push({ kind: 'moveTabs', tabIds: mv.tabIds, windowId: mv.to.windowId, groupId: mv.to.id, ruleId: mv.ruleId });
+      if (mv.from === w)
+        ops.push({
+          kind: 'moveTabs',
+          tabIds: mv.tabIds,
+          windowId: mv.to.windowId,
+          groupId: mv.to.id,
+          ruleId: mv.ruleId,
+        });
     }
     const mine = [...buckets.values()].filter((b) => b.windowId === w).sort(order);
     for (const b of mine) {
       if (b.join.length === 0) continue;
       const tabIds = b.join.map((t) => t.id);
       const base = { kind: 'group' as const, tabIds, windowId: w, title: b.title, color: b.match.color };
-      ops.push(b.groupId !== undefined
-        ? { ...base, existingGroupId: b.groupId, ruleId: b.match.ruleId }
-        : { ...base, collapsed: b.match.collapsed, ruleId: b.match.ruleId });
+      ops.push(
+        b.groupId !== undefined
+          ? { ...base, existingGroupId: b.groupId, ruleId: b.match.ruleId }
+          : { ...base, collapsed: b.match.collapsed, ruleId: b.match.ruleId },
+      );
     }
     for (const b of mine) {
       const g = b.groupId !== undefined ? groupsById.get(b.groupId) : undefined;
       if (!g || (g.title === b.title && g.color === b.match.color)) continue;
       ops.push({
-        kind: 'updateGroup', groupId: g.id, ...(g.title !== b.title && { title: b.title }),
+        kind: 'updateGroup',
+        groupId: g.id,
+        ...(g.title !== b.title && { title: b.title }),
         ...(g.color !== b.match.color && { color: b.match.color }),
       });
     }
@@ -407,7 +493,13 @@ export function planGroups(snap: Snapshot, p: Program, ctx: PlanContext, pre?: T
       const ordered = mine.filter((b) => !b.match.unordered);
       const desired = ordered.flatMap((b) => (b.groupId !== undefined ? [b.groupId] : []));
       const fixed = new Set(mine.flatMap((b) => (b.match.unordered && b.groupId !== undefined ? [b.groupId] : [])));
-      ops.push(...planMoves(tabs.filter((t) => t.windowId === w), desired, fixed));
+      ops.push(
+        ...planMoves(
+          tabs.filter((t) => t.windowId === w),
+          desired,
+          fixed,
+        ),
+      );
     }
   }
   return ops;

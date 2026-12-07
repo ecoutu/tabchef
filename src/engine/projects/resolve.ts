@@ -2,7 +2,13 @@
 // planned as PlanContext.overrides, M3-R66), with the sticky membership and the saved tab lists the pass maintains.
 import { liveProgram } from '../../core/lang/dry-run';
 import { keyOf } from '../../core/projects/url-key';
-import { projectGroupTitle, projectTargets, resolveProjects, type ResolveResult, type StickyMap } from '../../core/projects/resolve';
+import {
+  projectGroupTitle,
+  projectTargets,
+  resolveProjects,
+  type ResolveResult,
+  type StickyMap,
+} from '../../core/projects/resolve';
 import { parseIssueKey } from '../../core/keys/github-issue';
 import type { GroupTarget } from '../../core/group/evaluate';
 import type { Program, TabFacts } from '../../core/lang/types';
@@ -10,7 +16,19 @@ import type { Hierarchy } from '../../core/sources/hierarchy';
 import type { Project, ProjectAssignment } from '../../core/projects/types';
 import type { Snapshot } from '../../core/types';
 import { log, type ProjectContext, type Resolved } from './context';
-import { isArchived, isObj, isTomb, LAST_MEMBERS_KEY, norm, openPrefixes, revive, setTabIds, strings, ticketSites, urlOf } from './helpers';
+import {
+  isArchived,
+  isObj,
+  isTomb,
+  LAST_MEMBERS_KEY,
+  norm,
+  openPrefixes,
+  revive,
+  setTabIds,
+  strings,
+  ticketSites,
+  urlOf,
+} from './helpers';
 import { dropStaleIds } from './repair';
 import { growFrozen, refreshSaved, savedShape, savedTabs } from './saved-list';
 
@@ -32,18 +50,24 @@ function holdArchived(r: ResolveResult, archived: Set<string>): Omit<Run, 'heldT
     else assignments.set(tabId, a);
   }
   return {
-    assignments, held,
+    assignments,
+    held,
     created: r.created.filter((p) => !archived.has(p.id)),
     summaries: new Map([...r.summaries].filter(([id]) => !archived.has(id))),
     sticky: new Map([...r.sticky].filter(([, x]) => !archived.has(x.projectId))),
-    rebound: r.rebound, rollUpPending: r.rollUpPending, rollUpHeld: r.rollUpHeld,
+    rebound: r.rebound,
+    rollUpPending: r.rollUpPending,
+    rollUpHeld: r.rollUpHeld,
   };
 }
 /**
  * The projects of a pass: the stored ones plus those resolveProjects created, where a created project whose key has a
  * tombstone is that stored record (`revived`, not yet revived), never the bare copy (live and preview agree on it).
  */
-function withCreated(stored: Project[], r: ResolveResult): { projects: Project[]; created: Project[]; revived: Project[] } {
+function withCreated(
+  stored: Project[],
+  r: ResolveResult,
+): { projects: Project[]; created: Project[]; revived: Project[] } {
   const tombs = new Map(stored.filter(isTomb).map((p) => [p.id, p]));
   const revived = r.created.flatMap((c) => tombs.get(c.id) ?? []);
   const created = r.created.filter((c) => !tombs.has(c.id));
@@ -62,7 +86,11 @@ export function targets(ctx: ProjectContext, snap: Snapshot): Promise<Map<number
  * Side-effect free overrides of `program` (as given: the full Program for the dry-run pass, liveProgram for
  * previews): the stored projects and the current sticky map; nothing is stored, logged or persisted.
  */
-export async function previewTargets(ctx: ProjectContext, snap: Snapshot, program: Program): Promise<Map<number, GroupTarget | null>> {
+export async function previewTargets(
+  ctx: ProjectContext,
+  snap: Snapshot,
+  program: Program,
+): Promise<Map<number, GroupTarget | null>> {
   const defs = program.projects ?? [];
   if (defs.length === 0) return new Map();
   const [st, stored] = await Promise.all([ctx.deps.state(), ctx.deps.store.list()]);
@@ -73,34 +101,55 @@ export async function previewTargets(ctx: ProjectContext, snap: Snapshot, progra
 
 /** The resolver's roll-up (the sources' hierarchy) when a recipe rolls up; else none, so the cache is not read. */
 const rollUpOf = async (ctx: ProjectContext, program: Program): Promise<Hierarchy | undefined> =>
-  (program.rollUp && Object.keys(program.rollUp).length > 0 ? ctx.deps.sources.hierarchy() : undefined);
+  program.rollUp && Object.keys(program.rollUp).length > 0 ? ctx.deps.sources.hierarchy() : undefined;
 
 /**
  * resolveProjects over `program` with this service's facts and prefixes, archived projects held out (holdArchived), and
  * the epic roll-up `rollUp` (rollUpOf) when given. Pure apart from reading facts (and the roll-up's cache).
  */
-function run(ctx: ProjectContext, snap: Snapshot, program: Program, stored: Project[], sticky: StickyMap, rollUp?: Hierarchy): Run {
+function run(
+  ctx: ProjectContext,
+  snap: Snapshot,
+  program: Program,
+  stored: Project[],
+  sticky: StickyMap,
+  rollUp?: Hierarchy,
+): Run {
   const tabs = new Map(snap.tabs.map((t) => [t.id, t]));
   const archived = new Set(stored.filter(isArchived).map((p) => p.id));
-  const storedExcluded = new Map(stored.filter((p) => (isTomb(p) || isArchived(p)) && p.excluded.length > 0).map((p) => [p.id, p.excluded]));
+  const storedExcluded = new Map(
+    stored.filter((p) => (isTomb(p) || isArchived(p)) && p.excluded.length > 0).map((p) => [p.id, p.excluded]),
+  );
   const heldTabIds = new Set(stored.flatMap((p) => p.manual.flatMap((m) => (m.tabId === undefined ? [] : [m.tabId]))));
-  const r = holdArchived(resolveProjects({
-    snap, program, now: ctx.now(), projects: stored.filter((p) => !isTomb(p) && !isArchived(p)), sticky, heldTabIds, archived, storedExcluded,
-    ...(rollUp && { rollUp }),
-    facts: (id): Partial<TabFacts> => {
-      const t = tabs.get(id);
-      const page = ctx.deps.facts.get(id);
-      const source = t && ctx.deps.sources.factsFor(id, urlOf(t));
-      return { ...(page && { page }), ...(source && { source }) };
-    },
-    allowPrefixes: (program.projects ?? []).flatMap((d) => strings(program.params?.[d.recipeId]?.projectPrefixes)),
-    // A key the Jira API answered for confirms its prefix (Review Focus #5); a GitHub issue key confirms none. With the
-    // roll-up, also any key its lookups answered (EG-R93): a story whose epic is in another prefix stores no project.
-    knownPrefixes: new Set([
-      ...stored.filter((p) => p.status?.via === 'api' && !parseIssueKey(p.key)).map((p) => p.key.slice(0, Math.max(0, p.key.lastIndexOf('-')))),
-      ...(rollUp?.answeredPrefixes() ?? []),
-    ]),
-  }), archived);
+  const r = holdArchived(
+    resolveProjects({
+      snap,
+      program,
+      now: ctx.now(),
+      projects: stored.filter((p) => !isTomb(p) && !isArchived(p)),
+      sticky,
+      heldTabIds,
+      archived,
+      storedExcluded,
+      ...(rollUp && { rollUp }),
+      facts: (id): Partial<TabFacts> => {
+        const t = tabs.get(id);
+        const page = ctx.deps.facts.get(id);
+        const source = t && ctx.deps.sources.factsFor(id, urlOf(t));
+        return { ...(page && { page }), ...(source && { source }) };
+      },
+      allowPrefixes: (program.projects ?? []).flatMap((d) => strings(program.params?.[d.recipeId]?.projectPrefixes)),
+      // A key the Jira API answered for confirms its prefix (Review Focus #5); a GitHub issue key confirms none. With the
+      // roll-up, also any key its lookups answered (EG-R93): a story whose epic is in another prefix stores no project.
+      knownPrefixes: new Set([
+        ...stored
+          .filter((p) => p.status?.via === 'api' && !parseIssueKey(p.key))
+          .map((p) => p.key.slice(0, Math.max(0, p.key.lastIndexOf('-')))),
+        ...(rollUp?.answeredPrefixes() ?? []),
+      ]),
+    }),
+    archived,
+  );
   return { ...r, heldTabIds };
 }
 
@@ -130,8 +179,12 @@ export async function resolve(ctx: ProjectContext, snap: Snapshot): Promise<Reso
   ctx.rollUpHeld = r.rollUpHeld;
   if (r.rollUpPending.size > 0) {
     ctx.deps.sources.queueHierarchy([...r.rollUpPending]).then(
-      (sent) => { if (sent) ctx.deps.schedule?.('sourceUpdated'); },
-      (e: unknown) => { console.warn('[tabchef] epic lookup failed', e); },
+      (sent) => {
+        if (sent) ctx.deps.schedule?.('sourceUpdated');
+      },
+      (e: unknown) => {
+        console.warn('[tabchef] epic lookup failed', e);
+      },
     );
   }
   // A rule assigning a tombstoned key again revives the stored project rather than replacing it.
@@ -141,22 +194,34 @@ export async function resolve(ctx: ProjectContext, snap: Snapshot): Promise<Reso
   const open = new Set([...r.assignments.values()].map((a) => a.projectId));
   if (!full.dryRun) {
     const changed = new Set<Project>([...created, ...revived]);
-    for (const p of revived) { revive(p); p.updatedAt = ctx.now(); }
+    for (const p of revived) {
+      revive(p);
+      p.updatedAt = ctx.now();
+    }
     if (revived.length) ctx.deps.schedule?.('project'); // its manual entries take their tabs in its group on the next pass
     // A manual entry whose own tab is gone took a tab in its project's group (a browser restart, #150): that tab is
     // its own now, so it stays a member once dragged out. Local state, like onReplaced, so updatedAt is not bumped
     // (M4-R31).
     const byIdNow = new Map(projects.map((p) => [p.id, p]));
-    const moves = r.rebound.flatMap(({ projectId: id, index, tabId }) => { const p = byIdNow.get(id); return p ? [{ p, index, tabId }] : []; });
+    const moves = r.rebound.flatMap(({ projectId: id, index, tabId }) => {
+      const p = byIdNow.get(id);
+      return p ? [{ p, index, tabId }] : [];
+    });
     for (const p of setTabIds(projects, moves)) changed.add(p);
     for (const p of projects) {
       const summary = r.summaries.get(p.id);
-      if (summary !== undefined && p.summary === undefined) { p.summary = summary; changed.add(p); }
+      if (summary !== undefined && p.summary === undefined) {
+        p.summary = summary;
+        changed.add(p);
+      }
     }
     const sites = ticketSites(program, snap, r.assignments);
     for (const p of projects) {
       const site = sites.get(p.id);
-      if (site !== undefined && p.site === undefined) { p.site = site; changed.add(p); }
+      if (site !== undefined && p.site === undefined) {
+        p.site = site;
+        changed.add(p);
+      }
     }
     // Every saved tab list follows its project's open tabs (M4 T7), so it keeps the list of the last pass that saw
     // tabs once the user closes them all. A saved URL leaves the list only when its tab was a member at the
@@ -174,7 +239,8 @@ export async function resolve(ctx: ProjectContext, snap: Snapshot): Promise<Reso
     // a member here (another thread of the page, synced) stays.
     const key = (u: string): string => norm(program, u);
     const membersOf = new Map<string, Set<number>>();
-    for (const [tabId, a] of r.assignments) membersOf.set(a.projectId, (membersOf.get(a.projectId) ?? new Set()).add(tabId));
+    for (const [tabId, a] of r.assignments)
+      membersOf.set(a.projectId, (membersOf.get(a.projectId) ?? new Set()).add(tabId));
     const members = new Map([...membersOf].map(([id, tabIds]) => [id, savedTabs(snap, tabIds)]));
     const last = await previousMembers(ctx);
     for (const p of projects) {
@@ -199,7 +265,10 @@ export async function resolve(ctx: ProjectContext, snap: Snapshot): Promise<Reso
       p.saved = { tabs: next, at: ctx.now() };
       changed.add(p);
     }
-    await storeMembers(ctx, new Map([...members].map(([id, tabs]) => [id, new Map(tabs.map((t) => [keyOf(t.url), t.group ?? '']))])));
+    await storeMembers(
+      ctx,
+      new Map([...members].map(([id, tabs]) => [id, new Map(tabs.map((t) => [keyOf(t.url), t.group ?? '']))])),
+    );
     const removed = await ctx.clock.closedTime(snap, projects, open, changed);
     projects = projects.filter((p) => !removed.includes(p.id));
     if (changed.size) await ctx.deps.store.put(...[...changed].filter((p) => !removed.includes(p.id)));
@@ -218,10 +287,12 @@ export async function resolve(ctx: ProjectContext, snap: Snapshot): Promise<Reso
   // Under global dry run only stored projects are listed: addTab takes no unstored one.
   // Tombstones are never offered (addTab rejects them); under dry run none was revived.
   const prefixes = openPrefixes(projects, open);
-  ctx.deps.onProjectsChanged?.((full.dryRun ? stored.filter((p) => !isTomb(p)) : projects).flatMap((p) => {
-    const def = defOf.get(p.recipeId);
-    return def && open.has(p.id) ? [{ id: p.id, title: projectGroupTitle(def, p, prefixes) }] : [];
-  }));
+  ctx.deps.onProjectsChanged?.(
+    (full.dryRun ? stored.filter((p) => !isTomb(p)) : projects).flatMap((p) => {
+      const def = defOf.get(p.recipeId);
+      return def && open.has(p.id) ? [{ id: p.id, title: projectGroupTitle(def, p, prefixes) }] : [];
+    }),
+  );
   return { program, defs, projects, assignments: r.assignments, held: r.held, heldTabIds: r.heldTabIds };
 }
 
@@ -232,8 +303,14 @@ export async function previousMembers(ctx: ProjectContext): Promise<Map<string, 
   try {
     const v = await ctx.deps.session.get(LAST_MEMBERS_KEY);
     if (isObj(v)) {
-      ctx.lastMembers = new Map(Object.entries(v).filter((e): e is [string, Record<string, unknown>] => isObj(e[1]))
-        .map(([id, m]) => [id, new Map(Object.entries(m).filter((e): e is [string, string] => typeof e[1] === 'string'))]));
+      ctx.lastMembers = new Map(
+        Object.entries(v)
+          .filter((e): e is [string, Record<string, unknown>] => isObj(e[1]))
+          .map(([id, m]) => [
+            id,
+            new Map(Object.entries(m).filter((e): e is [string, string] => typeof e[1] === 'string')),
+          ]),
+      );
     }
   } catch (e) {
     console.warn('[tabchef] project members read failed', e);
@@ -242,8 +319,12 @@ export async function previousMembers(ctx: ProjectContext): Promise<Map<string, 
 }
 
 async function storeMembers(ctx: ProjectContext, next: Map<string, Map<string, string>>): Promise<void> {
-  const json = (m: Map<string, Map<string, string>>) => Object.fromEntries([...m].map(([id, x]) => [id, Object.fromEntries(x)]));
+  const json = (m: Map<string, Map<string, string>>) =>
+    Object.fromEntries([...m].map(([id, x]) => [id, Object.fromEntries(x)]));
   const changed = JSON.stringify(json(next)) !== JSON.stringify(json(ctx.lastMembers));
   ctx.lastMembers = next;
-  if (changed) await ctx.deps.session?.set(LAST_MEMBERS_KEY, json(next)).catch((e: unknown) => console.warn('[tabchef] project members write failed', e));
+  if (changed)
+    await ctx.deps.session
+      ?.set(LAST_MEMBERS_KEY, json(next))
+      .catch((e: unknown) => console.warn('[tabchef] project members write failed', e));
 }

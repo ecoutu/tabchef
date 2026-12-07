@@ -12,7 +12,17 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { FACES, layoutInPage, marquee, marqueeRule, page, screenshots, smallTile, smallTileRule, type Captions } from './art';
+import {
+  FACES,
+  layoutInPage,
+  marquee,
+  marqueeRule,
+  page,
+  screenshots,
+  smallTile,
+  smallTileRule,
+  type Captions,
+} from './art';
 import { loadBrand } from './brand';
 import { fitScript, type Fit } from './fit';
 import { capture } from './capture';
@@ -23,36 +33,50 @@ const OUT = join(ROOT, 'docs/store/images');
 
 function buildE2e(outDir: string): string {
   console.log('store:assets: building the e2e extension into a temp dir (not .output)');
-  execFileSync(process.execPath, ['--input-type=module', '-e', 'import { build } from "wxt"; await build({ outDir: process.argv[1] });', outDir], {
-    cwd: ROOT, env: { ...process.env, WXT_E2E_LOCALHOST: '1' }, stdio: ['ignore', 'ignore', 'inherit'],
-  });
+  execFileSync(
+    process.execPath,
+    ['--input-type=module', '-e', 'import { build } from "wxt"; await build({ outDir: process.argv[1] });', outDir],
+    {
+      cwd: ROOT,
+      env: { ...process.env, WXT_E2E_LOCALHOST: '1' },
+      stdio: ['ignore', 'ignore', 'inherit'],
+    },
+  );
   return join(outDir, 'chrome-mv3');
 }
 
 /** Whether two PNGs decode to the same pixels (their bytes may differ: encoder, metadata). */
 async function samePixels(p: Page, a: Buffer, b: Buffer): Promise<boolean> {
   if (a.equals(b)) return true;
-  return p.evaluate(async ([a64, b64]) => {
-    const decode = async (b64: string) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${b64}`;
-      await img.decode();
-      const c = document.createElement('canvas');
-      [c.width, c.height] = [img.naturalWidth, img.naturalHeight];
-      const ctx = c.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
-      return ctx.getImageData(0, 0, c.width, c.height);
-    };
-    const [x, y] = [await decode(a64), await decode(b64)];
-    return x.width === y.width && x.height === y.height && x.data.every((v, i) => v === y.data[i]);
-  }, [a.toString('base64'), b.toString('base64')] as const);
+  return p.evaluate(
+    async ([a64, b64]) => {
+      const decode = async (b64: string) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const c = document.createElement('canvas');
+        [c.width, c.height] = [img.naturalWidth, img.naturalHeight];
+        const ctx = c.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, c.width, c.height);
+      };
+      const [x, y] = [await decode(a64), await decode(b64)];
+      return x.width === y.width && x.height === y.height && x.data.every((v, i) => v === y.data[i]);
+    },
+    [a.toString('base64'), b.toString('base64')] as const,
+  );
 }
 
 /**
  * Renders `html` at exactly width×height into `file`; fails on a missing font or (tiles) anything off the tile.
  * Leaves an existing `file` with the same pixels untouched. Returns whether it wrote the file.
  */
-async function render(browser: Browser, html: string, size: { width: number; height: number }, file: string): Promise<boolean> {
+async function render(
+  browser: Browser,
+  html: string,
+  size: { width: number; height: number },
+  file: string,
+): Promise<boolean> {
   const p = await browser.newPage({ viewport: size, deviceScaleFactor: 1 });
   try {
     await p.setContent(page(html, size), { waitUntil: 'load' });
@@ -61,7 +85,12 @@ async function render(browser: Browser, html: string, size: { width: number; hei
       const out: string[] = [];
       for (const [family, , weight] of faces) {
         await document.fonts.load(`${weight} 16px "${family}"`);
-        if (![...document.fonts].some((f) => f.family.replace(/"/g, '') === family && f.weight === String(weight) && f.status === 'loaded')) out.push(`${family} ${weight}`);
+        if (
+          ![...document.fonts].some(
+            (f) => f.family.replace(/"/g, '') === family && f.weight === String(weight) && f.status === 'loaded',
+          )
+        )
+          out.push(`${family} ${weight}`);
       }
       return out;
     }, FACES);
@@ -69,16 +98,24 @@ async function render(browser: Browser, html: string, size: { width: number; hei
     await p.addScriptTag({ content: fitScript() });
     const problems = await p.evaluate(layoutInPage);
     // Screenshots: the caption must fit its column and the canvas.
-    problems.push(...await p.evaluate(() => [...document.querySelectorAll('.copy > *, .ui')].flatMap((e) => {
-      const fit = (globalThis as unknown as { storeFit: Fit }).storeFit;
-      const over = fit.columnOverflow(e.getBoundingClientRect(), e.scrollWidth, e.clientWidth, { width: innerWidth, height: innerHeight });
-      return over ? [`${e.className || e.tagName} "${(e.textContent ?? '').slice(0, 40)}" does not fit`] : [];
-    })));
+    problems.push(
+      ...(await p.evaluate(() =>
+        [...document.querySelectorAll('.copy > *, .ui')].flatMap((e) => {
+          const fit = (globalThis as unknown as { storeFit: Fit }).storeFit;
+          const over = fit.columnOverflow(e.getBoundingClientRect(), e.scrollWidth, e.clientWidth, {
+            width: innerWidth,
+            height: innerHeight,
+          });
+          return over ? [`${e.className || e.tagName} "${(e.textContent ?? '').slice(0, 40)}" does not fit`] : [];
+        }),
+      )),
+    );
     if (problems.length) throw new Error(`store:assets: ${file}: ${problems.join('; ')}`);
     const b = await p.screenshot({ type: 'png' });
     const [w, h] = [b.readUInt32BE(16), b.readUInt32BE(20)];
-    if (w !== size.width || h !== size.height) throw new Error(`store:assets: ${file} is ${w}×${h}, not ${size.width}×${size.height}`);
-    if (existsSync(file) && await samePixels(p, readFileSync(file), b)) return false;
+    if (w !== size.width || h !== size.height)
+      throw new Error(`store:assets: ${file} is ${w}×${h}, not ${size.width}×${size.height}`);
+    if (existsSync(file) && (await samePixels(p, readFileSync(file), b))) return false;
     writeFileSync(file, b);
     return true;
   } finally {
@@ -104,9 +141,21 @@ export default async function main(args: string[]): Promise<number> {
   mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ channel: 'chromium', args: ['--host-resolver-rules=MAP * ~NOTFOUND'] });
   const images = [
-    ...screenshots(shots, captions, brand).map((s) => ({ file: s.file, html: s.html, size: { width: 1280, height: 800 } })),
-    { file: 'promo-small-440x280.png', html: smallTile(brand, captions, smallTileRule(demo.GROUP_RULES[0]!)), size: { width: 440, height: 280 } },
-    { file: 'promo-marquee-1400x560.png', html: marquee(brand, captions, marqueeRule(demo.GROUP_RULES[0]!)), size: { width: 1400, height: 560 } },
+    ...screenshots(shots, captions, brand).map((s) => ({
+      file: s.file,
+      html: s.html,
+      size: { width: 1280, height: 800 },
+    })),
+    {
+      file: 'promo-small-440x280.png',
+      html: smallTile(brand, captions, smallTileRule(demo.GROUP_RULES[0]!)),
+      size: { width: 440, height: 280 },
+    },
+    {
+      file: 'promo-marquee-1400x560.png',
+      html: marquee(brand, captions, marqueeRule(demo.GROUP_RULES[0]!)),
+      size: { width: 1400, height: 560 },
+    },
   ];
   const written: string[] = [];
   try {
@@ -115,8 +164,10 @@ export default async function main(args: string[]): Promise<number> {
     await browser.close();
   }
   const where = relative(ROOT, OUT);
-  console.log(written.length
-    ? `store:assets: wrote ${written.length} of ${images.length} images to ${where}/ (${written.join(', ')}); the rest are unchanged`
-    : `store:assets: all ${images.length} images in ${where}/ are unchanged`);
+  console.log(
+    written.length
+      ? `store:assets: wrote ${written.length} of ${images.length} images to ${where}/ (${written.join(', ')}); the rest are unchanged`
+      : `store:assets: all ${images.length} images in ${where}/ are unchanged`,
+  );
   return 0;
 }

@@ -10,8 +10,16 @@ import { groupRuleToRule } from '../../src/core/config/migrate';
 type NewTab = Omit<TabSnap, 'index' | 'groupId'> & Partial<Pick<TabSnap, 'index' | 'groupId'>>;
 const PR = 'https://github.com/acme/api/pull/1';
 const tab = (id: number, url: string, o: Partial<NewTab> = {}): NewTab => ({
-  id, windowId: 1, url, title: `t${id}`, pinned: false, incognito: false, discarded: false,
-  active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `t${id}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 
 function setup(over: Partial<AskDeps> = {}) {
@@ -31,7 +39,9 @@ function setup(over: Partial<AskDeps> = {}) {
     createNotification: vi.fn<AskApi['createNotification']>(async () => {}),
     session: {
       get: async (k: string) => store.get(k),
-      set: async (k: string, v: unknown) => { store.set(k, v); },
+      set: async (k: string, v: unknown) => {
+        store.set(k, v);
+      },
     },
   };
   const closed: unknown[] = [];
@@ -40,9 +50,20 @@ function setup(over: Partial<AskDeps> = {}) {
     api,
     bannerFile: '/content-scripts/banner.js',
     getProgram: async () => programOf(cfg),
-    updateConfig: async (fn) => { cfg = fn(cfg); },
-    recentlyClosed: { add: (e) => { closed.push(e); return 'rc'; } },
-    log: { add: (e) => { logs.push(e); } },
+    updateConfig: async (fn) => {
+      cfg = fn(cfg);
+    },
+    recentlyClosed: {
+      add: (e) => {
+        closed.push(e);
+        return 'rc';
+      },
+    },
+    log: {
+      add: (e) => {
+        logs.push(e);
+      },
+    },
     // Stand-in for the shared badge refresh (no duplicate sets in these worlds' badge expectations).
     scheduleBadge: async () => {
       const l = await listPendingAsks(api.session);
@@ -54,7 +75,10 @@ function setup(over: Partial<AskDeps> = {}) {
   const snap = async () => (await port.snapshot()).tabs;
   const askDefault = async () => {
     const t = await snap();
-    await ctl.ask(t.find((x) => x.id === 2)!, t.find((x) => x.id === 1)!);
+    await ctl.ask(
+      t.find((x) => x.id === 2)!,
+      t.find((x) => x.id === 1)!,
+    );
     await ctl.settled();
   };
   const calls = (m: string) => port.calls.filter((c) => c.method === m).map((c) => c.args);
@@ -100,7 +124,9 @@ describe('ask: preference order', () => {
     expect(w.api.createNotification).not.toHaveBeenCalled();
     expect(w.port.badge).toBe('1');
     const pending = await listPendingAsks(w.api.session);
-    expect(pending).toEqual([expect.objectContaining({ newTabId: 2, existingTabId: 1, key: 'https://github.com/acme/api/pull/1' })]);
+    expect(pending).toEqual([
+      expect.objectContaining({ newTabId: 2, existingTabId: 1, key: 'https://github.com/acme/api/pull/1' }),
+    ]);
     expect(w.store.has(PENDING_KEY)).toBe(true);
   });
 
@@ -114,7 +140,11 @@ describe('ask: preference order', () => {
 
   it('a failing badge refresh (snapshot throws) never rejects a pending mutation (CR#7)', async () => {
     let failBadge = false;
-    const w = setup({ scheduleBadge: async () => { if (failBadge) throw new Error('snapshot failed'); } });
+    const w = setup({
+      scheduleBadge: async () => {
+        if (failBadge) throw new Error('snapshot failed');
+      },
+    });
     await w.askDefault();
     expect(await listPendingAsks(w.api.session)).toHaveLength(1);
     failBadge = true;
@@ -169,7 +199,9 @@ describe('ask: choices', () => {
     await w.ctl.handleChoice(2, 1, 'switch');
     expect(w.calls('closeTab')).toEqual([[2]]);
     expect(w.calls('focusTab')).toEqual([[1, 2, undefined]]);
-    expect(w.closed).toEqual([expect.objectContaining({ reason: 'duplicate', url: `${PR}?utm_source=x`, windowId: 1, tabId: 2 })]);
+    expect(w.closed).toEqual([
+      expect.objectContaining({ reason: 'duplicate', url: `${PR}?utm_source=x`, windowId: 1, tabId: 2 }),
+    ]);
   });
 
   it('keep closes nothing', async () => {
@@ -247,9 +279,17 @@ describe('ask: delivery after load, ack, fallbacks', () => {
     const w = setup();
     grantBanner(w);
     let complete!: (v: boolean) => void;
-    w.api.waitForComplete.mockImplementationOnce(() => new Promise<boolean>((r) => { complete = r; }));
+    w.api.waitForComplete.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((r) => {
+          complete = r;
+        }),
+    );
     const t = await w.port.snapshot();
-    await w.ctl.ask(t.tabs.find((x) => x.id === 2)!, t.tabs.find((x) => x.id === 1)!);
+    await w.ctl.ask(
+      t.tabs.find((x) => x.id === 2)!,
+      t.tabs.find((x) => x.id === 1)!,
+    );
     expect(w.api.executeScript).not.toHaveBeenCalled();
     expect(await listPendingAsks(w.api.session)).toHaveLength(1);
     expect(w.port.badge).toBe('1');
@@ -323,10 +363,16 @@ describe('ask: switch re-check semantics', () => {
   it('skips when a matching group rule sets dedupe off', async () => {
     const w = setup();
     const c = w.cfg();
-    c.rules.push(groupRuleToRule({
-      id: 'r', name: 'r', enabled: true, match: { url: 'https://github.com/*' },
-      group: { title: 'G', color: 'blue' }, dedupe: 'off',
-    }));
+    c.rules.push(
+      groupRuleToRule({
+        id: 'r',
+        name: 'r',
+        enabled: true,
+        match: { url: 'https://github.com/*' },
+        group: { title: 'G', color: 'blue' },
+        dedupe: 'off',
+      }),
+    );
     c.order.push('user/r');
     await w.ctl.handleChoice(2, 1, 'switch');
     expect(w.calls('closeTab')).toEqual([]);
@@ -401,7 +447,10 @@ describe('ask: pending list lifecycle', () => {
     w.port.addTab(tab(3, 'https://example.org/a'));
     w.port.addTab(tab(4, 'https://example.org/a'));
     const t = await w.port.snapshot();
-    await w.ctl.ask(t.tabs.find((x) => x.id === 4)!, t.tabs.find((x) => x.id === 3)!);
+    await w.ctl.ask(
+      t.tabs.find((x) => x.id === 4)!,
+      t.tabs.find((x) => x.id === 3)!,
+    );
     await w.ctl.settled();
     expect(w.port.badge).toBe('2');
     await w.ctl.onTabRemoved(1);
@@ -424,6 +473,10 @@ describe('ask: onClosed', () => {
     const onClosed = vi.fn();
     const w = setup({ onClosed });
     await w.ctl.handleChoice(2, 1, 'switch');
-    expect(onClosed).toHaveBeenCalledWith('rc', expect.objectContaining({ reason: 'duplicate' }), expect.objectContaining({ id: 1 }));
+    expect(onClosed).toHaveBeenCalledWith(
+      'rc',
+      expect.objectContaining({ reason: 'duplicate' }),
+      expect.objectContaining({ id: 1 }),
+    );
   });
 });

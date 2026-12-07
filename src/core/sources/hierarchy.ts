@@ -5,7 +5,10 @@ import { isJiraTicketTab } from '../url/jira-ticket';
 import type { JiraIssue } from './types';
 
 export type RefKind = 'jira-key'; // later: 'github-pr', 'github-run', 'github-issue'
-export interface Ref { kind: RefKind; id: string }
+export interface Ref {
+  kind: RefKind;
+  id: string;
+}
 /**
  * One answer a source needs: the cached issue (only entries with hierarchyKnown), `pending` (no answer yet, however
  * long it takes: Revision 4) or `failed` (it can never be answered). `refresh` (R3-REPARENT): a stale answer, due a
@@ -16,12 +19,22 @@ export type Lookup<T> = { state: 'answered'; data: T; refresh?: true } | { state
  * `answeredPrefixes`: the project prefixes of the keys an issue lookup answered (EG-R93: a confirmed prefix, Revision 5,
  * when only an epic's project is stored). Default: none.
  */
-export interface HierarchyData { jiraIssue(key: string): Lookup<JiraIssue>; answeredPrefixes?(): Iterable<string> }
+export interface HierarchyData {
+  jiraIssue(key: string): Lookup<JiraIssue>;
+  answeredPrefixes?(): Iterable<string>;
+}
 /** `refresh`: the step's answer is stale and due a refetch (Lookup `refresh`). */
 export type StepResult =
   | { next: Ref; summary?: string; nextIsRoot?: true; refresh?: true } // nextIsRoot: the child's answer already says next is at the top
-  | { root: true; refresh?: true } | { pending: true } | { unknown: true };
-interface SourceBase { name: string; from: RefKind; to: RefKind; connectionKind: ConnectionKind }
+  | { root: true; refresh?: true }
+  | { pending: true }
+  | { unknown: true };
+interface SourceBase {
+  name: string;
+  from: RefKind;
+  to: RefKind;
+  connectionKind: ConnectionKind;
+}
 /** A `parent` source steps a ref towards its root; a `children` source (follow-up) lists a root's members, never walked (EG-R8). */
 export type HierarchySource =
   | (SourceBase & { provides: 'parent'; step(ref: Ref, data: HierarchyData): StepResult })
@@ -29,15 +42,23 @@ export type HierarchySource =
 
 /** Jira's parent field: walk below epic level (1); an issue at level >= 1 or without a parent is the root. */
 const jiraParent: HierarchySource = {
-  name: 'jira.parent', from: 'jira-key', to: 'jira-key', connectionKind: 'jira', provides: 'parent',
+  name: 'jira.parent',
+  from: 'jira-key',
+  to: 'jira-key',
+  connectionKind: 'jira',
+  provides: 'parent',
   step(ref, data) {
     const l = data.jiraIssue(ref.id);
     if (l.state === 'failed') return { unknown: true };
     // An entry without hierarchyKnown (older build, page reading) is no answer, never "no parent".
     if (l.state === 'pending' || !l.data.hierarchyKnown) return { pending: true };
     const { level, parent } = l.data;
-    if ((level !== undefined && level >= 1) || !parent) return l.refresh ? { root: true, refresh: true } : { root: true };
-    const next: StepResult = { next: { kind: 'jira-key', id: parent.key }, ...(l.refresh && { refresh: true as const }) };
+    if ((level !== undefined && level >= 1) || !parent)
+      return l.refresh ? { root: true, refresh: true } : { root: true };
+    const next: StepResult = {
+      next: { kind: 'jira-key', id: parent.key },
+      ...(l.refresh && { refresh: true as const }),
+    };
     if (parent.summary !== undefined) next.summary = parent.summary;
     if (parent.level !== undefined && parent.level >= 1) next.nextIsRoot = true;
     return next;
@@ -45,7 +66,13 @@ const jiraParent: HierarchySource = {
 };
 
 /** Jira's children of a parent (`parent = A`, jira.children query): lists an epic's tree top-down; never walked (EG-R8). */
-const jiraChildren: HierarchySource = { name: 'jira.children', from: 'jira-key', to: 'jira-key', connectionKind: 'jira', provides: 'children' };
+const jiraChildren: HierarchySource = {
+  name: 'jira.children',
+  from: 'jira-key',
+  to: 'jira-key',
+  connectionKind: 'jira',
+  provides: 'children',
+};
 
 export const HIERARCHY_SOURCES: readonly HierarchySource[] = [jiraParent, jiraChildren];
 export const MAX_WALK_STEPS = 8;
@@ -58,12 +85,19 @@ export const MAX_WALK_STEPS = 8;
  */
 export type WalkResult =
   | { root: Ref; path: Ref[]; summary?: string; via: string[]; need?: string[] } // path: own ref … root; via: source names used
-  | { pending: true; need: string[] } | { unknown: true; need?: string[] };
+  | { pending: true; need: string[] }
+  | { unknown: true; need?: string[] };
 
 const sameRef = (a: Ref, b: Ref) => a.kind === b.kind && a.id === b.id;
 
 /** The walk so far: the refs from the own one to `cur`, the sources used, the stale answers due a refetch. */
-interface WalkState { cur: Ref; path: Ref[]; via: string[]; refresh: string[]; summary?: string }
+interface WalkState {
+  cur: Ref;
+  path: Ref[];
+  via: string[];
+  refresh: string[];
+  summary?: string;
+}
 
 /**
  * One step up from `s.cur` through the first of `order` whose `from` is its kind: `'next'` moved `s.cur` up, `'stop'`
@@ -81,7 +115,8 @@ function advance(s: WalkState, order: readonly HierarchySource[], data: Hierarch
   // A repeated ref: a cycle, which only stale cached answers make (Jira's levels allow none). Each end would see the
   // other as its root, and its tabs would move back and forth (R12-CYCLE): unknown, naming the stale answers due a
   // refetch (only those: a need nobody fetches would re-plan in a loop).
-  if (s.path.some((p) => sameRef(p, r.next))) return s.refresh.length > 0 ? { unknown: true, need: s.refresh } : { unknown: true };
+  if (s.path.some((p) => sameRef(p, r.next)))
+    return s.refresh.length > 0 ? { unknown: true, need: s.refresh } : { unknown: true };
   s.path.push(r.next);
   s.cur = r.next;
   s.summary = r.summary;
@@ -94,8 +129,10 @@ function advance(s: WalkState, order: readonly HierarchySource[], data: Hierarch
  * root. A repeated ref or MAX_WALK_STEPS steps stop at the last good ref. A root of a kind other than `rootKind`,
  * or any unknown step, is unknown; any pending step is pending.
  */
-export function walk(ref: Ref, o: { rootKind: RefKind; data: HierarchyData; via?: readonly string[];
-  sources?: readonly HierarchySource[] }): WalkResult {
+export function walk(
+  ref: Ref,
+  o: { rootKind: RefKind; data: HierarchyData; via?: readonly string[]; sources?: readonly HierarchySource[] },
+): WalkResult {
   const all = (o.sources ?? HIERARCHY_SOURCES).filter((s) => s.provides === 'parent');
   const order = o.via ? o.via.flatMap((n) => all.filter((s) => s.name === n)) : all;
   const s: WalkState = { cur: ref, path: [ref], via: [], refresh: [] };
@@ -106,7 +143,13 @@ export function walk(ref: Ref, o: { rootKind: RefKind; data: HierarchyData; via?
   }
   const { cur, path, summary, via, refresh } = s;
   if (cur.kind !== o.rootKind) return { unknown: true };
-  return { root: cur, path, ...(summary !== undefined && { summary }), via, ...(refresh.length > 0 && { need: refresh }) };
+  return {
+    root: cur,
+    path,
+    ...(summary !== undefined && { summary }),
+    via,
+    ...(refresh.length > 0 && { need: refresh }),
+  };
 }
 
 /**
@@ -118,7 +161,13 @@ export interface Hierarchy extends HierarchyData {
   hasTree(key: string): boolean;
   answeredPrefixes(): Iterable<string>;
 }
-const hostOf = (url: string) => { try { return new URL(url).host; } catch { return undefined; } };
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * The roll-up over `data` (one cache snapshot) through `sources` (default: the registry), rooted at `jira-key`. A Jira

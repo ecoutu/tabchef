@@ -1,5 +1,11 @@
 import { browser } from 'wxt/browser';
-import { bannerText, type BannerAck, type BannerChoice, type BannerShowMessage, type CloseChoiceMessage } from '../engine/messages/content';
+import {
+  bannerText,
+  type BannerAck,
+  type BannerChoice,
+  type BannerShowMessage,
+  type CloseChoiceMessage,
+} from '../engine/messages/content';
 import { sendQuietly } from '../engine/send-quietly';
 
 const HOST_ID = 'tabchef-dedupe-banner';
@@ -43,7 +49,14 @@ function build(): { host: HTMLElement; box: HTMLElement; mount: () => void } {
   const box = document.createElement('div');
   box.className = 'box';
   box.setAttribute('role', 'alert');
-  return { host, box, mount: () => { root.append(style, box); document.documentElement.append(host); } };
+  return {
+    host,
+    box,
+    mount: () => {
+      root.append(style, box);
+      document.documentElement.append(host);
+    },
+  };
 }
 
 function showUndo(entryId: string, message: string): void {
@@ -71,11 +84,16 @@ function showProtectedClose(message: string): void {
   const text = document.createElement('span');
   text.textContent = message;
   box.append(text);
-  for (const [label, choice] of [['Close', 'close'], ['Keep', 'keep']] as const) {
+  for (const [label, choice] of [
+    ['Close', 'close'],
+    ['Keep', 'keep'],
+  ] as const) {
     const b = document.createElement('button');
     b.textContent = label;
     b.addEventListener('click', () => {
-      void sendQuietly(() => browser.runtime.sendMessage({ type: 'banner.closeChoice', choice } satisfies CloseChoiceMessage));
+      void sendQuietly(() =>
+        browser.runtime.sendMessage({ type: 'banner.closeChoice', choice } satisfies CloseChoiceMessage),
+      );
       host.remove();
     });
     box.append(b);
@@ -94,7 +112,9 @@ function show(tabId: number, existingTabId: number, groupTitle: string | undefin
     host.remove();
   };
   for (const [label, choice] of [
-    ['Switch', 'switch'], ['Keep both', 'keep'], ['Always switch for this site', 'always-switch-site'],
+    ['Switch', 'switch'],
+    ['Keep both', 'keep'],
+    ['Always switch for this site', 'always-switch-site'],
   ] as const) {
     const b = document.createElement('button');
     b.textContent = label;

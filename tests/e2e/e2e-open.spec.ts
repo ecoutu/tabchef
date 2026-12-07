@@ -25,7 +25,7 @@ test('e2e:open: a second process attaches over CDP and drives the options page; 
   expect(state.mockOrigin).toBeUndefined();
 
   // The port serves the DevTools HTTP endpoints while Playwright in the script controls the browser over its pipe.
-  const version = await (await cdp(state.cdpEndpoint)).json() as { webSocketDebuggerUrl?: string };
+  const version = (await (await cdp(state.cdpEndpoint)).json()) as { webSocketDebuggerUrl?: string };
   expect(version.webSocketDebuggerUrl).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\//);
 
   const browser = await chromium.connectOverCDP(state.cdpEndpoint);
@@ -48,7 +48,8 @@ test('e2e:open: a second process attaches over CDP and drives the options page; 
 // twice: from the terminal and forwarded by npm. The second must not force-quit past the cleanup.
 test('e2e:open: Ctrl-C through npm closes the browser and cleans up', async () => {
   const run = start('npm', ['run', 'e2e:open', '--'], {
-    detached: true, env: { ...process.env, npm_config_script_shell: '/bin/bash' },
+    detached: true,
+    env: { ...process.env, npm_config_script_shell: '/bin/bash' },
   });
   const state = await ready(run);
   // Ctrl-C signals the terminal's whole foreground process group.

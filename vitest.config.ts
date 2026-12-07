@@ -32,7 +32,8 @@ export const wxtSetupForBrowser = {
   config(config) {
     const files = [config.test?.setupFiles ?? []].flat();
     // Without the swap the browser tests would run with no fake `chrome`/`browser` at all: fail loudly if WXT renames it.
-    if (!config.test || !files.includes('virtual:wxt-setup')) throw new Error('wxtSetupForBrowser: WxtVitest no longer adds virtual:wxt-setup');
+    if (!config.test || !files.includes('virtual:wxt-setup'))
+      throw new Error('wxtSetupForBrowser: WxtVitest no longer adds virtual:wxt-setup');
     config.test.setupFiles = files.map((f) => (f === 'virtual:wxt-setup' ? 'tests/browser/setup.ts' : f));
   },
 } satisfies Plugin;
@@ -74,8 +75,10 @@ export default defineConfig({
           // A fixed viewport, also when run headed (which would otherwise use the window's size): tests measure layout.
           browser: {
             // Keep scrollbars, which headless Chromium hides by default: a headed run (and the real page) has them.
-            enabled: true, provider: playwright({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } }),
-            headless: true, viewport: { width: 414, height: 896 },
+            enabled: true,
+            provider: playwright({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } }),
+            headless: true,
+            viewport: { width: 414, height: 896 },
             instances: [{ browser: 'chromium' }],
           },
         },

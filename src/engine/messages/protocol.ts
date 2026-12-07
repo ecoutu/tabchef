@@ -10,7 +10,13 @@ import type { LevelStatus, Needs, NeedStatus } from '../permissions';
 import type { PendingAsk } from '../ask';
 import type { PauseDuration } from '../safety';
 import type { SyncStatus } from '../project-sync';
-import type { Project, ProjectCardData, ProjectHomeData, ProjectImportResult, SavedProjectData } from '../../core/projects/types';
+import type {
+  Project,
+  ProjectCardData,
+  ProjectHomeData,
+  ProjectImportResult,
+  SavedProjectData,
+} from '../../core/projects/types';
 import type { ViewData, ViewSummary } from '../views';
 import type { ConnErrorKind, ConnectionDef, ConnectionStatus } from '../../core/connections/types';
 // Types only: extension pages import this module, which must never bundle engine/connections (secrets).
@@ -165,7 +171,12 @@ export interface ExplainView {
 }
 /** A shadowed rule (`key`), the earlier rule that catches its tabs (`shadowedBy`) and that rule's name (R19). */
 /** `project`: a project rule whose tabs the rule above groups first (they stay out of the project group). */
-export interface ShadowedRule { key: string; shadowedBy: string; name: string; project?: true }
+export interface ShadowedRule {
+  key: string;
+  shadowedBy: string;
+  name: string;
+  project?: true;
+}
 
 /**
  * One recipe as listed to the UI: its ref, header, effective needs (host needs add `scripting`) and their status.
@@ -173,8 +184,15 @@ export interface ShadowedRule { key: string; shadowedBy: string; name: string; p
  * that rule's "Paused: needs access to <host>" (R45) while the recipe itself stays ok.
  */
 export interface RecipeListItem {
-  id: string; source: RecipeRef['source']; enabled: boolean; params: Record<string, unknown>;
-  name: string; description: string; paramDefs: NonNullable<Recipe['params']>; needs: Needs; status: NeedStatus;
+  id: string;
+  source: RecipeRef['source'];
+  enabled: boolean;
+  params: Record<string, unknown>;
+  name: string;
+  description: string;
+  paramDefs: NonNullable<Recipe['params']>;
+  needs: Needs;
+  status: NeedStatus;
   rules: Record<string, { needs: Needs; status: NeedStatus }>;
   /** M3 T12: the recipe's declared capability levels (compiled as if enabled), when it declares any. */
   levels?: LevelStatus[];
@@ -182,7 +200,10 @@ export interface RecipeListItem {
 
 export type ImportSource = 'auto-group-tabs' | 'tab-deduper';
 export interface ImportPreview {
-  rules: GroupRule[]; dedupe: Partial<DedupeSettings>; warnings: string[]; changes: string[];
+  rules: GroupRule[];
+  dedupe: Partial<DedupeSettings>;
+  warnings: string[];
+  changes: string[];
   /** M2 T19: optional "replace N similar rules with 1 templated rule" suggestions; import.apply applies chosen ones. */
   collapse: CollapseSuggestion[];
   /** The config import.apply would store now (with the request's `collapse`): the UI previews it first (M1/R68). */
@@ -197,20 +218,41 @@ export type JiraTokenFields = Omit<JiraTokenInput, 'token'>;
 /** Broadcast to extension pages when a connection's status changes (ConnectionManager.onStatusChange). Id only. */
 export type ConnectionsChangedMessage = { type: 'connections.changed'; id: string };
 export function isConnectionsChangedMessage(m: unknown): m is ConnectionsChangedMessage {
-  return typeof m === 'object' && m !== null && (m as Record<string, unknown>).type === 'connections.changed' && typeof (m as Record<string, unknown>).id === 'string';
+  return (
+    typeof m === 'object' &&
+    m !== null &&
+    (m as Record<string, unknown>).type === 'connections.changed' &&
+    typeof (m as Record<string, unknown>).id === 'string'
+  );
 }
 
 /** Broadcast to extension pages when the stored config changes. */
 export type ConfigChangedMessage = { type: 'config.changed'; rev: string };
 export function isConfigChangedMessage(m: unknown): m is ConfigChangedMessage {
-  return typeof m === 'object' && m !== null && (m as Record<string, unknown>).type === 'config.changed' && typeof (m as Record<string, unknown>).rev === 'string';
+  return (
+    typeof m === 'object' &&
+    m !== null &&
+    (m as Record<string, unknown>).type === 'config.changed' &&
+    typeof (m as Record<string, unknown>).rev === 'string'
+  );
 }
 
-export interface DupeSet { key: string; tabs: TabSnap[] }
+export interface DupeSet {
+  key: string;
+  tabs: TabSnap[];
+}
 /** A dupe set as listed to the UI: `closable` = extras the close button would actually close. */
-export interface DupeSetView extends DupeSet { closable: number }
-export interface SafetyStatus { paused: boolean; locked: number[] }
-export interface ConfigStatus { syncing: boolean; warning?: string }
+export interface DupeSetView extends DupeSet {
+  closable: number;
+}
+export interface SafetyStatus {
+  paused: boolean;
+  locked: number[];
+}
+export interface ConfigStatus {
+  syncing: boolean;
+  warning?: string;
+}
 
 export interface ResponseData {
   'config.get': { config: Config; rev: string };
@@ -251,7 +293,12 @@ export interface ResponseData {
    * `unreadable`: repos of open PR tabs the GitHub connection cannot read (SourceService.unreadableRepos).
    * `missingIssues`: GitHub issue data is missing for lack of the GitHub App's Issues permission (SourceService.missingIssuesPermission).
    */
-  'connections.list': { defs: ConnectionDef[]; status: ConnectionStatus[]; unreadable?: { repo: string; error: ConnErrorKind }[]; missingIssues?: true };
+  'connections.list': {
+    defs: ConnectionDef[];
+    status: ConnectionStatus[];
+    unreadable?: { repo: string; error: ConnErrorKind }[];
+    missingIssues?: true;
+  };
   'connections.github.start': { userCode: string; verificationUri: string; expiresAt: number; interval: number };
   'connections.github.poll': DevicePollResult;
   'connections.setToken': ConnectionStatus;

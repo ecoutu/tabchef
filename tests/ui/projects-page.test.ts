@@ -13,14 +13,31 @@ import Popup from '../../src/entrypoints/popup/App.svelte';
 import Panel from '../../src/entrypoints/panel/App.svelte';
 import { projectHomeHash } from '../../src/ui/routes';
 
-const card = (id: string, title: string): ProjectCardData => ({ id, key: id, title, done: false, tabs: [], linked: [] });
+const card = (id: string, title: string): ProjectCardData => ({
+  id,
+  key: id,
+  title,
+  done: false,
+  tabs: [],
+  linked: [],
+});
 const cards = [card('jira-ticket-either:ABC-1', 'ABC-1 · Login fails'), card('repo:acme/web', 'acme/web')];
 const homeOf = (id: string): ProjectHomeData | null => {
   const c = cards.find((x) => x.id === id);
-  return c ? {
-    ...c, groups: [], recipeName: 'r',
-    settings: { container: 'group', placement: ['existing'], join: ['rules'], onOpenElsewhere: 'leave', onSwitchAway: 'unload' },
-  } : null;
+  return c
+    ? {
+        ...c,
+        groups: [],
+        recipeName: 'r',
+        settings: {
+          container: 'group',
+          placement: ['existing'],
+          join: ['rules'],
+          onOpenElsewhere: 'leave',
+          onSwitchAway: 'unload',
+        },
+      }
+    : null;
 };
 const reply = async (req: { type: string; id?: string }) => {
   if (req.type === 'projects.list') return { ok: true, data: cards };
@@ -36,7 +53,10 @@ beforeEach(() => {
   send.mockReset();
   send.mockImplementation(reply);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('Projects page (M4 T3)', () => {
   it('renders one link per project card, to its Project home', async () => {
@@ -50,13 +70,19 @@ describe('Projects page (M4 T3)', () => {
   it('says so when there are no projects', async () => {
     send.mockImplementation(async () => ({ ok: true, data: [] }));
     render(Projects);
-    expect(await screen.findByText('No projects yet. Create one with New project, or turn on a Jira ticket or GitHub issue recipe and open a ticket or issue.')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        'No projects yet. Create one with New project, or turn on a Jira ticket or GitHub issue recipe and open a ticket or issue.',
+      ),
+    ).toBeTruthy();
   });
 });
 
 describe('Projects page: New project (M4 T6, M4-R8)', () => {
   const created = 'manual-project:tax-2026';
-  const withCreate = (result: { ok: boolean; data?: unknown; error?: string } = { ok: true, data: { id: created } }) => {
+  const withCreate = (
+    result: { ok: boolean; data?: unknown; error?: string } = { ok: true, data: { id: created } },
+  ) => {
     send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.create' ? result : reply(req)));
   };
 
@@ -67,7 +93,12 @@ describe('Projects page: New project (M4 T6, M4-R8)', () => {
     await fireEvent.input(name, { target: { value: '  Tax 2026 ' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(window.location.hash).toBe(projectHomeHash(created)));
-    expect(send).toHaveBeenCalledWith({ type: 'projects.create', recipeId: 'manual-project', name: 'Tax 2026', tabIds: [5] });
+    expect(send).toHaveBeenCalledWith({
+      type: 'projects.create',
+      recipeId: 'manual-project',
+      name: 'Tax 2026',
+      tabIds: [5],
+    });
   });
 
   it('otherwise a New project button opens the same form, without a tab', async () => {
@@ -82,13 +113,25 @@ describe('Projects page: New project (M4 T6, M4-R8)', () => {
   });
 
   it('M4-R10: with the Manual projects recipe off, the page says so and links to Recipes instead of offering the form', async () => {
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'config.get'
-      ? { ok: true, data: { config: { recipes: [{ id: 'manual-project', enabled: false, params: {}, source: 'builtin' }] }, rev: 'r1' } }
-      : reply(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'config.get'
+        ? {
+            ok: true,
+            data: {
+              config: { recipes: [{ id: 'manual-project', enabled: false, params: {}, source: 'builtin' }] },
+              rev: 'r1',
+            },
+          }
+        : reply(req),
+    );
     for (const props of [{ newTab: '5' }, {}]) {
       render(Projects, props);
-      expect((await screen.findByText(/Manual projects are turned off\./)).textContent).toContain('Manual projects are turned off.');
-      expect((screen.getByRole('link', { name: 'Recipes' }) as HTMLAnchorElement).getAttribute('href')).toBe('#/recipes?open=manual-project');
+      expect((await screen.findByText(/Manual projects are turned off\./)).textContent).toContain(
+        'Manual projects are turned off.',
+      );
+      expect((screen.getByRole('link', { name: 'Recipes' }) as HTMLAnchorElement).getAttribute('href')).toBe(
+        '#/recipes?open=manual-project',
+      );
       expect(screen.queryByLabelText('Project name')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Create' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'New project' })).toBeNull();
@@ -98,9 +141,17 @@ describe('Projects page: New project (M4 T6, M4-R8)', () => {
   });
 
   it('with the recipe on (config.get), the form is offered as usual', async () => {
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'config.get'
-      ? { ok: true, data: { config: { recipes: [{ id: 'manual-project', enabled: true, params: {}, source: 'builtin' }] }, rev: 'r1' } }
-      : reply(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'config.get'
+        ? {
+            ok: true,
+            data: {
+              config: { recipes: [{ id: 'manual-project', enabled: true, params: {}, source: 'builtin' }] },
+              rev: 'r1',
+            },
+          }
+        : reply(req),
+    );
     render(Projects, { newTab: '5' });
     expect(await screen.findByLabelText('Project name')).toBeTruthy();
     expect(screen.queryByText(/turned off/)).toBeNull();
@@ -130,12 +181,25 @@ describe('Projects page: New project (M4 T6, M4-R8)', () => {
 });
 
 describe('Projects page: Save a group (M4 T8)', () => {
-  const groups = [{ id: 5, title: 'Taxes', color: 'blue', tabCount: 2 }, { id: 6, title: '', color: 'red', tabCount: 1 }];
-  const withGroups = (save: { ok: boolean; data?: unknown; error?: string } = { ok: true, data: { id: 'manual-project:taxes' } }, off = false) => {
+  const groups = [
+    { id: 5, title: 'Taxes', color: 'blue', tabCount: 2 },
+    { id: 6, title: '', color: 'red', tabCount: 1 },
+  ];
+  const withGroups = (
+    save: { ok: boolean; data?: unknown; error?: string } = { ok: true, data: { id: 'manual-project:taxes' } },
+    off = false,
+  ) => {
     send.mockImplementation(async (req: { type: string }) => {
       if (req.type === 'projects.groups') return { ok: true, data: off ? [] : groups };
       if (req.type === 'projects.saveGroup') return save;
-      if (req.type === 'config.get' && off) return { ok: true, data: { config: { recipes: [{ id: 'manual-project', enabled: false, params: {}, source: 'builtin' }] }, rev: 'r1' } };
+      if (req.type === 'config.get' && off)
+        return {
+          ok: true,
+          data: {
+            config: { recipes: [{ id: 'manual-project', enabled: false, params: {}, source: 'builtin' }] },
+            rev: 'r1',
+          },
+        };
       return reply(req);
     });
   };
@@ -176,16 +240,38 @@ describe('Projects page: Save a group (M4 T8)', () => {
 });
 
 describe('Projects page: Open / Saved / Archived (M4 T9)', () => {
-  const saved = (id: string, title: string, o: Partial<SavedProjectData> = {}): SavedProjectData => ({ id, key: id, title, savedCount: 2, held: 0, updatedAt: 1, ...o });
+  const saved = (id: string, title: string, o: Partial<SavedProjectData> = {}): SavedProjectData => ({
+    id,
+    key: id,
+    title,
+    savedCount: 2,
+    held: 0,
+    updatedAt: 1,
+    ...o,
+  });
   let lists: { saved: SavedProjectData[]; archived: SavedProjectData[] };
   let open: ProjectCardData[];
   const calls = (type: string) => send.mock.calls.map((c) => c[0] as { type: string }).filter((r) => r.type === type);
   beforeEach(() => {
     open = [
-      { ...card('jira-ticket-either:ABC-1', 'ABC-1'), status: { name: 'Done', category: 'done', via: 'api' }, done: true },
-      { ...card('jira-ticket-either:ABC-2', 'ABC-2'), status: { name: 'Done', category: 'done', via: 'api' }, done: false }, // stale Done
+      {
+        ...card('jira-ticket-either:ABC-1', 'ABC-1'),
+        status: { name: 'Done', category: 'done', via: 'api' },
+        done: true,
+      },
+      {
+        ...card('jira-ticket-either:ABC-2', 'ABC-2'),
+        status: { name: 'Done', category: 'done', via: 'api' },
+        done: false,
+      }, // stale Done
     ];
-    lists = { saved: [saved('manual-project:taxes', 'Taxes')], archived: [saved('jira-ticket-either:ABC-0', 'ABC-0', { archivedAt: 3, held: 1 }), saved('manual-project:old', 'Old', { archivedAt: 2 })] };
+    lists = {
+      saved: [saved('manual-project:taxes', 'Taxes')],
+      archived: [
+        saved('jira-ticket-either:ABC-0', 'ABC-0', { archivedAt: 3, held: 1 }),
+        saved('manual-project:old', 'Old', { archivedAt: 2 }),
+      ],
+    };
     send.mockImplementation(async (req: { type: string }) => {
       if (req.type === 'projects.list') return { ok: true, data: open };
       if (req.type === 'projects.savedLists') return { ok: true, data: lists };
@@ -199,13 +285,29 @@ describe('Projects page: Open / Saved / Archived (M4 T9)', () => {
   it('lists each project under its section, linking to its home', async () => {
     render(Projects);
     const o = await section('Open');
-    expect(within(o).getAllByRole('link').map((a) => a.textContent)).toEqual(['ABC-1', 'ABC-2']);
+    expect(
+      within(o)
+        .getAllByRole('link')
+        .map((a) => a.textContent),
+    ).toEqual(['ABC-1', 'ABC-2']);
     const s = await section('Saved');
-    await waitFor(() => expect(within(s).getAllByRole('link').map((a) => a.textContent)).toEqual(['Taxes']));
-    expect(within(s).getByRole('link', { name: 'Taxes' }).getAttribute('href')).toBe(projectHomeHash('manual-project:taxes'));
+    await waitFor(() =>
+      expect(
+        within(s)
+          .getAllByRole('link')
+          .map((a) => a.textContent),
+      ).toEqual(['Taxes']),
+    );
+    expect(within(s).getByRole('link', { name: 'Taxes' }).getAttribute('href')).toBe(
+      projectHomeHash('manual-project:taxes'),
+    );
     expect(s.textContent).toContain('2 saved tabs');
     const a = await section('Archived');
-    expect(within(a).getAllByRole('link').map((x) => x.textContent)).toEqual(['ABC-0', 'Old']);
+    expect(
+      within(a)
+        .getAllByRole('link')
+        .map((x) => x.textContent),
+    ).toEqual(['ABC-0', 'Old']);
   });
 
   it('Close and archive only on an open card whose ticket is Done by fresh data (M3-R90)', async () => {
@@ -213,7 +315,9 @@ describe('Projects page: Open / Saved / Archived (M4 T9)', () => {
     const o = await section('Open');
     expect(within(o).getAllByRole('button', { name: /^Close and archive/ })).toHaveLength(1);
     await fireEvent.click(within(o).getByRole('button', { name: 'Close and archive ABC-1' }));
-    expect(calls('projects.closeAndArchive')).toEqual([{ type: 'projects.closeAndArchive', projectId: 'jira-ticket-either:ABC-1' }]);
+    expect(calls('projects.closeAndArchive')).toEqual([
+      { type: 'projects.closeAndArchive', projectId: 'jira-ticket-either:ABC-1' },
+    ]);
   });
 
   it('#195: Keep on the Done prompt does not take Close and archive off this page (R5-M4)', async () => {
@@ -244,7 +348,10 @@ describe('Projects page: Open / Saved / Archived (M4 T9)', () => {
     render(Projects);
     await section('Saved');
     lists = { saved: [saved('manual-project:taxes', 'Taxes'), saved('manual-project:new', 'New one')], archived: [] };
-    await (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({ type: 'config.changed', rev: 'r2' });
+    await (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({
+      type: 'config.changed',
+      rev: 'r2',
+    });
     expect(await screen.findByRole('link', { name: 'New one' })).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Old' })).toBeNull());
   });
@@ -252,7 +359,9 @@ describe('Projects page: Open / Saved / Archived (M4 T9)', () => {
   it('popup card: a fresh Done ticket offers Close and archive in its Done prompt', async () => {
     render(PopupProjects);
     await fireEvent.click(await screen.findByRole('button', { name: 'Close and archive' }));
-    expect(calls('projects.closeAndArchive')).toEqual([{ type: 'projects.closeAndArchive', projectId: 'jira-ticket-either:ABC-1' }]);
+    expect(calls('projects.closeAndArchive')).toEqual([
+      { type: 'projects.closeAndArchive', projectId: 'jira-ticket-either:ABC-1' },
+    ]);
   });
 });
 
@@ -268,18 +377,28 @@ describe('card title links', () => {
   it('popup App: the title link opens options.html at the project route', async () => {
     send.mockImplementation(async (req: { type: string }) => {
       switch (req.type) {
-        case 'projects.list': case 'projects.home': return reply(req);
-        case 'views.list': return { ok: true, data: [{ id: 'projects', tab: 'Projects', kind: 'projects', actions: [], count: 0 }] };
-        case 'safety.status': return { ok: true, data: { paused: false, locked: [] } };
-        case 'recent.list': return { ok: true, data: [] };
-        default: return { ok: true, data: null };
+        case 'projects.list':
+        case 'projects.home':
+          return reply(req);
+        case 'views.list':
+          return { ok: true, data: [{ id: 'projects', tab: 'Projects', kind: 'projects', actions: [], count: 0 }] };
+        case 'safety.status':
+          return { ok: true, data: { paused: false, locked: [] } };
+        case 'recent.list':
+          return { ok: true, data: [] };
+        default:
+          return { ok: true, data: null };
       }
     });
     const create = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue({} as never);
     vi.spyOn(window, 'close').mockImplementation(() => undefined);
     render(Popup);
     (await screen.findByRole('link', { name: 'acme/web' })).click();
-    await waitFor(() => expect(create).toHaveBeenCalledWith({ url: `${fakeBrowser.runtime.getURL('/options.html')}#/project/repo%3Aacme%2Fweb` }));
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith({
+        url: `${fakeBrowser.runtime.getURL('/options.html')}#/project/repo%3Aacme%2Fweb`,
+      }),
+    );
   });
 
   it('popup: the title link opens the dashboard tab at the project route', async () => {
@@ -313,7 +432,13 @@ describe('card title links', () => {
 });
 
 describe('Projects page: project sync (M4 T14b)', () => {
-  let status: { enabled: boolean; wanted: boolean; lastSyncAt?: number; lastResult?: unknown; notices?: { at: number; text: string }[] };
+  let status: {
+    enabled: boolean;
+    wanted: boolean;
+    lastSyncAt?: number;
+    lastResult?: unknown;
+    notices?: { at: number; text: string }[];
+  };
   let request: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     status = { enabled: false, wanted: false };
@@ -321,12 +446,19 @@ describe('Projects page: project sync (M4 T14b)', () => {
     (fakeBrowser.permissions as unknown as { request: typeof request }).request = request;
     send.mockImplementation(async (req: { type: string; enabled?: boolean }) => {
       if (req.type === 'projects.sync.status') return { ok: true, data: status };
-      if (req.type === 'projects.sync.set') { status = { ...status, enabled: !!req.enabled, wanted: !!req.enabled }; return { ok: true, data: status }; }
-      if (req.type === 'projects.sync.dismiss') { status = { ...status, notices: [] }; return { ok: true, data: status }; }
+      if (req.type === 'projects.sync.set') {
+        status = { ...status, enabled: !!req.enabled, wanted: !!req.enabled };
+        return { ok: true, data: status };
+      }
+      if (req.type === 'projects.sync.dismiss') {
+        status = { ...status, notices: [] };
+        return { ok: true, data: status };
+      }
       return reply(req);
     });
   });
-  const toggle = () => screen.findByRole('checkbox', { name: 'Sync kept projects across your devices' }) as Promise<HTMLInputElement>;
+  const toggle = () =>
+    screen.findByRole('checkbox', { name: 'Sync kept projects across your devices' }) as Promise<HTMLInputElement>;
 
   it('shows the toggle off, with no status, until sync has run', async () => {
     render(Projects);
@@ -347,7 +479,9 @@ describe('Projects page: project sync (M4 T14b)', () => {
     render(Projects);
     const box = await toggle();
     box.click();
-    expect(await screen.findByText('Sync stays off: Chrome did not give Tabchef access to your bookmarks.')).toBeTruthy();
+    expect(
+      await screen.findByText('Sync stays off: Chrome did not give Tabchef access to your bookmarks.'),
+    ).toBeTruthy();
     expect(box.checked).toBe(false);
     expect(send).not.toHaveBeenCalledWith({ type: 'projects.sync.set', enabled: true });
   });
@@ -378,12 +512,22 @@ describe('Projects page: project sync (M4 T14b)', () => {
   });
   it('status: last synced time, merged count, skipped items, and the sync notes named in plain words', async () => {
     const kept = 'project jira:ABC-1: deleted on one device but edited on the other; kept the edit';
-    const missing = 'The Tabchef bookmark folder was missing: no project was removed here, and the kept ones were written again.';
-    status = { enabled: true, wanted: true, lastSyncAt: Date.now() - 5 * 60_000, lastResult: {
-      merged: 2,
-      conflicts: [kept],
-      ignored: ['A second Tabchef folder in Other bookmarks holds more than projects: it was left as it is.'],
-    }, notices: [{ at: Date.now() - 2 * 3_600_000, text: missing }, { at: Date.now() - 5 * 60_000, text: kept }] };
+    const missing =
+      'The Tabchef bookmark folder was missing: no project was removed here, and the kept ones were written again.';
+    status = {
+      enabled: true,
+      wanted: true,
+      lastSyncAt: Date.now() - 5 * 60_000,
+      lastResult: {
+        merged: 2,
+        conflicts: [kept],
+        ignored: ['A second Tabchef folder in Other bookmarks holds more than projects: it was left as it is.'],
+      },
+      notices: [
+        { at: Date.now() - 2 * 3_600_000, text: missing },
+        { at: Date.now() - 5 * 60_000, text: kept },
+      ],
+    };
     render(Projects);
     expect(await screen.findByText('Last synced 5 min ago. 2 projects merged.')).toBeTruthy();
     expect(screen.queryByText(/Kept after a conflict/)).toBeNull();
@@ -420,7 +564,9 @@ describe('Projects page: project sync (M4 T14b)', () => {
     request.mockResolvedValue(false);
     render(Projects);
     (await screen.findByRole('button', { name: 'Allow access to bookmarks' })).click();
-    expect(await screen.findByText('Sync stays paused: Chrome did not give Tabchef access to your bookmarks.')).toBeTruthy();
+    expect(
+      await screen.findByText('Sync stays paused: Chrome did not give Tabchef access to your bookmarks.'),
+    ).toBeTruthy();
     expect(screen.getByText('Sync is paused: Tabchef no longer has access to your bookmarks.')).toBeTruthy();
     expect(send).not.toHaveBeenCalledWith({ type: 'projects.sync.set', enabled: true });
   });
@@ -436,7 +582,9 @@ describe('Projects page: project sync (M4 T14b)', () => {
     expect(request).not.toHaveBeenCalled();
   });
   it('a failing sync.status does not break the page', async () => {
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.sync.status' ? { ok: false, error: 'x' } : reply(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.sync.status' ? { ok: false, error: 'x' } : reply(req),
+    );
     render(Projects);
     expect(await screen.findByRole('link', { name: 'acme/web' })).toBeTruthy();
     expect((await toggle()).checked).toBe(false);
@@ -449,11 +597,17 @@ describe('Projects page: sync help tip (M4 T14b)', () => {
     const btn = await screen.findByRole('button', { name: 'About Sync kept projects across your devices' });
     const tip = document.getElementById(btn.getAttribute('aria-describedby')!)!.textContent!;
     expect(tip).toContain('visible Tabchef folder in Other bookmarks');
-    expect(tip).toContain('only if it has not changed there since the last sync; otherwise it stays and is listed here');
+    expect(tip).toContain(
+      'only if it has not changed there since the last sync; otherwise it stays and is listed here',
+    );
     expect(tip).toContain('A project with tabs open on a device is not removed there, only no longer kept.');
     expect(tip).toContain('If the Tabchef folder is missing, nothing is deleted and your projects are written again.');
-    expect(tip).toContain('While a folder inside Tabchef cannot be read, a project that has synced before and whose folder is not found is not updated or removed on this device until that folder is fixed or removed; the sync status names the folder.');
-    expect(tip).toContain('If Chrome starts using a different Tabchef folder (you sign in or out of Chrome, or switch accounts), nothing is removed: your projects and that folder\'s are combined, so projects or saved tabs removed since this device last synced with that folder may come back.');
+    expect(tip).toContain(
+      'While a folder inside Tabchef cannot be read, a project that has synced before and whose folder is not found is not updated or removed on this device until that folder is fixed or removed; the sync status names the folder.',
+    );
+    expect(tip).toContain(
+      "If Chrome starts using a different Tabchef folder (you sign in or out of Chrome, or switch accounts), nothing is removed: your projects and that folder's are combined, so projects or saved tabs removed since this device last synced with that folder may come back.",
+    );
     expect(tip).toContain('extensions cannot hide them');
   });
 });
@@ -475,8 +629,16 @@ describe('M4-R46: the Projects page lists the sync notes until dismissed', () =>
 
   it('notes from an earlier sync stay listed beside an empty last result; Dismiss clears them', async () => {
     const at = Date.now() - 5 * 60_000;
-    status = { enabled: true, wanted: true, lastSyncAt: Date.now(), lastResult: { merged: 0, conflicts: [], ignored: [] },
-      notices: [{ at: at - 60_000, text: 'The Tabchef bookmark folder was missing.' }, { at, text: KEPT }] };
+    status = {
+      enabled: true,
+      wanted: true,
+      lastSyncAt: Date.now(),
+      lastResult: { merged: 0, conflicts: [], ignored: [] },
+      notices: [
+        { at: at - 60_000, text: 'The Tabchef bookmark folder was missing.' },
+        { at, text: KEPT },
+      ],
+    };
     render(Projects);
     expect(await screen.findByText('Sync notes (2)')).toBeTruthy();
     expect(screen.getByText(`${KEPT} (5 min ago)`)).toBeTruthy();
@@ -487,7 +649,11 @@ describe('M4-R46: the Projects page lists the sync notes until dismissed', () =>
     await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'projects.sync.dismiss', upTo: at })); // the newest note shown
     await waitFor(() => expect(screen.queryByText(/Sync notes/)).toBeNull());
     // M4-R47: the focused button went with the block; focus moves to the sync toggle, not the page body.
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Sync kept projects across your devices' })));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('checkbox', { name: 'Sync kept projects across your devices' }),
+      ),
+    );
   });
 
   it('a note a sync added after the page loaded is not dismissed with the ones shown (M4-R47)', async () => {
@@ -495,8 +661,15 @@ describe('M4-R46: the Projects page lists the sync notes until dismissed', () =>
     status = { enabled: true, wanted: true, lastSyncAt: Date.now(), notices: [{ at, text: KEPT }] };
     render(Projects);
     expect(await screen.findByText('Sync notes (1)')).toBeTruthy();
-    const later = 'The Tabchef bookmark folder was missing: no project was removed here, and the kept ones were written again.';
-    status = { ...status, notices: [{ at, text: KEPT }, { at: Date.now(), text: later }] }; // a sync runs meanwhile
+    const later =
+      'The Tabchef bookmark folder was missing: no project was removed here, and the kept ones were written again.';
+    status = {
+      ...status,
+      notices: [
+        { at, text: KEPT },
+        { at: Date.now(), text: later },
+      ],
+    }; // a sync runs meanwhile
     screen.getByRole('button', { name: 'Dismiss sync notes' }).click();
     await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'projects.sync.dismiss', upTo: at }));
     expect(await screen.findByText(`${later} (just now)`)).toBeTruthy();
@@ -507,7 +680,10 @@ describe('M4-R46: the Projects page lists the sync notes until dismissed', () =>
   it('sync off: the notes are still listed', async () => {
     status = { enabled: false, wanted: false, lastSyncAt: Date.now(), notices: [{ at: Date.now(), text: KEPT }] };
     render(Projects);
-    expect((await screen.findByRole('checkbox', { name: 'Sync kept projects across your devices' }) as HTMLInputElement).checked).toBe(false);
+    expect(
+      ((await screen.findByRole('checkbox', { name: 'Sync kept projects across your devices' })) as HTMLInputElement)
+        .checked,
+    ).toBe(false);
     expect(await screen.findByText('Sync notes (1)')).toBeTruthy();
     expect(screen.getByText(`${KEPT} (just now)`)).toBeTruthy();
   });
@@ -523,20 +699,35 @@ describe('M4-R46: the Projects page lists the sync notes until dismissed', () =>
 describe('M4-R49: repeated skipped lines and sync notes still render', () => {
   let status: Record<string, unknown>;
   beforeEach(() => {
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.sync.status' ? { ok: true, data: status } : reply(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.sync.status' ? { ok: true, data: status } : reply(req),
+    );
   });
   const dup = 'folder "New folder" has no project metadata bookmark';
 
   it('two identical skipped texts render both lines (M4-R49)', async () => {
-    status = { enabled: true, wanted: true, lastSyncAt: Date.now(), lastResult: { merged: 0, conflicts: [], ignored: [dup, dup] } };
+    status = {
+      enabled: true,
+      wanted: true,
+      lastSyncAt: Date.now(),
+      lastResult: { merged: 0, conflicts: [], ignored: [dup, dup] },
+    };
     render(Projects);
     expect(await screen.findByText('Skipped (2)')).toBeTruthy();
     expect(screen.getAllByText(dup)).toHaveLength(2);
     expect(screen.getByText(/Last synced/)).toBeTruthy();
   });
   it('two identical sync notes from a corrupt status render both lines', async () => {
-    status = { enabled: true, wanted: true, lastSyncAt: Date.now(), lastResult: { merged: 0, conflicts: [], ignored: [] },
-      notices: [{ at: Date.now() - 1000, text: 'same' }, { at: Date.now(), text: 'same' }] };
+    status = {
+      enabled: true,
+      wanted: true,
+      lastSyncAt: Date.now(),
+      lastResult: { merged: 0, conflicts: [], ignored: [] },
+      notices: [
+        { at: Date.now() - 1000, text: 'same' },
+        { at: Date.now(), text: 'same' },
+      ],
+    };
     render(Projects);
     expect(await screen.findByText('Sync notes (2)')).toBeTruthy();
     expect(screen.getAllByText(/^same \(/)).toHaveLength(2);
@@ -544,9 +735,34 @@ describe('M4-R49: repeated skipped lines and sync notes still render', () => {
 });
 
 describe('project lists: the ticket title beside the key', () => {
-  const titled: ProjectCardData = { id: 'jira-ticket-either:ABC-2', key: 'ABC-2', title: 'ABC-2', summary: 'Fix login', done: false, tabs: [], linked: [] };
-  const savedOne: SavedProjectData = { id: 'jira-ticket-either:ABC-3', key: 'ABC-3', title: 'ABC-3', prTitle: 'ABC-3: Speed up search', savedCount: 1, held: 0, updatedAt: 1 };
-  const archivedOne: SavedProjectData = { id: 'jira-ticket-either:ABC-4', key: 'ABC-4', title: 'ABC-4', summary: 'Old bug', savedCount: 0, archivedAt: 1, held: 0, updatedAt: 1 };
+  const titled: ProjectCardData = {
+    id: 'jira-ticket-either:ABC-2',
+    key: 'ABC-2',
+    title: 'ABC-2',
+    summary: 'Fix login',
+    done: false,
+    tabs: [],
+    linked: [],
+  };
+  const savedOne: SavedProjectData = {
+    id: 'jira-ticket-either:ABC-3',
+    key: 'ABC-3',
+    title: 'ABC-3',
+    prTitle: 'ABC-3: Speed up search',
+    savedCount: 1,
+    held: 0,
+    updatedAt: 1,
+  };
+  const archivedOne: SavedProjectData = {
+    id: 'jira-ticket-either:ABC-4',
+    key: 'ABC-4',
+    title: 'ABC-4',
+    summary: 'Old bug',
+    savedCount: 0,
+    archivedAt: 1,
+    held: 0,
+    updatedAt: 1,
+  };
   beforeEach(() => {
     send.mockImplementation(async (req: { type: string; id?: string }) => {
       if (req.type === 'projects.list') return { ok: true, data: [titled, ...cards] };
@@ -578,7 +794,15 @@ describe('project lists: the ticket title beside the key', () => {
 });
 
 describe('project lists: a hover tooltip with the full title', () => {
-  const titled: ProjectCardData = { id: 'jira-ticket-either:ABC-2', key: 'ABC-2', title: 'ABC-2', summary: 'Fix login', done: false, tabs: [], linked: [] };
+  const titled: ProjectCardData = {
+    id: 'jira-ticket-either:ABC-2',
+    key: 'ABC-2',
+    title: 'ABC-2',
+    summary: 'Fix login',
+    done: false,
+    tabs: [],
+    linked: [],
+  };
   beforeEach(() => {
     send.mockImplementation(async (req: { type: string; id?: string }) => {
       if (req.type === 'projects.list') return { ok: true, data: [titled, ...cards] };
@@ -612,17 +836,33 @@ describe('project lists: a hover tooltip with the full title', () => {
 describe('Projects page: card order while the page is open (#217)', () => {
   const at = (n: number, lastAccessed: number): ProjectCardData => ({
     ...card(`jira-ticket-either:ABC-${n}`, `ABC-${n}`),
-    tabs: [{ tabId: n, windowId: 1, title: `ABC-${n} ticket`, url: `https://acme.atlassian.net/browse/ABC-${n}`, lastAccessed }],
+    tabs: [
+      {
+        tabId: n,
+        windowId: 1,
+        title: `ABC-${n} ticket`,
+        url: `https://acme.atlassian.net/browse/ABC-${n}`,
+        lastAccessed,
+      },
+    ],
   });
   let open: ProjectCardData[];
   beforeEach(() => {
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.list' ? { ok: true, data: open } : reply(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.list' ? { ok: true, data: open } : reply(req),
+    );
   });
-  const order = async () => within(await screen.findByRole('region', { name: 'Open' })).getAllByRole('link').map((a) => a.textContent!.trim());
+  const order = async () =>
+    within(await screen.findByRole('region', { name: 'Open' }))
+      .getAllByRole('link')
+      .map((a) => a.textContent!.trim());
   const lists = () => send.mock.calls.filter((c) => (c[0] as { type: string }).type === 'projects.list').length;
   const configChanged = async () => {
     const n = lists();
-    await (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({ type: 'config.changed', rev: 'r2' });
+    await (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger({
+      type: 'config.changed',
+      rev: 'r2',
+    });
     await waitFor(() => expect(lists()).toBe(n + 1));
   };
 

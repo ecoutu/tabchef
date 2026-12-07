@@ -4,17 +4,45 @@ import type { Snapshot, TabSnap } from '../../src/core/types';
 import { sessionKv } from '../helpers/worker-state';
 
 const tab = (id: number, over: Partial<TabSnap> = {}): TabSnap => ({
-  id, windowId: 1, index: id, url: `https://a.test/${id}`, title: '', pinned: false, groupId: -1, incognito: false,
-  discarded: false, active: false, audible: false, ...over,
+  id,
+  windowId: 1,
+  index: id,
+  url: `https://a.test/${id}`,
+  title: '',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...over,
 });
-const snap = (...ids: number[]): Snapshot => ({ tabs: ids.map((id) => tab(id)), groups: [], windows: [{ id: 1, type: 'normal', focused: true }] });
+const snap = (...ids: number[]): Snapshot => ({
+  tabs: ids.map((id) => tab(id)),
+  groups: [],
+  windows: [{ id: 1, type: 'normal', focused: true }],
+});
 const created = async (ages: TabAges, s: Snapshot) => (await ages.annotate(s)).tabs.map((t) => [t.id, t.created]);
 
-function setup(o: { session?: ReturnType<typeof sessionKv>; grace?: (at: number) => boolean; graceReady?: Promise<unknown> } = {}) {
+function setup(
+  o: { session?: ReturnType<typeof sessionKv>; grace?: (at: number) => boolean; graceReady?: Promise<unknown> } = {},
+) {
   let t = 1000;
   const session = o.session ?? sessionKv();
-  const ages = new TabAges({ session, now: () => t, inStartupGrace: o.grace ?? (() => false), graceReady: o.graceReady });
-  return { ages, session, advance: (ms: number) => { t += ms; }, at: () => t };
+  const ages = new TabAges({
+    session,
+    now: () => t,
+    inStartupGrace: o.grace ?? (() => false),
+    graceReady: o.graceReady,
+  });
+  return {
+    ages,
+    session,
+    advance: (ms: number) => {
+      t += ms;
+    },
+    at: () => t,
+  };
 }
 
 describe('TabAges', () => {
@@ -39,14 +67,19 @@ describe('TabAges', () => {
     ages.onCreated({ id: 1 });
     advance(5000);
     ages.onCreated({ id: 2 });
-    expect(await created(ages, snap(1, 2))).toEqual([[1, { at: 1000, exact: false }], [2, { at: 6000, exact: true }]]);
+    expect(await created(ages, snap(1, 2))).toEqual([
+      [1, { at: 1000, exact: false }],
+      [2, { at: 6000, exact: true }],
+    ]);
     expect(grace.mock.calls.map((c) => c[0])).toEqual([1000, 6000]);
   });
 
   it('the grace is read only once graceReady settles (the session marker may still be loading)', async () => {
     let open = false;
     let release!: () => void;
-    const graceReady = new Promise<void>((r) => { release = r; });
+    const graceReady = new Promise<void>((r) => {
+      release = r;
+    });
     const { ages } = setup({ grace: () => open, graceReady });
     ages.onCreated({ id: 1 });
     open = true; // the marker read finds a browser start
@@ -91,17 +124,28 @@ describe('TabAges', () => {
 
   it('a browser restart (empty session) makes every open tab a lower bound', async () => {
     const { ages } = setup({ session: sessionKv() });
-    expect(await created(ages, snap(7, 8))).toEqual([[7, { at: 1000, exact: false }], [8, { at: 1000, exact: false }]]);
+    expect(await created(ages, snap(7, 8))).toEqual([
+      [7, { at: 1000, exact: false }],
+      [8, { at: 1000, exact: false }],
+    ]);
   });
 
   it('ignores malformed stored entries', async () => {
     const session = sessionKv({ [TAB_AGES_KEY]: [[1, 5, true], ['x', 1, true], [2, 'y', false], [3, 7, 'no'], 'z'] });
     const { ages } = setup({ session });
-    expect(await created(ages, snap(1, 2))).toEqual([[1, { at: 5, exact: true }], [2, { at: 1000, exact: false }]]);
+    expect(await created(ages, snap(1, 2))).toEqual([
+      [1, { at: 5, exact: true }],
+      [2, { at: 1000, exact: false }],
+    ]);
   });
 
   it('prunes stored ids that are not in the snapshot', async () => {
-    const session = sessionKv({ [TAB_AGES_KEY]: [[1, 5, true], [9, 6, true]] });
+    const session = sessionKv({
+      [TAB_AGES_KEY]: [
+        [1, 5, true],
+        [9, 6, true],
+      ],
+    });
     const { ages } = setup({ session });
     await ages.annotate(snap(1));
     expect(session.data[TAB_AGES_KEY]).toEqual([[1, 5, true]]);
@@ -123,7 +167,14 @@ describe('TabAges', () => {
   });
 
   it('a session that fails to load or save never breaks annotate', async () => {
-    const session = { get: vi.fn(async () => { throw new Error('x'); }), set: vi.fn(async () => { throw new Error('y'); }) };
+    const session = {
+      get: vi.fn(async () => {
+        throw new Error('x');
+      }),
+      set: vi.fn(async () => {
+        throw new Error('y');
+      }),
+    };
     const ages = new TabAges({ session, now: () => 1, inStartupGrace: () => false });
     expect((await ages.annotate(snap(1))).tabs[0]!.created).toEqual({ at: 1, exact: false });
   });

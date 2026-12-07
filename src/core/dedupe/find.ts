@@ -17,7 +17,12 @@ function isAllowedDuplicate(url: string, patterns: string[]): boolean {
 }
 
 /** Dedupe key for a tab, or null when it never takes part in dedupe (exempt, allow-listed, excluded incognito). */
-function keyOf(url: string, incognito: boolean, s: DedupeSettings, o?: DedupeOverride): { key: string; fragment: string } | null {
+function keyOf(
+  url: string,
+  incognito: boolean,
+  s: DedupeSettings,
+  o?: DedupeOverride,
+): { key: string; fragment: string } | null {
   if (isExemptUrl(url)) return null;
   if (incognito && !s.includeIncognito) return null;
   if (isAllowedDuplicate(url, s.allowDuplicates)) return null;
@@ -87,7 +92,9 @@ export function findDuplicate(
  * skip them when closing). `key` is unique per set.
  */
 export function findDuplicateSets(
-  tabs: TabSnap[], s: DedupeSettings, overrideOf?: (t: TabSnap) => DedupeOverride | undefined,
+  tabs: TabSnap[],
+  s: DedupeSettings,
+  overrideOf?: (t: TabSnap) => DedupeOverride | undefined,
 ): { key: string; tabs: TabSnap[] }[] {
   const sorted = [...tabs].sort((a, b) => a.id - b.id);
   // Only keepFragment changes another tab's key under a candidate's override: index tabs once per variant (O(n)).
@@ -120,7 +127,9 @@ export function findDuplicateSets(
     const mine = keyOf(tabUrl(t), t.incognito, s, o);
     if (!mine) continue;
     const titled = matchTitleFor(tabUrl(t), s, o);
-    const kept = (index(o).get(bucketOf(t, mine.key)) ?? []).find((x) => x.id < t.id && !extraOf.has(x.id) && pairOk(t, titled, x, s)); // same bucket: same key
+    const kept = (index(o).get(bucketOf(t, mine.key)) ?? []).find(
+      (x) => x.id < t.id && !extraOf.has(x.id) && pairOk(t, titled, x, s),
+    ); // same bucket: same key
     if (!kept) continue;
     extraOf.set(t.id, kept.id);
     const set = byRoot.get(kept.id);

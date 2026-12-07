@@ -7,8 +7,16 @@ import type { PrInfo, PrState } from './types';
 
 export const MAX_PR_BATCH = 50;
 export const MAX_SEARCH_KEYS = 10;
-export interface PrRef { owner: string; repo: string; number: number }
-export interface GqlBuild { query: string; variables: Record<string, unknown>; aliases: Map<string, string> }
+export interface PrRef {
+  owner: string;
+  repo: string;
+  number: number;
+}
+export interface GqlBuild {
+  query: string;
+  variables: Record<string, unknown>;
+  aliases: Map<string, string>;
+}
 export interface PrStateResult {
   prs: Map<string, PrInfo>;
   rate?: { remaining: number; limit: number; resetAt: string };
@@ -59,13 +67,18 @@ export function buildPrStateQuery(prs: PrRef[], o: { closing?: boolean } = {}): 
     r.prs.push({ j, number: p.number });
     j++;
   }
-  const body = [...repos.values()].map((r) =>
-    `r${r.i}: repository(owner: $o${r.i}, name: $n${r.i}) { ${r.prs.map((x) => `p${x.j}: pullRequest(number: $k${x.j}) { ${fields} }`).join(' ')} }`).join(' ');
+  const body = [...repos.values()]
+    .map(
+      (r) =>
+        `r${r.i}: repository(owner: $o${r.i}, name: $n${r.i}) { ${r.prs.map((x) => `p${x.j}: pullRequest(number: $k${x.j}) { ${fields} }`).join(' ')} }`,
+    )
+    .join(' ');
   const query = `query(${decls.join(', ')}) { ${body} rateLimit { cost remaining limit resetAt } }`;
   return { query, variables, aliases };
 }
 
-export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 export const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
 export function mapState(n: Record<string, unknown>): PrState {
@@ -81,7 +94,12 @@ export function splitKey(k: string): PrRef {
 }
 const unknownPr = (k: string, sso?: { org: string; url: string }): PrInfo => {
   const r = splitKey(k);
-  return { ...r, state: 'unknown', url: `https://github.com/${r.owner}/${r.repo}/pull/${r.number}`, ...(sso ? { ssoRequired: sso } : {}) };
+  return {
+    ...r,
+    state: 'unknown',
+    url: `https://github.com/${r.owner}/${r.repo}/pull/${r.number}`,
+    ...(sso ? { ssoRequired: sso } : {}),
+  };
 };
 
 /** SAML = FORBIDDEN plus `extensions.saml_failure` or a SAML message (M3-R27). */
@@ -96,25 +114,43 @@ function isSaml(e: Record<string, unknown>): boolean {
  * `Resource not accessible by integration` whose path satisfies `at`.
  */
 export function issuesForbidden(root: Record<string, unknown>, at: (path: unknown[]) => boolean): boolean {
-  return (Array.isArray(root.errors) ? root.errors : []).some((e) => isObj(e) && e.type === 'FORBIDDEN' && !isSaml(e)
-    && /Resource not accessible by integration/i.test(str(e.message) ?? '') && Array.isArray(e.path) && at(e.path as unknown[]));
+  return (Array.isArray(root.errors) ? root.errors : []).some(
+    (e) =>
+      isObj(e) &&
+      e.type === 'FORBIDDEN' &&
+      !isSaml(e) &&
+      /Resource not accessible by integration/i.test(str(e.message) ?? '') &&
+      Array.isArray(e.path) &&
+      at(e.path as unknown[]),
+  );
 }
 
 /** GraphQL errors by where they hit: path[0] (a repo / search alias), path[1] (a PR alias), or no path (whole response).
  * Errors with a 3+ segment path (a field inside an item, e.g. closingIssuesReferences without the Issues permission)
  * land in `item` under path[1] as before, but parsers only read `item` when the item node itself is missing, so
  * a present item is never failed by one of its fields. */
-export interface Errs { repo: Map<string, ConnErrorKind>; item: Map<string, ConnErrorKind>; global?: ConnErrorKind }
+export interface Errs {
+  repo: Map<string, ConnErrorKind>;
+  item: Map<string, ConnErrorKind>;
+  global?: ConnErrorKind;
+}
 export function collectErrors(root: Record<string, unknown>): Errs {
   const out: Errs = { repo: new Map(), item: new Map() };
   for (const e of Array.isArray(root.errors) ? root.errors : []) {
     if (!isObj(e)) continue;
     // Per-item errors must never produce 'unauthorized' (the 401 / re-auth kind, which would flag the whole connection).
     // A non-SAML FORBIDDEN (app not installed, private repo) is a per-item failure; GitHub hides such repos as not found.
-    const kind: ConnErrorKind = isSaml(e) ? 'sso-required' : e.type === 'NOT_FOUND' || e.type === 'FORBIDDEN' ? 'not-found' : e.type === 'RATE_LIMITED' ? 'rate-limited' : 'server';
+    const kind: ConnErrorKind = isSaml(e)
+      ? 'sso-required'
+      : e.type === 'NOT_FOUND' || e.type === 'FORBIDDEN'
+        ? 'not-found'
+        : e.type === 'RATE_LIMITED'
+          ? 'rate-limited'
+          : 'server';
     const [a, b] = Array.isArray(e.path) ? (e.path as unknown[]) : [];
-    if (typeof a !== 'string') { if (out.global !== 'rate-limited') out.global = e.type === 'RATE_LIMITED' ? 'rate-limited' : 'server'; }
-    else if (typeof b === 'string') out.item.set(b, kind);
+    if (typeof a !== 'string') {
+      if (out.global !== 'rate-limited') out.global = e.type === 'RATE_LIMITED' ? 'rate-limited' : 'server';
+    } else if (typeof b === 'string') out.item.set(b, kind);
     else out.repo.set(a, kind);
   }
   return out;
@@ -144,12 +180,23 @@ export function parsePrStateResponse(body: unknown, aliases: Map<string, string>
   const errs = collectErrors(root);
   // Only a PR that was read: an unread one may be lost to that field alone (closingFailed), and counts once read again.
   const closingOf = (p: unknown[]) => p.length >= 3 && p.at(-1) === 'closingIssuesReferences';
-  const read = (p: unknown[]) => { const r = data[String(p[0])]; return isObj(r) && isObj(r[String(p[1])]); };
+  const read = (p: unknown[]) => {
+    const r = data[String(p[0])];
+    return isObj(r) && isObj(r[String(p[1])]);
+  };
   if (issuesForbidden(root, (p) => closingOf(p) && read(p))) out.issuesForbidden = true;
   if (issuesForbidden(root, closingOf)) out.closingFailed = 'forbidden';
-  else if ((Array.isArray(root.errors) ? root.errors : []).some((e) => isObj(e) && Array.isArray(e.path) && closingOf(e.path as unknown[]))) out.closingFailed = 'error';
-  const closingAt = new Set((Array.isArray(root.errors) ? root.errors : [])
-    .flatMap((e) => (isObj(e) && Array.isArray(e.path) && closingOf(e.path as unknown[]) ? [String((e.path as unknown[])[1])] : [])));
+  else if (
+    (Array.isArray(root.errors) ? root.errors : []).some(
+      (e) => isObj(e) && Array.isArray(e.path) && closingOf(e.path as unknown[]),
+    )
+  )
+    out.closingFailed = 'error';
+  const closingAt = new Set(
+    (Array.isArray(root.errors) ? root.errors : []).flatMap((e) =>
+      isObj(e) && Array.isArray(e.path) && closingOf(e.path as unknown[]) ? [String((e.path as unknown[])[1])] : [],
+    ),
+  );
   const lost = (alias: string) => out.closingFailed !== undefined && (!isObj(root.data) || closingAt.has(alias));
   const repoOf = new Map<string, string>(); // p alias -> r alias, from the response shape
   for (const [ra, rv] of Object.entries(data)) if (isObj(rv)) for (const pa of Object.keys(rv)) repoOf.set(pa, ra);
@@ -164,11 +211,16 @@ export function parsePrStateResponse(body: unknown, aliases: Map<string, string>
     if (isObj(node)) {
       const pr = splitKey(key);
       const info: PrInfo = { ...pr, state: mapState(node), url: str(node.url) ?? unknownPr(key).url };
-      const mergedAt = str(node.mergedAt); if (mergedAt) info.mergedAt = mergedAt;
-      const title = str(node.title); if (title !== undefined) info.title = title;
-      const head = str(node.headRefName); if (head !== undefined) info.headRefName = head;
-      const rd = str(node.reviewDecision); if (rd) info.reviewDecision = rd;
-      const closing = closingIssues(node.closingIssuesReferences); if (closing) info.closingIssues = closing;
+      const mergedAt = str(node.mergedAt);
+      if (mergedAt) info.mergedAt = mergedAt;
+      const title = str(node.title);
+      if (title !== undefined) info.title = title;
+      const head = str(node.headRefName);
+      if (head !== undefined) info.headRefName = head;
+      const rd = str(node.reviewDecision);
+      if (rd) info.reviewDecision = rd;
+      const closing = closingIssues(node.closingIssuesReferences);
+      if (closing) info.closingIssues = closing;
       out.prs.set(key, info);
       continue;
     }
@@ -194,11 +246,16 @@ export function buildKeySearchQuery(keys: string[], orgs: string[]): GqlBuild {
   const decls: string[] = [];
   const parts: string[] = [];
   keys.forEach((key, i) => {
-    for (const [n, q] of [[2 * i, `"${key}" in:title is:pr ${scope}`], [2 * i + 1, `head:${key} is:pr ${scope}`]] as const) {
+    for (const [n, q] of [
+      [2 * i, `"${key}" in:title is:pr ${scope}`],
+      [2 * i + 1, `head:${key} is:pr ${scope}`],
+    ] as const) {
       variables[`q${n}`] = q;
       decls.push(`$q${n}: String!`);
       aliases.set(`s${n}`, key);
-      parts.push(`s${n}: search(type: ISSUE, first: 20, query: $q${n}) { nodes { ... on PullRequest { number title url state isDraft merged mergedAt headRefName repository { owner { login } name } } } }`);
+      parts.push(
+        `s${n}: search(type: ISSUE, first: 20, query: $q${n}) { nodes { ... on PullRequest { number title url state isDraft merged mergedAt headRefName repository { owner { login } name } } } }`,
+      );
     }
   });
   return { query: `query(${decls.join(', ')}) { ${parts.join(' ')} }`, variables, aliases };
@@ -215,7 +272,12 @@ export interface KeySearchResult {
  * reported in `errors` (its key is still in `byKey` with whatever the other alias found). `orgs` names the SSO org when
  * the search was scoped to exactly one.
  */
-export function parseKeySearchResponse(body: unknown, aliases: Map<string, string>, keyOpts: JiraKeyOptions = {}, orgs: string[] = []): KeySearchResult {
+export function parseKeySearchResponse(
+  body: unknown,
+  aliases: Map<string, string>,
+  keyOpts: JiraKeyOptions = {},
+  orgs: string[] = [],
+): KeySearchResult {
   const byKey = new Map<string, PrInfo[]>();
   const errors: KeySearchResult['errors'] = [];
   const root = isObj(body) ? body : {};
@@ -240,13 +302,23 @@ export function parseKeySearchResponse(body: unknown, aliases: Map<string, strin
       const title = str(n.title) ?? '';
       const head = str(n.headRefName) ?? '';
       const want = key.toUpperCase();
-      const hit = extractJiraKeys(title, keyOpts).some((k) => k.toUpperCase() === want)
-        || extractJiraKeys(head, { ...keyOpts, branch: true }).some((k) => k.toUpperCase() === want);
+      const hit =
+        extractJiraKeys(title, keyOpts).some((k) => k.toUpperCase() === want) ||
+        extractJiraKeys(head, { ...keyOpts, branch: true }).some((k) => k.toUpperCase() === want);
       if (!hit) continue;
       const id = prKey({ owner, repo, number: n.number });
       if (list.some((p) => prKey(p) === id)) continue;
-      const info: PrInfo = { owner, repo, number: n.number, state: mapState(n), title, headRefName: head, url: str(n.url) ?? `https://github.com/${owner}/${repo}/pull/${n.number}` };
-      const mergedAt = str(n.mergedAt); if (mergedAt) info.mergedAt = mergedAt;
+      const info: PrInfo = {
+        owner,
+        repo,
+        number: n.number,
+        state: mapState(n),
+        title,
+        headRefName: head,
+        url: str(n.url) ?? `https://github.com/${owner}/${repo}/pull/${n.number}`,
+      };
+      const mergedAt = str(n.mergedAt);
+      if (mergedAt) info.mergedAt = mergedAt;
       list.push(info);
     }
   }

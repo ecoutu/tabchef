@@ -4,8 +4,23 @@ import prettier from 'eslint-config-prettier';
 import sonarjs from 'eslint-plugin-sonarjs';
 
 // Layering: core is pure; engine/storage/platform/recipes may use core but never the UI or entrypoints.
-const UPWARD = { group: ['**/ui', '**/ui/**', '**/entrypoints', '**/entrypoints/**'], message: 'Lower layers must not import ui/ or entrypoints/.' };
-const FROM_CORE = { group: ['**/engine', '**/engine/**', '**/storage', '**/storage/**', '**/platform', '**/platform/**', '**/recipes', '**/recipes/**'], message: 'core/ must not import engine/, storage/, platform/ or recipes/.' };
+const UPWARD = {
+  group: ['**/ui', '**/ui/**', '**/entrypoints', '**/entrypoints/**'],
+  message: 'Lower layers must not import ui/ or entrypoints/.',
+};
+const FROM_CORE = {
+  group: [
+    '**/engine',
+    '**/engine/**',
+    '**/storage',
+    '**/storage/**',
+    '**/platform',
+    '**/platform/**',
+    '**/recipes',
+    '**/recipes/**',
+  ],
+  message: 'core/ must not import engine/, storage/, platform/ or recipes/.',
+};
 // no-restricted-imports sees only static imports: the same layers for `import('…')` and `import('…').T` types. A
 // specifier matches when one of its path segments is the layer (as the globs above); `\x2F` is "/" (esquery regex).
 const segment = (dirs) => `/(^|\\x2F)(${dirs.join('|')})(\\x2F|$)/`;
@@ -16,7 +31,10 @@ const dynamicImports = ({ dirs, message }) => [
   { selector: `TSImportType[argument.literal.value=${segment(dirs)}]`, message },
 ];
 const UPWARD_DYNAMIC = dynamicImports({ dirs: ['ui', 'entrypoints'], message: UPWARD.message });
-const FROM_CORE_DYNAMIC = dynamicImports({ dirs: ['engine', 'storage', 'platform', 'recipes'], message: FROM_CORE.message });
+const FROM_CORE_DYNAMIC = dynamicImports({
+  dirs: ['engine', 'storage', 'platform', 'recipes'],
+  message: FROM_CORE.message,
+});
 
 /**
  * #286: the worker's setup functions (src/entrypoints/background) read a service that is built later through the
@@ -31,27 +49,57 @@ const FROM_CORE_DYNAMIC = dynamicImports({ dirs: ['engine', 'storage', 'platform
  * safe depends on who calls it. The rule goes by the name `late`, so keep that name for the registry alone.
  */
 const lateReads = {
-  meta: { type: 'problem', schema: [], messages: { early: '`late.{{name}}` is read here before that service is built. Move the read into a closure that runs after startup.' } },
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      early:
+        '`late.{{name}}` is read here before that service is built. Move the read into a closure that runs after startup.',
+    },
+  },
   create(context) {
     const isLate = (n) => n?.type === 'Identifier' && n.name === 'late';
     /** Functions around the node: the setup function is one, a closure in it makes two. */
-    const depth = (node) => context.sourceCode.getAncestors(node)
-      .filter((a) => a.type === 'ArrowFunctionExpression' || a.type === 'FunctionExpression' || a.type === 'FunctionDeclaration').length;
-    const report = (node, name) => { if (depth(node) < 2) context.report({ node, messageId: 'early', data: { name } }); };
+    const depth = (node) =>
+      context.sourceCode
+        .getAncestors(node)
+        .filter(
+          (a) =>
+            a.type === 'ArrowFunctionExpression' || a.type === 'FunctionExpression' || a.type === 'FunctionDeclaration',
+        ).length;
+    const report = (node, name) => {
+      if (depth(node) < 2) context.report({ node, messageId: 'early', data: { name } });
+    };
     return {
       MemberExpression(node) {
         if (!isLate(node.object)) return;
-        if (node.parent.type === 'AssignmentExpression' && node.parent.left === node && node.parent.operator === '=') return;
+        if (node.parent.type === 'AssignmentExpression' && node.parent.left === node && node.parent.operator === '=')
+          return;
         report(node, node.computed ? '[…]' : node.property.name);
       },
-      VariableDeclarator(node) { if (isLate(node.init) && node.id.type === 'ObjectPattern') report(node, '…'); },
-      SpreadElement(node) { if (isLate(node.argument)) report(node, '…'); },
+      VariableDeclarator(node) {
+        if (isLate(node.init) && node.id.type === 'ObjectPattern') report(node, '…');
+      },
+      SpreadElement(node) {
+        if (isLate(node.argument)) report(node, '…');
+      },
     };
   },
 };
 
 export default tseslint.config(
-  { ignores: ['.output/**', '.output-e2e-open/**', '.wxt/**', 'node_modules/**', 'fixtures/**', 'scripts/**', 'spikes/**', '**/*.generated.js'] },
+  {
+    ignores: [
+      '.output/**',
+      '.output-e2e-open/**',
+      '.wxt/**',
+      'node_modules/**',
+      'fixtures/**',
+      'scripts/**',
+      'spikes/**',
+      '**/*.generated.js',
+    ],
+  },
   ...tseslint.configs.recommended,
   ...svelte.configs['flat/recommended'],
   {
@@ -95,9 +143,17 @@ export default tseslint.config(
     // Content scripts run in web pages; they never touch connection secrets or the code that reads them.
     files: ['src/entrypoints/*.content.{ts,tsx}', 'src/entrypoints/*.content/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': ['error', {
-        patterns: [{ group: ['**/engine/connections', '**/engine/connections/**'], message: 'Content scripts must not import engine/connections/ (secrets).' }],
-      }],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/engine/connections', '**/engine/connections/**'],
+              message: 'Content scripts must not import engine/connections/ (secrets).',
+            },
+          ],
+        },
+      ],
     },
   },
   // Last: turns off the rules that Prettier's formatting would fight. The layering and late-read rules stay.

@@ -75,7 +75,8 @@ export class FakeBrowserPort implements BrowserPort {
       const list = this.winTabs(w);
       list.forEach((t, i) => {
         if (t.index !== i) throw new Error(`window ${w}: tab ${t.id} has index ${t.index}, expected ${i}`);
-        if (t.pinned && i > 0 && !list[i - 1]!.pinned) throw new Error(`window ${w}: pinned tab ${t.id} after unpinned`);
+        if (t.pinned && i > 0 && !list[i - 1]!.pinned)
+          throw new Error(`window ${w}: pinned tab ${t.id} after unpinned`);
       });
       const seen = new Set<number>();
       list.forEach((t, i) => {
@@ -103,8 +104,7 @@ export class FakeBrowserPort implements BrowserPort {
     return this.rec('group', [tabIds, opts], () => {
       const moving = tabIds.map((id) => this.tab(id));
       if (moving.some((t) => t.pinned)) throw new Error('Cannot group pinned tabs');
-      moving.sort((a, b) =>
-        a.windowId === b.windowId ? a.index - b.index : a.windowId - b.windowId);
+      moving.sort((a, b) => (a.windowId === b.windowId ? a.index - b.index : a.windowId - b.windowId));
       const target = this.winTabs(opts.windowId);
       const firstPos = target.findIndex((t) => moving.includes(t));
       const srcWindows = new Set(moving.map((t) => t.windowId));
@@ -115,13 +115,22 @@ export class FakeBrowserPort implements BrowserPort {
       if (gid === undefined) {
         gid = this.nextId++;
         this.state.groups.push({ id: gid, windowId: opts.windowId, title: '', color: 'grey', collapsed: false });
-        at = this.place(rest, firstPos >= 0 ? target.slice(0, firstPos).filter((t) => !movedSet.has(t)).length : -1, false);
+        at = this.place(
+          rest,
+          firstPos >= 0 ? target.slice(0, firstPos).filter((t) => !movedSet.has(t)).length : -1,
+          false,
+        );
       } else {
         let last = -1;
-        rest.forEach((t, i) => { if (t.groupId === gid) last = i; });
+        rest.forEach((t, i) => {
+          if (t.groupId === gid) last = i;
+        });
         at = last >= 0 ? last + 1 : rest.length;
       }
-      for (const t of moving) { t.windowId = opts.windowId; t.groupId = gid; }
+      for (const t of moving) {
+        t.windowId = opts.windowId;
+        t.groupId = gid;
+      }
       rest.splice(at, 0, ...moving);
       this.reindex(rest);
       for (const w of srcWindows) if (w !== opts.windowId) this.reindex(this.winTabs(w));
@@ -139,7 +148,9 @@ export class FakeBrowserPort implements BrowserPort {
         const set = new Set(out);
         const rest = this.winTabs(out[0]!.windowId).filter((t) => !set.has(t));
         let last = -1;
-        rest.forEach((t, i) => { if (t.groupId === gid) last = i; });
+        rest.forEach((t, i) => {
+          if (t.groupId === gid) last = i;
+        });
         for (const t of out) t.groupId = -1;
         if (last < 0) continue; // whole group ungrouped: tabs stay where they are
         rest.splice(last + 1, 0, ...out.sort((a, b) => a.index - b.index));
@@ -155,8 +166,15 @@ export class FakeBrowserPort implements BrowserPort {
       const src = new Set(moving.map((t) => t.windowId));
       const set = new Set(moving);
       const rest = this.winTabs(windowId).filter((t) => !set.has(t));
-      const at = this.place(rest, index, moving.every((t) => t.pinned));
-      for (const t of moving) { t.windowId = windowId; t.groupId = -1; }
+      const at = this.place(
+        rest,
+        index,
+        moving.every((t) => t.pinned),
+      );
+      for (const t of moving) {
+        t.windowId = windowId;
+        t.groupId = -1;
+      }
       rest.splice(at, 0, ...moving);
       this.reindex(rest);
       for (const w of src) if (w !== windowId) this.reindex(this.winTabs(w));
@@ -203,8 +221,16 @@ export class FakeBrowserPort implements BrowserPort {
       const id = this.nextId++;
       const index = this.place(this.winTabs(windowId), p.index ?? -1, false);
       this.addTab({
-        id, windowId, url: p.url, title: p.url, pinned: false, incognito: false, discarded: false,
-        active: p.active ?? true, audible: false, index,
+        id,
+        windowId,
+        url: p.url,
+        title: p.url,
+        pinned: false,
+        incognito: false,
+        discarded: false,
+        active: p.active ?? true,
+        audible: false,
+        index,
       });
       return id;
     });
@@ -220,12 +246,15 @@ export class FakeBrowserPort implements BrowserPort {
   }
 
   async setBadge(text: string): Promise<void> {
-    return this.rec('setBadge', [text], () => { this.badge = text; });
+    return this.rec('setBadge', [text], () => {
+      this.badge = text;
+    });
   }
 
   async hasPermission(p: { permissions?: string[]; origins?: string[] }): Promise<boolean> {
     return this.rec('hasPermission', [p], () =>
-      [...(p.permissions ?? []), ...(p.origins ?? [])].every((x) => this.granted.has(x)));
+      [...(p.permissions ?? []), ...(p.origins ?? [])].every((x) => this.granted.has(x)),
+    );
   }
 
   /** `granted` holds permissions and origins alike: origins are the entries with a scheme. */
@@ -240,7 +269,14 @@ export class FakeBrowserPort implements BrowserPort {
  * is reported to every listener after the call resolves (a timer task), as Chrome's events arrive later.
  */
 export class FakeBookmarkPort implements BookmarkPort {
-  root: BookmarkNode = { id: '0', title: '', children: [{ id: '1', title: 'Bookmarks bar', children: [] }, { id: '2', title: 'Other bookmarks', children: [] }] };
+  root: BookmarkNode = {
+    id: '0',
+    title: '',
+    children: [
+      { id: '1', title: 'Bookmarks bar', children: [] },
+      { id: '2', title: 'Other bookmarks', children: [] },
+    ],
+  };
   /** Every successful change, in order. */
   log: { method: string; args: unknown[] }[] = [];
   private nextId = 100;
@@ -253,10 +289,18 @@ export class FakeBookmarkPort implements BookmarkPort {
     return this.log.length;
   }
 
-  private find(id: string, n: BookmarkNode = this.root, parent?: BookmarkNode): { node: BookmarkNode; parent?: BookmarkNode } {
+  private find(
+    id: string,
+    n: BookmarkNode = this.root,
+    parent?: BookmarkNode,
+  ): { node: BookmarkNode; parent?: BookmarkNode } {
     if (n.id === id) return { node: n, parent };
     for (const c of n.children ?? []) {
-      try { return this.find(id, c, n); } catch { /* not under c */ }
+      try {
+        return this.find(id, c, n);
+      } catch {
+        /* not under c */
+      }
     }
     throw new Error(`Can't find bookmark for id. ${id}`);
   }
@@ -274,7 +318,11 @@ export class FakeBookmarkPort implements BookmarkPort {
   }
 
   async children(id: string): Promise<BookmarkNode[]> {
-    return (this.find(id).node.children ?? []).map((c) => ({ id: c.id, title: c.title, ...(c.url !== undefined && { url: c.url }) }));
+    return (this.find(id).node.children ?? []).map((c) => ({
+      id: c.id,
+      title: c.title,
+      ...(c.url !== undefined && { url: c.url }),
+    }));
   }
 
   async subtree(id: string): Promise<BookmarkNode> {
@@ -286,7 +334,8 @@ export class FakeBookmarkPort implements BookmarkPort {
     if (!parent.children) throw new Error('Parameter "parentId" does not specify a folder.');
     const id = String(this.nextId++);
     const node: BookmarkNode = { id, title: p.title, ...(p.url !== undefined ? { url: p.url } : { children: [] }) };
-    const at = p.index === undefined || p.index < 0 || p.index > parent.children.length ? parent.children.length : p.index;
+    const at =
+      p.index === undefined || p.index < 0 || p.index > parent.children.length ? parent.children.length : p.index;
     parent.children.splice(at, 0, node);
     this.change('create', [p]);
     return id;
@@ -328,6 +377,8 @@ export class FakeBookmarkPort implements BookmarkPort {
   onChanged(cb: () => void): () => void {
     const once = () => cb();
     this.listeners.add(once);
-    return () => { this.listeners.delete(once); };
+    return () => {
+      this.listeners.delete(once);
+    };
   }
 }

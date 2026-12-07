@@ -5,8 +5,14 @@ const m = (p: string, u: string) => compilePattern(p)(u);
 
 describe('URL globs on URLPattern (R31)', () => {
   it(':name* captures one segment, then anything', () => {
-    expect(m('github.com/:owner/:repo*', 'https://github.com/acme/repo-1/pull/5')).toEqual({ owner: 'acme', repo: 'repo-1' });
-    expect(m('github.com/:owner/:repo*', 'https://github.com/acme/repo-1?tab=x#y')).toEqual({ owner: 'acme', repo: 'repo-1' });
+    expect(m('github.com/:owner/:repo*', 'https://github.com/acme/repo-1/pull/5')).toEqual({
+      owner: 'acme',
+      repo: 'repo-1',
+    });
+    expect(m('github.com/:owner/:repo*', 'https://github.com/acme/repo-1?tab=x#y')).toEqual({
+      owner: 'acme',
+      repo: 'repo-1',
+    });
   });
   it('params capture greedily within one segment', () => {
     expect(m('a.com/:x-*', 'https://a.com/p-q-r')).toEqual({ x: 'p-q' });
@@ -93,7 +99,15 @@ describe('URL globs are backed by URLPattern', () => {
     const { vi } = await import('vitest');
     const Real = globalThis.URLPattern;
     let n = 0;
-    vi.stubGlobal('URLPattern', class extends Real { constructor(...a: ConstructorParameters<typeof Real>) { super(...a); n++; } });
+    vi.stubGlobal(
+      'URLPattern',
+      class extends Real {
+        constructor(...a: ConstructorParameters<typeof Real>) {
+          super(...a);
+          n++;
+        }
+      },
+    );
     try {
       compilePattern('backed.by.urlpattern.test/*');
       expect(n).toBeGreaterThan(0);

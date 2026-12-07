@@ -16,15 +16,39 @@ const A = 'https://a.com/x';
 const B = 'https://b.com/x';
 const OTHER = 'https://other.com/';
 const DRAG = 'Tabs cannot be edited right now (user may be dragging a tab).';
-const MUTATING = new Set(['group', 'ungroup', 'moveTabs', 'moveGroup', 'updateGroup', 'closeTab', 'createTab', 'focusTab']);
+const MUTATING = new Set([
+  'group',
+  'ungroup',
+  'moveTabs',
+  'moveGroup',
+  'updateGroup',
+  'closeTab',
+  'createTab',
+  'focusTab',
+]);
 
 const rule = (id: string, url: string, title: string, color: GroupColor): GroupRule => ({
-  id, name: id, enabled: true, match: { url }, group: { title, color },
+  id,
+  name: id,
+  enabled: true,
+  match: { url },
+  group: { title, color },
 });
-const config: Config = withGroupRules([rule('a', 'https://a.com/**', 'A', 'red'), rule('b', 'https://b.com/**', 'B', 'blue')]);
+const config: Config = withGroupRules([
+  rule('a', 'https://a.com/**', 'A', 'red'),
+  rule('b', 'https://b.com/**', 'B', 'blue'),
+]);
 const tab = (id: number, url: string, o: Partial<NewTab> = {}): NewTab => ({
-  id, windowId: 1, url, title: `t${id}`, pinned: false, incognito: false, discarded: false,
-  active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `t${id}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 const world = (windows: number[] = [1]): FakeBrowserPort => {
   const f = new FakeBrowserPort();
@@ -33,7 +57,10 @@ const world = (windows: number[] = [1]): FakeBrowserPort => {
 };
 const order = (f: FakeBrowserPort, w = 1): number[] => {
   f.assertInvariants();
-  return f.state.tabs.filter((t) => t.windowId === w).sort((a, b) => a.index - b.index).map((t) => t.id);
+  return f.state.tabs
+    .filter((t) => t.windowId === w)
+    .sort((a, b) => a.index - b.index)
+    .map((t) => t.id);
 };
 const groupTitles = (f: FakeBrowserPort, w = 1): string[] => {
   const ids: number[] = [];
@@ -48,7 +75,9 @@ const groupOf = (f: FakeBrowserPort, tabId: number): string | undefined => {
 };
 const mutations = (f: FakeBrowserPort) => f.calls.filter((c) => MUTATING.has(c.method));
 const count = (f: FakeBrowserPort, m: string) => f.calls.filter((c) => c.method === m).length;
-const setUrl = (f: FakeBrowserPort, id: number, url: string) => { f.state.tabs.find((t) => t.id === id)!.url = url; };
+const setUrl = (f: FakeBrowserPort, id: number, url: string) => {
+  f.state.tabs.find((t) => t.id === id)!.url = url;
+};
 
 /** Mimic Chrome: fire tabs.onUpdated(groupId) for every tab whose group changes during a port call. */
 function emitGroupEvents(f: FakeBrowserPort, r: Reconciler): void {
@@ -75,7 +104,12 @@ describe('Reconciler', () => {
     f.addTab(tab(1, A));
     let paused = false;
     let release!: () => void;
-    const gate = new Promise<void>((r) => { release = () => { paused = true; r(); }; });
+    const gate = new Promise<void>((r) => {
+      release = () => {
+        paused = true;
+        r();
+      };
+    });
     const r = new Reconciler(f, async () => programOf(config), { isPaused: () => paused, beforeRun: () => gate });
     const p = r.flush();
     release();
@@ -170,7 +204,13 @@ describe('Reconciler', () => {
     f.addTab(tab(1, A));
     f.addTab(tab(2, A));
     const entries: { tabId?: number; action: string; detail?: string }[] = [];
-    const r = new Reconciler(f, async () => programOf(config), { log: { add: (e) => { entries.push(e); } } });
+    const r = new Reconciler(f, async () => programOf(config), {
+      log: {
+        add: (e) => {
+          entries.push(e);
+        },
+      },
+    });
     emitGroupEvents(f, r);
     await r.flush();
     expect(groupOf(f, 1)).toBe('A');
@@ -292,7 +332,10 @@ describe('Reconciler', () => {
     const { rt } = (await browser.storage.session.get('rt')) as { rt: RuntimeState };
     expect(rt).toMatchObject({ leaveAlone: [1], expectedGroupChanges: [] });
     expect([...rt.managedTitles].sort()).toEqual(['A', 'B']);
-    expect(rt.creationOrder).toEqual([['1|A', 1], ['1|B', 2]]);
+    expect(rt.creationOrder).toEqual([
+      ['1|A', 1],
+      ['1|B', 2],
+    ]);
     // service worker restart: new instance, same storage
     const r2 = new Reconciler(f, async () => programOf(config));
     f.calls = [];
@@ -359,7 +402,9 @@ describe('Reconciler', () => {
     const log = { add: vi.fn() };
     const r = new Reconciler(f, async () => programOf(config), { log });
     await r.flush();
-    expect(log.add).toHaveBeenCalledWith(expect.objectContaining({ action: 'reconcile-not-converged', detail: expect.stringContaining('1 op') }));
+    expect(log.add).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'reconcile-not-converged', detail: expect.stringContaining('1 op') }),
+    );
   });
 
   it('applies merge moveTabs by moving then regrouping into the home group', async () => {
@@ -390,7 +435,9 @@ describe('Reconciler', () => {
     expect(groupOf(f, 1)).toBe('A');
   });
   describe('restored groups without Tabchef state (I2, I3)', () => {
-    const repoCfg: Config = withGroupRules([{ ...rule('gh', 'github.com/:org/:repo/*', '{repo}', 'blue'), name: 'Repos' }]);
+    const repoCfg: Config = withGroupRules([
+      { ...rule('gh', 'github.com/:org/:repo/*', '{repo}', 'blue'), name: 'Repos' },
+    ]);
     const GH = (r: string) => `https://github.com/acme/${r}/pulls`;
 
     it('detects a drag-out of a restored, already-correct group (no managedTitles)', async () => {
@@ -422,17 +469,28 @@ describe('Reconciler', () => {
       expect(groupTitles(f)).toEqual(['zeta', 'alpha', 'beta']);
       expect(count(f, 'moveGroup')).toBe(0);
       const { rt } = (await browser.storage.session.get('rt')) as { rt: RuntimeState };
-      expect(rt.creationOrder).toEqual([['1|zeta', 1], ['1|alpha', 2], ['1|beta', 3]]);
+      expect(rt.creationOrder).toEqual([
+        ['1|zeta', 1],
+        ['1|alpha', 2],
+        ['1|beta', 3],
+      ]);
       // A group that disappears loses its number.
       f.state.tabs = f.state.tabs.filter((t) => t.id !== 2);
       f.state.groups = f.state.groups.filter((g) => g.id !== 10);
       await r.flush();
       // Absent for one flush: kept (it may be briefly empty); absent for a second: dropped (CR#6).
       let after = ((await browser.storage.session.get('rt')) as { rt: RuntimeState }).rt;
-      expect(after.creationOrder).toEqual([['1|zeta', 1], ['1|alpha', 2], ['1|beta', 3]]);
+      expect(after.creationOrder).toEqual([
+        ['1|zeta', 1],
+        ['1|alpha', 2],
+        ['1|beta', 3],
+      ]);
       await r.flush();
       after = ((await browser.storage.session.get('rt')) as { rt: RuntimeState }).rt;
-      expect(after.creationOrder).toEqual([['1|zeta', 1], ['1|beta', 3]]);
+      expect(after.creationOrder).toEqual([
+        ['1|zeta', 1],
+        ['1|beta', 3],
+      ]);
     });
   });
 
@@ -442,7 +500,13 @@ describe('Reconciler', () => {
     f.addTab(tab(1, A));
     f.addTab(tab(2, A));
     const entries: { tabId?: number; ruleId?: string; action: string; detail: string }[] = [];
-    const r = new Reconciler(f, async () => programOf(named), { log: { add: (e) => { entries.push(e); } } });
+    const r = new Reconciler(f, async () => programOf(named), {
+      log: {
+        add: (e) => {
+          entries.push(e);
+        },
+      },
+    });
     emitGroupEvents(f, r);
     await r.flush();
     expect(entries.filter((e) => e.action === 'grouped')).toEqual([
@@ -520,7 +584,10 @@ describe('Reconciler', () => {
       const orig = f.updateGroup.bind(f);
       let created = true;
       f.updateGroup = async (gid, p) => {
-        if (created) { created = false; failing.add(gid); }
+        if (created) {
+          created = false;
+          failing.add(gid);
+        }
         if (failing.has(gid)) throw new Error('No group with id: ' + gid);
         return orig(gid, p);
       };
@@ -575,7 +642,9 @@ describe('Reconciler', () => {
     it('merge rule in window 1 and a non-merge rule with the same title in window 2 converge to one group (CR#9)', async () => {
       const f = world([1, 2]);
       const mixed: Config = withGroupRules([
-        { ...rule('m', 'https://a.com/m*', 'api', 'blue'), merge: true }, rule('n', 'https://a.com/n*', 'api', 'blue')]);
+        { ...rule('m', 'https://a.com/m*', 'api', 'blue'), merge: true },
+        rule('n', 'https://a.com/n*', 'api', 'blue'),
+      ]);
       f.addTab(tab(1, 'https://a.com/m'));
       f.addTab(tab(2, 'https://a.com/n', { windowId: 2 }));
       const log = { add: vi.fn() };
@@ -598,7 +667,15 @@ describe('Reconciler: compiled program (M2 T6)', () => {
     f.addTab(tab(2, 'https://a.com/2'));
     const c: Config = {
       ...withGroupRules([]),
-      rules: [{ id: 'c', name: 'c', enabled: true, match: { url: 'a.com/:x' }, actions: [{ group: { title: 'A', color: '{x}' } }] }],
+      rules: [
+        {
+          id: 'c',
+          name: 'c',
+          enabled: true,
+          match: { url: 'a.com/:x' },
+          actions: [{ group: { title: 'A', color: '{x}' } }],
+        },
+      ],
     };
     const warn = vi.fn();
     const r = new Reconciler(f, async () => programOf(c), { warn });
@@ -619,7 +696,15 @@ describe('Reconciler: compiled program (M2 T6)', () => {
     f.addTab(tab(4, 'https://a.com/4'));
     const c: Config = {
       ...withGroupRules([]),
-      rules: [{ id: 'old', name: 'Old', enabled: true, match: { age: { gt: '1d' } }, actions: [{ group: { title: 'Old', color: 'grey' } }] }],
+      rules: [
+        {
+          id: 'old',
+          name: 'Old',
+          enabled: true,
+          match: { age: { gt: '1d' } },
+          actions: [{ group: { title: 'Old', color: 'grey' } }],
+        },
+      ],
     };
     const r = new Reconciler(f, async () => programOf(c), {});
     await r.flush();
@@ -633,21 +718,43 @@ describe('Reconciler: compiled program (M2 T6)', () => {
     const body = structuredClone(builtinRecipes()['github-prs']!);
     body.rules[0]!.enabled = true;
     const entries: { ruleId?: string; detail: string }[] = [];
-    const r = new Reconciler(f, async () => programOf(withGroupRules([]), { ...builtinRecipes(), 'github-prs': body }), { log: { add: (e) => { entries.push(e); } } });
+    const r = new Reconciler(
+      f,
+      async () => programOf(withGroupRules([]), { ...builtinRecipes(), 'github-prs': body }),
+      {
+        log: {
+          add: (e) => {
+            entries.push(e);
+          },
+        },
+      },
+    );
     await r.flush();
-    expect(entries).toContainEqual(expect.objectContaining({ ruleId: 'github-prs/group-by-repo', detail: 'Moved to widgets by rule Group GitHub tabs by repository' }));
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        ruleId: 'github-prs/group-by-repo',
+        detail: 'Moved to widgets by rule Group GitHub tabs by repository',
+      }),
+    );
   });
 });
 
 describe('Reconciler.planContext (M2 T13 preview)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('returns copies of the planner state plus locked tabs and anchors at their URL; changing them changes nothing', async () => {
     const f = world();
-    f.addTab(tab(1, A)); f.addTab(tab(2, B)); f.addTab(tab(3, 'https://anchor.example/'));
+    f.addTab(tab(1, A));
+    f.addTab(tab(2, B));
+    f.addTab(tab(3, 'https://anchor.example/'));
     const r = new Reconciler(f, async () => programOf(config), { extraLeaveAlone: () => [2] });
     const st = await r.liveState();
-    st.leaveAlone.add(1); st.managedTitles.add('A'); st.creationOrder.set('1|A', 1); st.anchorsDismissed.add('1|B');
+    st.leaveAlone.add(1);
+    st.managedTitles.add('A');
+    st.creationOrder.set('1|A', 1);
+    st.anchorsDismissed.add('1|B');
     st.anchors.push({ tabId: 3, url: 'https://anchor.example/', windowId: 1, title: 'A' });
     const snap = await f.snapshot();
     const c = await r.planContext(snap, programOf(config));
@@ -655,31 +762,56 @@ describe('Reconciler.planContext (M2 T13 preview)', () => {
     expect([...c.managedTitles]).toEqual(['A']);
     expect([...c.creationOrder]).toEqual([['1|A', 1]]);
     expect([...c.anchorsDismissed!]).toEqual(['1|B']);
-    c.leaveAlone.add(9); c.managedTitles.add('Z'); c.creationOrder.set('1|Z', 2); c.anchorsDismissed!.add('x');
-    expect(st.leaveAlone.has(9) || st.managedTitles.has('Z') || st.creationOrder.has('1|Z') || st.anchorsDismissed.has('x')).toBe(false);
+    c.leaveAlone.add(9);
+    c.managedTitles.add('Z');
+    c.creationOrder.set('1|Z', 2);
+    c.anchorsDismissed!.add('x');
+    expect(
+      st.leaveAlone.has(9) || st.managedTitles.has('Z') || st.creationOrder.has('1|Z') || st.anchorsDismissed.has('x'),
+    ).toBe(false);
     expect(mutations(f)).toEqual([]);
   });
 });
 
 describe('Reconciler: updateGroup {title} (M3-R41), through project overrides (T15)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
-  const target = (title: string, key = 'ABC-1'): GroupTarget => ({
-    key: 'p/r', ruleId: 'p/r', index: 0, ruleIndex: 0, title, color: 'blue', collapsed: false, sortGroups: 'creation',
-    strict: true, merge: false, dryRun: false, anchors: [], titleMatches: (t) => t === key || t.startsWith(`${key} · `),
+  beforeEach(() => {
+    fakeBrowser.reset();
   });
-  const projectsOf = (m: Map<number, GroupTarget | null>) => ({ targets: vi.fn(async () => m), previewTargets: vi.fn(async () => m) });
+  const target = (title: string, key = 'ABC-1'): GroupTarget => ({
+    key: 'p/r',
+    ruleId: 'p/r',
+    index: 0,
+    ruleIndex: 0,
+    title,
+    color: 'blue',
+    collapsed: false,
+    sortGroups: 'creation',
+    strict: true,
+    merge: false,
+    dryRun: false,
+    anchors: [],
+    titleMatches: (t) => t === key || t.startsWith(`${key} · `),
+  });
+  const projectsOf = (m: Map<number, GroupTarget | null>) => ({
+    targets: vi.fn(async () => m),
+    previewTargets: vi.fn(async () => m),
+  });
 
   // #299: after a browser restart or an extension update, storage.session is empty, so Tabchef knows a restored
   // project group only while a tab targets it. Once the project is gone, its group must still be Tabchef's, so its
   // tab moves on to the group of the rule it matches now, and is not left behind in what looks like a user's group.
-  it('a restored project group is remembered while targeted, so its tab moves to its rule\'s group once the project is gone (#299)', async () => {
-    const repoCfg: Config = withGroupRules([{ ...rule('gh', 'github.com/:org/:repo/*', '{repo}', 'grey'), name: 'Repos' }]);
+  it("a restored project group is remembered while targeted, so its tab moves to its rule's group once the project is gone (#299)", async () => {
+    const repoCfg: Config = withGroupRules([
+      { ...rule('gh', 'github.com/:org/:repo/*', '{repo}', 'grey'), name: 'Repos' },
+    ]);
     const f = world();
     f.addTab(tab(1, 'https://github.com/acme/api/issues/7', { groupId: 7 }));
     // Already as the project wants it (title and color), so the first pass changes nothing: no op adopts it.
     f.addGroup({ id: 7, windowId: 1, title: 'acme/api#7 · Fix login', color: 'blue', collapsed: false });
     // The project ranks above the repository rule, as github-issue/issue does above github-prs/group-by-repo.
-    const targets = new Map<number, GroupTarget | null>([[1, { ...target('acme/api#7 · Fix login', 'acme/api#7'), ruleIndex: -1 }]]);
+    const targets = new Map<number, GroupTarget | null>([
+      [1, { ...target('acme/api#7 · Fix login', 'acme/api#7'), ruleIndex: -1 }],
+    ]);
     const r = new Reconciler(f, async () => programOf(repoCfg), { projects: projectsOf(targets) });
     const st = await r.liveState();
     expect(st.managedTitles.size).toBe(0); // nothing remembered: a fresh session
@@ -698,7 +830,9 @@ describe('Reconciler: updateGroup {title} (M3-R41), through project overrides (T
   // #299: a project group restored after the first flush (a late session restore, a window reopened from history) or
   // targeted only on a later flush (its tab held while loading, Tabchef paused) is Tabchef's all the same.
   it('a project group that is first targeted on a later flush still moves its tab on once the project is gone (#299)', async () => {
-    const repoCfg: Config = withGroupRules([{ ...rule('gh', 'github.com/:org/:repo/*', '{repo}', 'grey'), name: 'Repos' }]);
+    const repoCfg: Config = withGroupRules([
+      { ...rule('gh', 'github.com/:org/:repo/*', '{repo}', 'grey'), name: 'Repos' },
+    ]);
     const f = world();
     const targets = new Map<number, GroupTarget | null>();
     const r = new Reconciler(f, async () => programOf(repoCfg), { projects: projectsOf(targets) });
@@ -721,7 +855,9 @@ describe('Reconciler: updateGroup {title} (M3-R41), through project overrides (T
     const f = world();
     f.addTab(tab(1, OTHER, { groupId: 7 }));
     f.addGroup({ id: 7, windowId: 1, title: 'Trip', color: 'blue', collapsed: false });
-    const targets = new Map<number, GroupTarget | null>([[1, { ...target('Trip', 'manual-project:trip'), strict: false, unordered: true }]]);
+    const targets = new Map<number, GroupTarget | null>([
+      [1, { ...target('Trip', 'manual-project:trip'), strict: false, unordered: true }],
+    ]);
     const r = new Reconciler(f, async () => programOf(config), { projects: projectsOf(targets) });
     await r.flush();
     expect(mutations(f)).toEqual([]);
@@ -745,11 +881,16 @@ describe('Reconciler: updateGroup {title} (M3-R41), through project overrides (T
     st.creationOrder.set('1|A', 2);
     await r.flush();
     expect(projects.targets).toHaveBeenCalledWith(expect.objectContaining({ tabs: expect.any(Array) }));
-    expect(f.calls.filter((c) => c.method === 'updateGroup').map((c) => c.args)).toEqual([[7, { title: 'ABC-1 · Login fails' }]]);
+    expect(f.calls.filter((c) => c.method === 'updateGroup').map((c) => c.args)).toEqual([
+      [7, { title: 'ABC-1 · Login fails' }],
+    ]);
     expect(f.state.groups.find((g) => g.id === 7)?.title).toBe('ABC-1 · Login fails');
     expect(st.managedTitles.has('ABC-1 · Login fails')).toBe(true);
     expect(st.managedTitles.has('ABC-1')).toBe(false);
-    expect([...st.creationOrder].sort()).toEqual([['1|A', 2], ['1|ABC-1 · Login fails', 1]]);
+    expect([...st.creationOrder].sort()).toEqual([
+      ['1|A', 2],
+      ['1|ABC-1 · Login fails', 1],
+    ]);
   });
 
   it('renames the group in every window, drops the old managed title, and a joining tab logs the new title', async () => {
@@ -765,7 +906,10 @@ describe('Reconciler: updateGroup {title} (M3-R41), through project overrides (T
     const st = await r.liveState();
     st.managedTitles.add('ABC-1');
     await r.flush();
-    expect(f.state.groups.map((g) => [g.id, g.title]).sort()).toEqual([[7, 'ABC-1 · X'], [9, 'ABC-1 · X']]);
+    expect(f.state.groups.map((g) => [g.id, g.title]).sort()).toEqual([
+      [7, 'ABC-1 · X'],
+      [9, 'ABC-1 · X'],
+    ]);
     expect(groupOf(f, 3)).toBe('ABC-1 · X');
     expect(st.managedTitles.has('ABC-1')).toBe(false);
     expect(st.managedTitles.has('ABC-1 · X')).toBe(true);
@@ -778,11 +922,20 @@ describe('Reconciler: updateGroup {title} (M3-R41), through project overrides (T
     f.addGroup({ id: 7, windowId: 1, title: 'ABC-1', color: 'blue', collapsed: false });
     const logs: { action: string; detail: string; dryRun?: true }[] = [];
     const projects = projectsOf(new Map([[1, target('ABC-1 · X')]]));
-    const r = new Reconciler(f, async () => programOf({ ...config, dryRun: true }), { projects, log: { add: (e) => logs.push(e) } });
+    const r = new Reconciler(f, async () => programOf({ ...config, dryRun: true }), {
+      projects,
+      log: { add: (e) => logs.push(e) },
+    });
     (await r.liveState()).managedTitles.add('ABC-1');
     await r.flush();
     expect(mutations(f)).toEqual([]);
-    expect(logs).toEqual([expect.objectContaining({ action: 'would-group', detail: 'Would rename group ABC-1 to ABC-1 · X (dry run)', dryRun: true })]);
+    expect(logs).toEqual([
+      expect.objectContaining({
+        action: 'would-group',
+        detail: 'Would rename group ABC-1 to ABC-1 · X (dry run)',
+        dryRun: true,
+      }),
+    ]);
     // R50: the side-effecting live targets() is never called under global dry run.
     expect(projects.targets).not.toHaveBeenCalled();
     expect(projects.previewTargets).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ dryRun: true }));
@@ -792,7 +945,12 @@ describe('Reconciler: updateGroup {title} (M3-R41), through project overrides (T
     const f = world();
     f.addTab(tab(1, A));
     const logs: { action: string; detail: string }[] = [];
-    const projects = { targets: vi.fn(async () => { throw new Error('store down'); }), previewTargets: vi.fn(async () => new Map()) };
+    const projects = {
+      targets: vi.fn(async () => {
+        throw new Error('store down');
+      }),
+      previewTargets: vi.fn(async () => new Map()),
+    };
     const r = new Reconciler(f, async () => programOf(config), { projects, log: { add: (e) => logs.push(e) } });
     await r.flush();
     expect(logs).toContainEqual(expect.objectContaining({ action: 'reconcile-error', detail: 'store down' }));
@@ -800,16 +958,31 @@ describe('Reconciler: updateGroup {title} (M3-R41), through project overrides (T
 });
 
 describe('Reconciler.planContext: project overrides (T15 fix)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   it('carries the side-effect free project targets of the live Program, so a preview keeps project tabs in their group', async () => {
     const f = world();
     f.addTab(tab(1, OTHER, { groupId: 7 }));
     f.addGroup({ id: 7, windowId: 1, title: 'ABC-1', color: 'blue', collapsed: false });
     const target: GroupTarget = {
-      key: 'p/r', ruleId: 'p/r', index: 0, ruleIndex: 0, title: 'ABC-1', color: 'blue', collapsed: false, sortGroups: 'creation',
-      strict: true, merge: false, dryRun: false, anchors: [],
+      key: 'p/r',
+      ruleId: 'p/r',
+      index: 0,
+      ruleIndex: 0,
+      title: 'ABC-1',
+      color: 'blue',
+      collapsed: false,
+      sortGroups: 'creation',
+      strict: true,
+      merge: false,
+      dryRun: false,
+      anchors: [],
     };
-    const projects = { targets: vi.fn(async () => new Map()), previewTargets: vi.fn(async () => new Map([[1, target]])) };
+    const projects = {
+      targets: vi.fn(async () => new Map()),
+      previewTargets: vi.fn(async () => new Map([[1, target]])),
+    };
     const program = programOf(config);
     const r = new Reconciler(f, async () => program, { projects });
     (await r.liveState()).managedTitles.add('ABC-1');
@@ -822,17 +995,29 @@ describe('Reconciler.planContext: project overrides (T15 fix)', () => {
     const after = programOf(withGroupRules([rule('x', 'https://other.com/**', 'X', 'red')], config));
     expect(previewChange(snap, program, after, () => ({}), ctx).moves).toEqual([]);
     // Without the overrides the preview would claim the project tab moves to X.
-    expect(previewChange(snap, program, after, () => ({}), { ...ctx, overrides: undefined }).moves.map((m) => [m.tabId, m.to])).toEqual([[1, 'X']]);
+    expect(
+      previewChange(snap, program, after, () => ({}), { ...ctx, overrides: undefined }).moves.map((m) => [
+        m.tabId,
+        m.to,
+      ]),
+    ).toEqual([[1, 'X']]);
   });
 });
 
 describe('Reconciler.previewOverrides (T15 fix, M3-R73)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   it('a failing previewTargets previews without project overrides and warns, rather than failing the preview', async () => {
     const f = world();
     f.addTab(tab(1, A));
     const warn = vi.fn();
-    const projects = { targets: vi.fn(async () => new Map()), previewTargets: vi.fn(async () => { throw new Error('store down'); }) };
+    const projects = {
+      targets: vi.fn(async () => new Map()),
+      previewTargets: vi.fn(async () => {
+        throw new Error('store down');
+      }),
+    };
     const r = new Reconciler(f, async () => programOf(config), { projects, warn });
     const ctx = await r.planContext(await f.snapshot(), programOf(config));
     expect(ctx.overrides).toBeUndefined();
@@ -846,15 +1031,29 @@ describe('Reconciler: source facts (M3 T11)', () => {
     const p = programOf(withGroupRules([]));
     return {
       ...p,
-      rules: [{
-        key: 'rec/pr', recipeId: 'rec', index: 0, dryRun: false,
-        rule: {
-          id: 'pr', name: 'PR', enabled: true,
-          source: { connection: 'github', query: 'github.pull_request', args: { owner: '{o}', repo: '{r}', number: '{n}' }, fields: { state: 'state' } },
-          match: { all: [{ url: 'github.com/:o/:r/pull/:n' }, { field: { field: 'source.state', op: '==', value: 'open' } }] },
-          actions: [{ group: { title: 'Open PRs', color: 'green' } }],
+      rules: [
+        {
+          key: 'rec/pr',
+          recipeId: 'rec',
+          index: 0,
+          dryRun: false,
+          rule: {
+            id: 'pr',
+            name: 'PR',
+            enabled: true,
+            source: {
+              connection: 'github',
+              query: 'github.pull_request',
+              args: { owner: '{o}', repo: '{r}', number: '{n}' },
+              fields: { state: 'state' },
+            },
+            match: {
+              all: [{ url: 'github.com/:o/:r/pull/:n' }, { field: { field: 'source.state', op: '==', value: 'open' } }],
+            },
+            actions: [{ group: { title: 'Open PRs', color: 'green' } }],
+          },
         },
-      }],
+      ],
     };
   };
 
@@ -863,7 +1062,9 @@ describe('Reconciler: source facts (M3 T11)', () => {
     const url = 'https://github.com/acme/api/pull/7';
     f.addTab(tab(1, url));
     f.addTab(tab(2, 'https://github.com/acme/api/pull/8'));
-    const factsFor = vi.fn((id: number, u?: string) => (id === 1 && u === url ? { 'rec/pr': { data: { state: 'open' } } } : undefined));
+    const factsFor = vi.fn((id: number, u?: string) =>
+      id === 1 && u === url ? { 'rec/pr': { data: { state: 'open' } } } : undefined,
+    );
     const r = new Reconciler(f, async () => prProgram(), { sources: { factsFor } });
     emitGroupEvents(f, r);
     await r.flush();
@@ -920,7 +1121,7 @@ describe('Reconciler: titles of groups that are gone (stale managedTitles)', () 
     expect((await rt()).managedTitles).toContain('Media');
   });
 
-  it('leaves a hand-made group alone once the title of Tabchef\'s gone group is dropped (rule still present)', async () => {
+  it("leaves a hand-made group alone once the title of Tabchef's gone group is dropped (rule still present)", async () => {
     const { f, r } = await mediaGone();
     await r.flush();
     await r.flush();
@@ -932,7 +1133,9 @@ describe('Reconciler: titles of groups that are gone (stale managedTitles)', () 
   });
 
   // #299 must not claim a hand-made group: only a project's target claims a group, never a plain rule's.
-  const LOOSE: Config = withGroupRules([{ ...rule('media', 'https://youtube.com/**', 'Media', 'blue'), strict: false }]);
+  const LOOSE: Config = withGroupRules([
+    { ...rule('media', 'https://youtube.com/**', 'Media', 'blue'), strict: false },
+  ]);
   /** A hand-made "Media" group, the rule's color, with a tab the non-strict rule targets and one it does not. */
   const handMadeMedia = (f: FakeBrowserPort): void => {
     f.addTab(tab(2, YT, { groupId: 50 }));
@@ -940,7 +1143,7 @@ describe('Reconciler: titles of groups that are gone (stale managedTitles)', () 
     f.addGroup({ id: 50, windowId: 1, title: 'Media', color: 'blue', collapsed: false });
   };
 
-  it('leaves a hand-made group the user\'s when a rule targets it but changes nothing, once the rule is removed (#299, #126)', async () => {
+  it("leaves a hand-made group the user's when a rule targets it but changes nothing, once the rule is removed (#299, #126)", async () => {
     const f = world();
     let cfg = LOOSE;
     const r = new Reconciler(f, async () => programOf(cfg));
@@ -969,7 +1172,7 @@ describe('Reconciler: titles of groups that are gone (stale managedTitles)', () 
     expect([groupOf(f, 2), groupOf(f, 3)]).toEqual(['Media', 'Media']);
   });
 
-  it('leaves a hand-made group the user\'s across a service-worker restart, once the rule that targeted it is removed (#299, #126)', async () => {
+  it("leaves a hand-made group the user's across a service-worker restart, once the rule that targeted it is removed (#299, #126)", async () => {
     const f = world();
     let cfg = LOOSE;
     await new Reconciler(f, async () => programOf(cfg)).flush();
@@ -1030,7 +1233,13 @@ describe('Reconciler: what set a pass off, in the why-log (#276)', () => {
   const setup = (getProgram: () => Promise<Program> = async () => programOf(config)) => {
     const f = world();
     const entries: Entry[] = [];
-    const r = new Reconciler(f, getProgram, { log: { add: (e) => { entries.push(e); } } });
+    const r = new Reconciler(f, getProgram, {
+      log: {
+        add: (e) => {
+          entries.push(e);
+        },
+      },
+    });
     return { f, entries, r };
   };
 
@@ -1041,7 +1250,9 @@ describe('Reconciler: what set a pass off, in the why-log (#276)', () => {
     r.schedule('config');
     r.schedule('tab-created');
     await vi.advanceTimersByTimeAsync(200);
-    expect(entries).toEqual([expect.objectContaining({ tabId: 1, action: 'grouped', trigger: ['tab-created', 'config'] })]);
+    expect(entries).toEqual([
+      expect.objectContaining({ tabId: 1, action: 'grouped', trigger: ['tab-created', 'config'] }),
+    ]);
   });
 
   it('the next pass carries only its own reason, on grouped and ungrouped entries; a pass that changes nothing logs nothing', async () => {
@@ -1052,14 +1263,19 @@ describe('Reconciler: what set a pass off, in the why-log (#276)', () => {
     f.addTab(tab(2, B));
     r.schedule('tab-updated');
     await vi.advanceTimersByTimeAsync(200);
-    expect(entries.map((e) => [e.tabId, e.action, e.trigger])).toEqual([[1, 'grouped', ['tab-created']], [2, 'grouped', ['tab-updated']]]);
+    expect(entries.map((e) => [e.tabId, e.action, e.trigger])).toEqual([
+      [1, 'grouped', ['tab-created']],
+      [2, 'grouped', ['tab-updated']],
+    ]);
     r.schedule('age');
     await vi.advanceTimersByTimeAsync(200);
     expect(entries).toHaveLength(2);
     setUrl(f, 1, OTHER);
     r.schedule('tab-loaded');
     await vi.advanceTimersByTimeAsync(200);
-    expect(entries.slice(2)).toEqual([expect.objectContaining({ tabId: 1, action: 'ungrouped', trigger: ['tab-loaded'] })]);
+    expect(entries.slice(2)).toEqual([
+      expect.objectContaining({ tabId: 1, action: 'ungrouped', trigger: ['tab-loaded'] }),
+    ]);
   });
 
   it('a reason scheduled while a pass runs belongs to the pass that follows it', async () => {
@@ -1076,7 +1292,10 @@ describe('Reconciler: what set a pass off, in the why-log (#276)', () => {
     await vi.advanceTimersByTimeAsync(200); // the first pass is waiting for its program
     r.schedule('config');
     await vi.advanceTimersByTimeAsync(5000);
-    expect(entries.map((e) => [e.tabId, e.action, e.trigger])).toEqual([[1, 'grouped', ['startup']], [2, 'grouped', ['config']]]);
+    expect(entries.map((e) => [e.tabId, e.action, e.trigger])).toEqual([
+      [1, 'grouped', ['startup']],
+      [2, 'grouped', ['config']],
+    ]);
   });
 
   it('flush() without schedule logs entries without the field', async () => {
@@ -1113,7 +1332,9 @@ describe('Reconciler: what set a pass off, in the why-log (#276)', () => {
     f.clearFailures();
     // No new reason: the five handed back are within the limit, and only their marker says the list was cut.
     await r.flush();
-    expect(entries.at(-1)).toEqual(expect.objectContaining({ action: 'grouped', trigger: ['r1', 'r2', 'r3', 'r4', 'r5', 'more'] }));
+    expect(entries.at(-1)).toEqual(
+      expect.objectContaining({ action: 'grouped', trigger: ['r1', 'r2', 'r3', 'r4', 'r5', 'more'] }),
+    );
   });
 
   it('a pass a drag lock aborted hands its reasons to the retry, ahead of the reasons that came since', async () => {
@@ -1128,7 +1349,9 @@ describe('Reconciler: what set a pass off, in the why-log (#276)', () => {
     r.onTabMovedOrAttached();
     r.schedule('tab-created');
     await vi.advanceTimersByTimeAsync(200);
-    expect(entries.slice(1)).toEqual([expect.objectContaining({ tabId: 1, action: 'grouped', trigger: ['tab-created', 'config', 'after-drag'] })]);
+    expect(entries.slice(1)).toEqual([
+      expect.objectContaining({ tabId: 1, action: 'grouped', trigger: ['tab-created', 'config', 'after-drag'] }),
+    ]);
   });
 
   it('dry-run (would-*) entries carry the reasons of the pass that first planned them', async () => {
@@ -1136,7 +1359,9 @@ describe('Reconciler: what set a pass off, in the why-log (#276)', () => {
     f.addTab(tab(1, A));
     r.schedule('config');
     await vi.advanceTimersByTimeAsync(200);
-    expect(entries).toEqual([expect.objectContaining({ tabId: 1, action: 'would-group', dryRun: true, trigger: ['config'] })]);
+    expect(entries).toEqual([
+      expect.objectContaining({ tabId: 1, action: 'would-group', dryRun: true, trigger: ['config'] }),
+    ]);
     // Still planned on a later pass: not logged again, so the entry keeps the first pass's reasons.
     r.schedule('age');
     await vi.advanceTimersByTimeAsync(200);

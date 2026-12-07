@@ -1,4 +1,13 @@
-import { ABSENT_LIMIT, dryRunGroupTabs, planGroups, planTargets, syncCreationOrder, type PageLookup, type PlanContext, type Targets } from '../core/group/plan';
+import {
+  ABSENT_LIMIT,
+  dryRunGroupTabs,
+  planGroups,
+  planTargets,
+  syncCreationOrder,
+  type PageLookup,
+  type PlanContext,
+  type Targets,
+} from '../core/group/plan';
 import type { GroupTarget } from '../core/group/evaluate';
 import type { Op, Snapshot, TabSnap } from '../core/types';
 import type { Program, TabFacts } from '../core/lang/types';
@@ -11,7 +20,15 @@ import { EXPECTATION_TTL_MS, loadState, saveState, type LiveState } from './stat
 
 /** Structural why-log interface (implemented by the History log). */
 export interface WhyLog {
-  add(e: { tabId?: number; ruleId?: string; action: string; detail: string; at: number; dryRun?: true; trigger?: string[] }): void;
+  add(e: {
+    tabId?: number;
+    ruleId?: string;
+    action: string;
+    detail: string;
+    at: number;
+    dryRun?: true;
+    trigger?: string[];
+  }): void;
 }
 
 export interface ReconcilerOptions {
@@ -98,13 +115,16 @@ export class Reconciler {
     this.debounceMs = opts.debounceMs ?? 150;
     this.now = opts.now ?? Date.now;
     const { pageFacts, sources, loading, waits } = opts;
-    this.facts = !sources && !loading && !waits ? pageFacts : {
-      get: (id) => pageFacts?.get(id),
-      awaiting: (id) => pageFacts?.awaiting(id) ?? false,
-      ...(sources && { source: (id: number, url: string) => sources.factsFor(id, url) }),
-      ...(loading && { loading }),
-      ...(waits && { waits }),
-    };
+    this.facts =
+      !sources && !loading && !waits
+        ? pageFacts
+        : {
+            get: (id) => pageFacts?.get(id),
+            awaiting: (id) => pageFacts?.awaiting(id) ?? false,
+            ...(sources && { source: (id: number, url: string) => sources.factsFor(id, url) }),
+            ...(loading && { loading }),
+            ...(waits && { waits }),
+          };
   }
 
   schedule(reason: string): void {
@@ -213,7 +233,9 @@ export class Reconciler {
     try {
       return await this.opts.projects?.previewTargets(snap, liveProgram(program));
     } catch (e) {
-      (this.opts.warn ?? console.warn)(`[tabchef] project targets for the preview failed: ${e instanceof Error ? e.message : String(e)}`);
+      (this.opts.warn ?? console.warn)(
+        `[tabchef] project targets for the preview failed: ${e instanceof Error ? e.message : String(e)}`,
+      );
       return undefined;
     }
   }
@@ -228,7 +250,14 @@ export class Reconciler {
     return this.state;
   }
 
-  private log(e: { tabId?: number; ruleId?: string; action: string; detail: string; dryRun?: true; trigger?: string[] }): void {
+  private log(e: {
+    tabId?: number;
+    ruleId?: string;
+    action: string;
+    detail: string;
+    dryRun?: true;
+    trigger?: string[];
+  }): void {
     this.opts.log?.add({ ...e, at: Date.now() });
   }
 
@@ -252,16 +281,21 @@ export class Reconciler {
       const program = await this.getProgram();
       const ctxOf = (snap: Snapshot): PlanContext => {
         // R49 (per-rule dry run only): a dry-run rule's existing group is left alone, by both passes.
-        const extra = [...this.extraLeaveAlone(st, snap, program),
-          ...(program.dryRun ? [] : dryRunGroupTabs(snap, program, this.now(), this.facts))];
+        const extra = [
+          ...this.extraLeaveAlone(st, snap, program),
+          ...(program.dryRun ? [] : dryRunGroupTabs(snap, program, this.now(), this.facts)),
+        ];
         return extra.length ? { ...st, leaveAlone: new Set([...st.leaveAlone, ...extra]) } : st;
       };
       const withOverrides = (ctx: PlanContext, overrides: Map<number, GroupTarget | null> | undefined): PlanContext =>
-        (overrides?.size ? { ...ctx, overrides } : ctx);
+        overrides?.size ? { ...ctx, overrides } : ctx;
       // The dry-run pass plans project targets of the full Program (dry-run assignProject rules included, R10), with
       // no side effects: under global dry run (R50) no project is stored and no join is logged.
       const dryRun = async (snap: Snapshot, ctx: PlanContext): Promise<void> => {
-        if (!hasDryRun(program)) { this.dryRunPass(snap, program, ctx); return; }
+        if (!hasDryRun(program)) {
+          this.dryRunPass(snap, program, ctx);
+          return;
+        }
         this.dryRunPass(snap, program, withOverrides(ctx, await this.opts.projects?.previewTargets(snap, program)));
       };
       // Global dry run (R50): engine-initiated changes are only logged. User-initiated actions (popup close / close-all,
@@ -283,7 +317,11 @@ export class Reconciler {
         this.track(snap, st, pre, pass === 0);
         const ops = planGroups(snap, live, ctx, pre);
         if (ops.length === 0 || pass === MAX_PASSES) {
-          if (ops.length) this.log({ action: 'reconcile-not-converged', detail: `${ops.length} op(s) still planned after ${MAX_PASSES} passes` });
+          if (ops.length)
+            this.log({
+              action: 'reconcile-not-converged',
+              detail: `${ops.length} op(s) still planned after ${MAX_PASSES} passes`,
+            });
           await dryRun(snap, base);
           break;
         }
@@ -319,7 +357,10 @@ export class Reconciler {
    * would open are skipped (not logged). Changes no state: dry-run titles are never adopted or tracked.
    */
   private dryRunPass(snap: Snapshot, program: Program, ctx: PlanContext): void {
-    if (!hasDryRun(program)) { this.wouldSeen.clear(); return; }
+    if (!hasDryRun(program)) {
+      this.wouldSeen.clear();
+      return;
+    }
     const global = program.dryRun === true;
     const pre = planTargets(snap, program, ctx, this.now(), this.facts);
     const ops = planGroups(snap, program, ctx, pre);
@@ -336,7 +377,9 @@ export class Reconciler {
         const from = snap.tabs.find((t) => t.id === tabId)?.groupId ?? -1;
         if (from !== -1 && titleOf(from) === title) continue;
         would(`${tabId}|${ruleId ?? ''}|group|${windowId}|${title}`, {
-          tabId, ...(ruleId !== undefined && { ruleId }), action: 'would-group',
+          tabId,
+          ...(ruleId !== undefined && { ruleId }),
+          action: 'would-group',
           detail: `Would move to ${title}${name ? ` by rule ${name}` : ''} (dry run)`,
         });
       }
@@ -358,7 +401,9 @@ export class Reconciler {
             const gid = snap.tabs.find((t) => t.id === tabId)?.groupId ?? -1;
             const from = gid === -1 ? undefined : titleOf(gid);
             would(`${tabId}|${op.ruleId ?? ''}|ungroup|${gid}`, {
-              tabId, ...(op.ruleId !== undefined && { ruleId: op.ruleId }), action: 'would-ungroup',
+              tabId,
+              ...(op.ruleId !== undefined && { ruleId: op.ruleId }),
+              action: 'would-ungroup',
               detail: `Would remove from ${from ?? 'group'} (no longer matches ${name ?? 'any rule'}) (dry run)`,
             });
           }
@@ -366,11 +411,23 @@ export class Reconciler {
         }
         // Order and color carry no rule: reported under global dry run only.
         case 'moveGroup':
-          if (global) would(`g${op.groupId}|move|${op.index}`, { action: 'would-group', detail: `Would move group ${titleOf(op.groupId) ?? op.groupId} to position ${op.index} (dry run)` });
+          if (global)
+            would(`g${op.groupId}|move|${op.index}`, {
+              action: 'would-group',
+              detail: `Would move group ${titleOf(op.groupId) ?? op.groupId} to position ${op.index} (dry run)`,
+            });
           break;
         case 'updateGroup':
-          if (global && op.title !== undefined) would(`g${op.groupId}|title|${op.title}`, { action: 'would-group', detail: `Would rename group ${titleOf(op.groupId) ?? op.groupId} to ${op.title} (dry run)` });
-          if (global && op.color !== undefined) would(`g${op.groupId}|color|${op.color}`, { action: 'would-group', detail: `Would recolor group ${titleOf(op.groupId) ?? op.groupId} ${op.color} (dry run)` });
+          if (global && op.title !== undefined)
+            would(`g${op.groupId}|title|${op.title}`, {
+              action: 'would-group',
+              detail: `Would rename group ${titleOf(op.groupId) ?? op.groupId} to ${op.title} (dry run)`,
+            });
+          if (global && op.color !== undefined)
+            would(`g${op.groupId}|color|${op.color}`, {
+              action: 'would-group',
+              detail: `Would recolor group ${titleOf(op.groupId) ?? op.groupId} ${op.color} (dry run)`,
+            });
           break;
         default:
           break;
@@ -436,12 +493,19 @@ export class Reconciler {
   private pruneManagedTitles(snap: Snapshot, st: LiveState, pending: Set<string>, count: boolean): void {
     const live = new Set(snap.groups.map((g) => g.title));
     for (const title of [...st.managedTitles]) {
-      if (live.has(title) || pending.has(title)) { st.managedTitlesAbsent.delete(title); continue; }
+      if (live.has(title) || pending.has(title)) {
+        st.managedTitlesAbsent.delete(title);
+        continue;
+      }
       if (!count) continue;
       const n = (st.managedTitlesAbsent.get(title) ?? 0) + 1;
-      if (n >= ABSENT_LIMIT) { st.managedTitles.delete(title); st.managedTitlesAbsent.delete(title); } else st.managedTitlesAbsent.set(title, n);
+      if (n >= ABSENT_LIMIT) {
+        st.managedTitles.delete(title);
+        st.managedTitlesAbsent.delete(title);
+      } else st.managedTitlesAbsent.set(title, n);
     }
-    for (const title of [...st.managedTitlesAbsent.keys()]) if (!st.managedTitles.has(title)) st.managedTitlesAbsent.delete(title);
+    for (const title of [...st.managedTitlesAbsent.keys()])
+      if (!st.managedTitles.has(title)) st.managedTitlesAbsent.delete(title);
   }
 
   /**
@@ -466,7 +530,10 @@ export class Reconciler {
             action: 'retitle-failed',
             detail: `Could not title group ${gid} "${p.title}" (${e instanceof Error ? e.message : String(e)})${giveUp ? '; giving up' : ''}`,
           });
-          if (giveUp) { st.pendingTitles.delete(gid); st.retitleFailures.delete(gid); } else st.retitleFailures.set(gid, n);
+          if (giveUp) {
+            st.pendingTitles.delete(gid);
+            st.retitleFailures.delete(gid);
+          } else st.retitleFailures.set(gid, n);
           continue;
         }
         this.adopt(st, gid, p.title);
@@ -531,18 +598,40 @@ export class Reconciler {
     for (const tabId of tabIds) {
       const from = snap.tabs.find((t) => t.id === tabId)?.groupId ?? -1;
       if (from !== -1 && snap.groups.find((g) => g.id === from)?.title === title) continue;
-      this.logApplied({ tabId, ...(ruleId !== undefined && { ruleId }), action: 'grouped', detail: `Moved to ${title}${name ? ` by rule ${name}` : ''}` });
+      this.logApplied({
+        tabId,
+        ...(ruleId !== undefined && { ruleId }),
+        action: 'grouped',
+        detail: `Moved to ${title}${name ? ` by rule ${name}` : ''}`,
+      });
     }
   }
 
   /** A group was just created (not adopted): open its anchors (rendered by the rule for the tabs that formed it). */
-  private async openAnchors(op: Extract<Op, { kind: 'group' }>, gid: number, snap: Snapshot, st: LiveState, program: Program, pre: Targets): Promise<void> {
+  private async openAnchors(
+    op: Extract<Op, { kind: 'group' }>,
+    gid: number,
+    snap: Snapshot,
+    st: LiveState,
+    program: Program,
+    pre: Targets,
+  ): Promise<void> {
     const urls = this.anchorUrls(op, pre);
     if (!this.opts.anchors || urls.length === 0) return;
-    const more = await this.opts.anchors.onGroupCreated(st, {
-      groupId: gid, windowId: op.windowId, title: op.title, color: op.color, tabIds: op.tabIds, urls,
-      ...(op.ruleId !== undefined && { ruleId: op.ruleId }),
-    }, snap, program);
+    const more = await this.opts.anchors.onGroupCreated(
+      st,
+      {
+        groupId: gid,
+        windowId: op.windowId,
+        title: op.title,
+        color: op.color,
+        tabIds: op.tabIds,
+        urls,
+        ...(op.ruleId !== undefined && { ruleId: op.ruleId }),
+      },
+      snap,
+      program,
+    );
     for (const o of more) {
       try {
         await this.apply(o, snap, st, program, pre);
@@ -552,7 +641,8 @@ export class Reconciler {
         const failed = new Set(o.kind === 'group' ? o.tabIds : []);
         st.anchors = st.anchors.filter((a) => !failed.has(a.tabId));
         this.log({
-          ...(op.ruleId !== undefined && { ruleId: op.ruleId }), action: 'anchor-failed',
+          ...(op.ruleId !== undefined && { ruleId: op.ruleId }),
+          action: 'anchor-failed',
           detail: `Could not move anchors into ${op.title} (${e instanceof Error ? e.message : String(e)})`,
         });
         if (e instanceof DragRetryExhausted) throw e;
@@ -562,7 +652,8 @@ export class Reconciler {
 
   /** The anchors the rule rendered for the tabs that formed a new group. */
   private anchorUrls(op: Extract<Op, { kind: 'group' }>, pre: Targets): string[] {
-    const m = op.tabIds.map((id) => pre.matches.get(id))
+    const m = op.tabIds
+      .map((id) => pre.matches.get(id))
       .find((x) => x !== undefined && x.title === op.title && (op.ruleId === undefined || x.ruleId === op.ruleId));
     return m?.anchors ?? [];
   }
@@ -592,7 +683,8 @@ export class Reconciler {
             // The next flush titles it (pendingTitles) and adopts it then; anchors open only for a group created now.
             if (this.opts.anchors && this.anchorUrls(op, pre).length > 0) {
               this.log({
-                ...(op.ruleId !== undefined && { ruleId: op.ruleId }), action: 'anchor-skipped',
+                ...(op.ruleId !== undefined && { ruleId: op.ruleId }),
+                action: 'anchor-skipped',
                 detail: `Anchors of ${title} not opened: the group could not be titled`,
               });
             }
@@ -615,7 +707,9 @@ export class Reconciler {
           const gid = snap.tabs.find((t) => t.id === tabId)?.groupId ?? -1;
           const from = gid === -1 ? undefined : titleOf(gid);
           this.logApplied({
-            tabId, ...(op.ruleId !== undefined && { ruleId: op.ruleId }), action: 'ungrouped',
+            tabId,
+            ...(op.ruleId !== undefined && { ruleId: op.ruleId }),
+            action: 'ungrouped',
             detail: `Removed from ${from ?? 'group'} (no longer matches ${name ?? 'any rule'})`,
           });
         }
@@ -639,7 +733,8 @@ export class Reconciler {
         return;
       case 'updateGroup': {
         const p = {
-          ...(op.title !== undefined && { title: op.title }), ...(op.color !== undefined && { color: op.color }),
+          ...(op.title !== undefined && { title: op.title }),
+          ...(op.color !== undefined && { color: op.color }),
           ...(op.collapsed !== undefined && { collapsed: op.collapsed }),
         };
         await this.call(() => this.port.updateGroup(op.groupId, p));

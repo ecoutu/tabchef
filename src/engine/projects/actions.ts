@@ -16,7 +16,12 @@ const KEY_MAX = 64;
  * characters becomes `-`; a name with no letter or digit left is `project`.
  */
 function nameSlug(name: string): string {
-  const s = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '');
+  const s = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+/, '');
   return s.slice(0, KEY_MAX).replace(/-+$/, '') || 'project';
 }
 /** `base`, else `base-2`, `base-3`, …, the first not in `taken`, shortened to fit KEY_MAX. */
@@ -29,17 +34,30 @@ function freeKey(base: string, taken: Set<string>): string {
 }
 
 /** Adds the tab to `p.manual` (out of every other project's), clears its exclusion and re-plans. */
-export async function join(ctx: ProjectContext, program: Program, projects: Project[], p: Project, tabId: number, windowId: number, url: string): Promise<void> {
+export async function join(
+  ctx: ProjectContext,
+  program: Program,
+  projects: Project[],
+  p: Project,
+  tabId: number,
+  windowId: number,
+  url: string,
+): Promise<void> {
   const def = program.projects?.find((d) => d.recipeId === p.recipeId);
   if (!def?.join.includes('manual')) throw new Error('this project does not take tabs manually');
   const changed = projects.filter((q) => q !== p && q.manual.some((m) => m.tabId === tabId));
-  for (const q of changed) { q.manual = q.manual.filter((m) => m.tabId !== tabId); q.updatedAt = ctx.now(); }
+  for (const q of changed) {
+    q.manual = q.manual.filter((m) => m.tabId !== tabId);
+    q.updatedAt = ctx.now();
+  }
   const key = norm(program, url);
   p.excluded = p.excluded.filter((u) => u !== key);
   // An entry is a saved page (M4-R61): the tab's entry at another page (it navigated) keeps its URL without the id, so
   // join never deletes one of the project's own pages; its entry at this page is replaced.
   p.manual = [
-    ...p.manual.flatMap((m) => (m.tabId !== tabId ? [m] : norm(program, m.url) === key ? [] : [{ url: m.url, windowId: m.windowId }])),
+    ...p.manual.flatMap((m) =>
+      m.tabId !== tabId ? [m] : norm(program, m.url) === key ? [] : [{ url: m.url, windowId: m.windowId }],
+    ),
     { url, windowId, tabId },
   ];
   p.updatedAt = ctx.now();
@@ -48,7 +66,10 @@ export async function join(ctx: ProjectContext, program: Program, projects: Proj
   ctx.deps.schedule?.('project');
 }
 
-async function project(ctx: ProjectContext, id: string): Promise<{ program: Program; projects: Project[]; p: Project }> {
+async function project(
+  ctx: ProjectContext,
+  id: string,
+): Promise<{ program: Program; projects: Project[]; p: Project }> {
   const [program, projects] = await Promise.all([ctx.deps.getProgram(), ctx.deps.store.list()]);
   // A kept project closed by Close and save is a tombstone (for undo) that stays listed: it takes tabs again.
   const p = projects.find((x) => x.id === id && (!isTomb(x) || x.keep === true));
@@ -83,7 +104,13 @@ export function create(ctx: ProjectContext, recipeId: string, name: string, tabI
 }
 
 /** `create`'s body, inside the queue. `existing`: a Chrome group the project adopts (M4 T8), see `saveGroup`. */
-async function createLocked(ctx: ProjectContext, recipeId: string, name: string, tabIds: number[], existing?: GroupSnap): Promise<string> {
+async function createLocked(
+  ctx: ProjectContext,
+  recipeId: string,
+  name: string,
+  tabIds: number[],
+  existing?: GroupSnap,
+): Promise<string> {
   {
     const title = name.trim();
     if (!title) throw new Error('a project needs a name');
@@ -100,7 +127,10 @@ async function createLocked(ctx: ProjectContext, recipeId: string, name: string,
     const defOf = new Map(open.defs.map((d) => [d.recipeId, d]));
     const openIds = new Set([...open.assignments.values()].map((a) => a.projectId));
     const prefixes = openPrefixes(open.projects, openIds);
-    const titleOf = (q: Project): string => { const def = defOf.get(q.recipeId); return def ? projectGroupTitle(def, q, prefixes) : (q.name ?? q.key); };
+    const titleOf = (q: Project): string => {
+      const def = defOf.get(q.recipeId);
+      return def ? projectGroupTitle(def, q, prefixes) : (q.name ?? q.key);
+    };
     const fix = existing ? 'Rename the group first, then save it.' : 'Open it, or pick another name.';
     const clash = open.projects.find((q) => listedAs(q, openIds) && titleOf(q) === title);
     if (clash) throw new Error(`A project named “${title}” already exists (${listedAs(clash, openIds)}). ${fix}`);
@@ -113,7 +143,19 @@ async function createLocked(ctx: ProjectContext, recipeId: string, name: string,
     if (hidden.size) await ctx.deps.store.remove(...hidden);
     const projects = all.filter((q) => !hidden.has(q.id));
     const key = freeKey(nameSlug(title), new Set(projects.filter((q) => q.recipeId === recipeId).map((q) => q.key)));
-    const p: Project = { id: `${recipeId}:${key}`, recipeId, key, name: title, keep: true, ...(existing && { color: existing.color }), createdAt: ctx.now(), updatedAt: ctx.now(), manual: [], excluded: [], linked: [] };
+    const p: Project = {
+      id: `${recipeId}:${key}`,
+      recipeId,
+      key,
+      name: title,
+      keep: true,
+      ...(existing && { color: existing.color }),
+      createdAt: ctx.now(),
+      updatedAt: ctx.now(),
+      manual: [],
+      excluded: [],
+      linked: [],
+    };
     projects.push(p);
     if (tabs.length === 0) await ctx.deps.store.put(p);
     for (const t of tabs) await join(ctx, program, projects, p, t.id, t.windowId, urlOf(t));
@@ -140,9 +182,21 @@ export function saveGroup(ctx: ProjectContext, groupId: number): Promise<string>
     const defOf = new Map(open.defs.map((d) => [d.recipeId, d]));
     const openIds = new Set([...open.assignments.values()].map((a) => a.projectId));
     const prefixes = openPrefixes(open.projects, openIds);
-    const named = new Set(open.projects.flatMap((q) => { const d = defOf.get(q.recipeId); return d && openIds.has(q.id) ? [projectGroupTitle(d, q, prefixes)] : []; }));
-    if (!named.has(g.title) && (await managedGroups(ctx, snap, open)).has(groupId)) throw new Error('This group is managed by a rule. Save one of your own groups.');
-    return createLocked(ctx, MANUAL_RECIPE, g.title, tabs.map((t) => t.id), g);
+    const named = new Set(
+      open.projects.flatMap((q) => {
+        const d = defOf.get(q.recipeId);
+        return d && openIds.has(q.id) ? [projectGroupTitle(d, q, prefixes)] : [];
+      }),
+    );
+    if (!named.has(g.title) && (await managedGroups(ctx, snap, open)).has(groupId))
+      throw new Error('This group is managed by a rule. Save one of your own groups.');
+    return createLocked(
+      ctx,
+      MANUAL_RECIPE,
+      g.title,
+      tabs.map((t) => t.id),
+      g,
+    );
   });
 }
 
@@ -153,7 +207,9 @@ export function saveGroup(ctx: ProjectContext, groupId: number): Promise<string>
 async function managedGroups(ctx: ProjectContext, snap: Snapshot, open: Resolved): Promise<Set<number>> {
   const st = await ctx.deps.state();
   return managedGroupIds(snap, open.program, {
-    leaveAlone: st.leaveAlone, managedTitles: st.managedTitles, overrides: projectTargets(open.assignments, open.projects, open.defs),
+    leaveAlone: st.leaveAlone,
+    managedTitles: st.managedTitles,
+    overrides: projectTargets(open.assignments, open.projects, open.defs),
   });
 }
 
@@ -161,7 +217,9 @@ async function managedGroups(ctx: ProjectContext, snap: Snapshot, open: Resolved
  * The open groups no project or rule holds (M4 T8), in snapshot order, for the dashboard's "Save a group" list. Empty when
  * Manual projects are off (nothing could be saved). An untitled group has title '' (it cannot be saved, M4-R15).
  */
-export function unmanagedGroups(ctx: ProjectContext): Promise<{ id: number; title: string; color: GroupColor; tabCount: number }[]> {
+export function unmanagedGroups(
+  ctx: ProjectContext,
+): Promise<{ id: number; title: string; color: GroupColor; tabCount: number }[]> {
   return ctx.serial(async () => {
     if (!(await ctx.deps.getProgram()).projects?.some((d) => d.recipeId === MANUAL_RECIPE)) return [];
     const snap = await ctx.deps.port.snapshot();
@@ -189,8 +247,13 @@ export function start(ctx: ProjectContext, recipeId: string, key: string): Promi
     const id = `${recipeId}:${k}`;
     const p = projects.find((x) => x.id === id);
     if (p && !isTomb(p)) return id;
-    if (p) { revive(p); p.updatedAt = ctx.now(); }
-    await ctx.deps.store.put(p ?? { id, recipeId, key: k, createdAt: ctx.now(), updatedAt: ctx.now(), manual: [], excluded: [], linked: [] });
+    if (p) {
+      revive(p);
+      p.updatedAt = ctx.now();
+    }
+    await ctx.deps.store.put(
+      p ?? { id, recipeId, key: k, createdAt: ctx.now(), updatedAt: ctx.now(), manual: [], excluded: [], linked: [] },
+    );
     ctx.deps.schedule?.('project');
     return id;
   });
@@ -246,7 +309,8 @@ export function removeTab(ctx: ProjectContext, tabId: number): Promise<void> {
     // there: ungroup it here (not under global dry run, R48).
     const def = program.projects?.find((d) => d.recipeId === p.recipeId);
     const manualOnly = def?.join.length === 1 && def.join[0] === 'manual';
-    if (manualOnly && t.groupId !== -1 && !(await ctx.deps.getProgram()).dryRun) await ctx.deps.port.ungroup([tabId]).catch(() => undefined);
+    if (manualOnly && t.groupId !== -1 && !(await ctx.deps.getProgram()).dryRun)
+      await ctx.deps.port.ungroup([tabId]).catch(() => undefined);
     log(ctx, tabId, `Removed from ${p.key} manually`, undefined, 'project-leave');
     ctx.deps.schedule?.('project');
   });
@@ -261,7 +325,8 @@ export function openLinked(ctx: ProjectContext, projectId: string, url: string):
     if (!p) throw new Error('unknown project');
     if (isArchived(p)) throw new Error('this project is archived');
     if (!p.linked.some((l) => l.url === url)) throw new Error('not a linked PR of this project');
-    const windowId = snap.tabs.find((t) => assignments.get(t.id)?.projectId === projectId)?.windowId ?? p.manual.at(-1)?.windowId;
+    const windowId =
+      snap.tabs.find((t) => assignments.get(t.id)?.projectId === projectId)?.windowId ?? p.manual.at(-1)?.windowId;
     const tabId = await ctx.deps.port.createTab({ url, active: false, ...(windowId !== undefined && { windowId }) });
     const at = windowId ?? (await ctx.deps.port.snapshot()).tabs.find((t) => t.id === tabId)?.windowId ?? -1;
     await join(ctx, program, projects, p, tabId, at, url);

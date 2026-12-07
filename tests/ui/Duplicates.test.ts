@@ -7,14 +7,29 @@ vi.mock('../../src/ui/send', () => ({ send: (r: unknown) => send(r) }));
 
 import Duplicates from '../../src/entrypoints/popup/tabs/Duplicates.svelte';
 
-const tab = (id: number, over = {}) => ({ id, windowId: 1, index: id, url: 'https://x.test/a', title: 'Page A', pinned: false,
-  groupId: -1, incognito: false, discarded: false, active: false, audible: false, ...over });
+const tab = (id: number, over = {}) => ({
+  id,
+  windowId: 1,
+  index: id,
+  url: 'https://x.test/a',
+  title: 'Page A',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...over,
+});
 const data = (over = {}) => ({
   sets: [{ key: 'k1', tabs: [tab(1), tab(2), tab(3)], closable: 2 }],
-  pending: [], ...over,
+  pending: [],
+  ...over,
 });
 
-beforeEach(() => { send.mockReset(); });
+beforeEach(() => {
+  send.mockReset();
+});
 afterEach(cleanup);
 
 describe('Duplicates', () => {
@@ -29,7 +44,10 @@ describe('Duplicates', () => {
   });
 
   it('shows closable count, and no button at 0', () => {
-    render(Duplicates, { data: data({ sets: [{ key: 'a', tabs: [tab(1), tab(2, { pinned: true })], closable: 0 }] }), onChange: vi.fn() });
+    render(Duplicates, {
+      data: data({ sets: [{ key: 'a', tabs: [tab(1), tab(2, { pinned: true })], closable: 0 }] }),
+      onChange: vi.fn(),
+    });
     expect(screen.queryByRole('button', { name: /^close \d/ })).toBeNull();
   });
 
@@ -49,7 +67,10 @@ describe('Duplicates', () => {
 
   it('pending asks render with Switch / Keep both and resolve', async () => {
     send.mockResolvedValue({ ok: true, data: null });
-    render(Duplicates, { data: data({ pending: [{ newTabId: 9, existingTabId: 1, key: 'k1', at: 0 }] }), onChange: vi.fn() });
+    render(Duplicates, {
+      data: data({ pending: [{ newTabId: 9, existingTabId: 1, key: 'k1', at: 0 }] }),
+      onChange: vi.fn(),
+    });
     await fireEvent.click(screen.getByRole('button', { name: 'Switch' }));
     expect(send).toHaveBeenCalledWith({ type: 'dupes.resolve', newTabId: 9, existingTabId: 1, choice: 'switch' });
     await fireEvent.click(screen.getByRole('button', { name: 'Keep both' }));
@@ -65,7 +86,10 @@ describe('Duplicates', () => {
   });
 
   it('uses a placeholder, not an img, when there is no favicon; img when present', () => {
-    const { container } = render(Duplicates, { data: data({ sets: [{ key: 'k', tabs: [tab(1, { favIconUrl: 'https://x.test/f.ico' }), tab(2)], closable: 1 }] }), onChange: vi.fn() });
+    const { container } = render(Duplicates, {
+      data: data({ sets: [{ key: 'k', tabs: [tab(1, { favIconUrl: 'https://x.test/f.ico' }), tab(2)], closable: 1 }] }),
+      onChange: vi.fn(),
+    });
     expect(container.querySelector('img')?.getAttribute('src')).toBe('https://x.test/f.ico');
     cleanup();
     const r = render(Duplicates, { data: data(), onChange: vi.fn() });
@@ -79,13 +103,16 @@ describe('Duplicates', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     await fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getAllByRole('button', { name: /^Lock copy/ }).map((b) => b.getAttribute('aria-label')))
-      .toEqual(['Lock copy 2: Page A', 'Lock copy 3: Page A']);
+    expect(screen.getAllByRole('button', { name: /^Lock copy/ }).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Lock copy 2: Page A',
+      'Lock copy 3: Page A',
+    ]);
   });
 
   it('locking an extra reduces "close N" by one; Unlock sends tab.unlock (CR#4)', async () => {
     let locked: number[] = [];
-    const view = () => data({ locked: [...locked], sets: [{ key: 'k1', tabs: [tab(1), tab(2), tab(3)], closable: 2 - locked.length }] });
+    const view = () =>
+      data({ locked: [...locked], sets: [{ key: 'k1', tabs: [tab(1), tab(2), tab(3)], closable: 2 - locked.length }] });
     send.mockImplementation((r: { type: string; tabId: number }) => {
       if (r.type === 'tab.lock') locked.push(r.tabId);
       if (r.type === 'tab.unlock') locked = locked.filter((x) => x !== r.tabId);
@@ -93,7 +120,9 @@ describe('Duplicates', () => {
     });
     // eslint-disable-next-line prefer-const
     let rerender: (p: { data: ReturnType<typeof data> }) => Promise<void>;
-    const onChange = () => { void rerender({ data: view() }); };
+    const onChange = () => {
+      void rerender({ data: view() });
+    };
     ({ rerender } = render(Duplicates, { data: view(), onChange }));
     expect(screen.getByRole('button', { name: 'close 2' })).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Show 3 tabs' }));

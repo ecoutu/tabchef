@@ -41,10 +41,15 @@ const GROUP_KEYS = new Set(['title', 'color', 'collapsed', 'sortGroups', 'strict
 const RULE_KEYS = new Set(['id', 'name', 'enabled', 'match', 'actions']);
 
 interface Parsed {
-  scheme: string; host: string; segs: string[]; star: boolean;
+  scheme: string;
+  host: string;
+  segs: string[];
+  star: boolean;
   /** Group fields other than title and color, as stable JSON (they must be equal across a run). */
-  sharedKey: string; shared: Omit<GroupAction, 'title' | 'color'>;
-  title: string; color: string;
+  sharedKey: string;
+  shared: Omit<GroupAction, 'title' | 'color'>;
+  title: string;
+  color: string;
 }
 
 const escRe = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
@@ -71,13 +76,33 @@ function parse(rule: Rule): Parsed | null {
   }
   const segs = (g[3] as string).split('/').slice(1);
   if (segs.some((s) => s === '.' || s === '..')) return null;
-  const sharedKey = JSON.stringify(Object.keys(shared).sort().map((k) => [k, (shared as Record<string, unknown>)[k]]));
-  return { scheme: g[1] === 'http' || g[1] === 'https' ? g[1] : 'https?', host, segs, star: g[4] === '*', sharedKey, shared, title, color };
+  const sharedKey = JSON.stringify(
+    Object.keys(shared)
+      .sort()
+      .map((k) => [k, (shared as Record<string, unknown>)[k]]),
+  );
+  return {
+    scheme: g[1] === 'http' || g[1] === 'https' ? g[1] : 'https?',
+    host,
+    segs,
+    star: g[4] === '*',
+    sharedKey,
+    shared,
+    title,
+    color,
+  };
 }
 
 /** The one segment index where `a` and `b` differ (everything else equal), or -1. */
 function diffIndex(a: Parsed, b: Parsed): number {
-  if (a.scheme !== b.scheme || a.host !== b.host || a.star !== b.star || a.sharedKey !== b.sharedKey || a.segs.length !== b.segs.length) return -1;
+  if (
+    a.scheme !== b.scheme ||
+    a.host !== b.host ||
+    a.star !== b.star ||
+    a.sharedKey !== b.sharedKey ||
+    a.segs.length !== b.segs.length
+  )
+    return -1;
   let at = -1;
   for (let i = 0; i < a.segs.length; i++) {
     if (a.segs[i] === b.segs[i]) continue;
@@ -122,19 +147,32 @@ export function suggestCollapse(rules: Rule[], opts: CollapseOptions = {}): Coll
       idx = d;
       j++;
     }
-    const s = j - i + 1 >= MIN_RUN ? build(rules.slice(i, j + 1), parsed.slice(i, j + 1) as Parsed[], idx, ids, tables) : null;
+    const s =
+      j - i + 1 >= MIN_RUN ? build(rules.slice(i, j + 1), parsed.slice(i, j + 1) as Parsed[], idx, ids, tables) : null;
     if (s) out.push(s);
     i = s || j === i ? j + 1 : j;
   }
   return out;
 }
 
-function build(run: Rule[], ps: Parsed[], idx: number, ids: Set<string>, tables: Set<string>): CollapseSuggestion | null {
+function build(
+  run: Rule[],
+  ps: Parsed[],
+  idx: number,
+  ids: Set<string>,
+  tables: Set<string>,
+): CollapseSuggestion | null {
   const p0 = ps[0]!;
   const segs = ps.map((p) => p.segs[idx] as string);
   const v = varName(segs, p0.segs[idx - 1]);
-  const prefix = `/${p0.segs.slice(0, idx).map((s) => `${s}/`).join('')}`;
-  const rest = p0.segs.slice(idx + 1).map((s) => `/${s}`).join('');
+  const prefix = `/${p0.segs
+    .slice(0, idx)
+    .map((s) => `${s}/`)
+    .join('')}`;
+  const rest = p0.segs
+    .slice(idx + 1)
+    .map((s) => `/${s}`)
+    .join('');
   const pattern = `/^${p0.scheme}:\\/\\/${escRe(p0.host)}${escRe(prefix)}(?<${v}>${segs.map(escRe).join('|')})${escRe(rest)}${p0.star ? '.*' : ''}$/i`;
   if (pattern.length > MAX_REGEX_LEN) return null;
 
@@ -152,7 +190,10 @@ function build(run: Rule[], ps: Parsed[], idx: number, ids: Set<string>, tables:
   const taken = new Set(ids);
   const id = sanitizeRuleId(`collapsed-${v}`, taken);
   const rule: Rule = {
-    id, name: `${p0.host}${prefix}:${v}${rest}${p0.star ? '*' : ''}`, enabled: true, match: { url: [pattern] },
+    id,
+    name: `${p0.host}${prefix}:${v}${rest}${p0.star ? '*' : ''}`,
+    enabled: true,
+    match: { url: [pattern] },
     actions: [{ group: { title: `{${v}|lower}`, color: `{${v}|lower|map:${name}|default:${common}}`, ...p0.shared } }],
   };
   const valid = validateRule(rule);
@@ -176,13 +217,16 @@ function build(run: Rule[], ps: Parsed[], idx: number, ids: Set<string>, tables:
  * other rules).
  */
 export function applyCollapse(
-  rules: Rule[], tables: Record<string, Record<string, string>>, chosen: CollapseSuggestion[],
+  rules: Rule[],
+  tables: Record<string, Record<string, string>>,
+  chosen: CollapseSuggestion[],
 ): { rules: Rule[]; tables: Record<string, Record<string, string>> } {
   const outRules = [...rules];
   const outTables = { ...tables };
   for (const s of chosen) {
     const at = outRules.findIndex((r) => r.id === s.replaces[0]);
-    if (at < 0 || s.replaces.some((id, k) => outRules[at + k]?.id !== id)) throw new Error(`collapse suggestion ${s.rule.id} does not match the rules`);
+    if (at < 0 || s.replaces.some((id, k) => outRules[at + k]?.id !== id))
+      throw new Error(`collapse suggestion ${s.rule.id} does not match the rules`);
     outRules.splice(at, s.replaces.length, s.rule);
     outTables[s.table.name] = { ...s.table.entries };
   }

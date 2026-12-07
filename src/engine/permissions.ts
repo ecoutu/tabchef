@@ -24,32 +24,59 @@ import type { BrowserPort } from '../platform/browser-port';
 import type { ConnectionState } from '../core/connections/types';
 import type { NeedsAlt, NeedsEntry, Program, RecipeLevel } from '../core/lang/types';
 import {
-  accessText, alternativesOf, altKind, hostOf, kindRank, LEVEL_KINDS, missingOf, needsLevel, type Granted, type NeedsKind,
+  accessText,
+  alternativesOf,
+  altKind,
+  hostOf,
+  kindRank,
+  LEVEL_KINDS,
+  missingOf,
+  needsLevel,
+  type Granted,
+  type NeedsKind,
 } from '../core/lang/needs';
 import { usesPageFacts } from './page-facts';
 import { watchOrigins, type WatchScripting } from './watch-registration';
 
 export type { WatchScripting } from './watch-registration';
 
-export interface Needs { origins: string[]; permissions: string[] }
+export interface Needs {
+  origins: string[];
+  permissions: string[];
+}
 export interface NeedStatus {
-  ok: boolean; missing: Needs; reason?: string;
+  ok: boolean;
+  missing: Needs;
+  reason?: string;
   /** Entries with `anyOf`, when ok: the index of the alternative in use (0 = best). */
   level?: number;
 }
 /** A rule's level: the index of its alternative in use (0 when it has no `anyOf`), -1 and the reason when paused. */
-export interface RuleLevel { level: number; paused?: string }
+export interface RuleLevel {
+  level: number;
+  paused?: string;
+}
 /** One declared capability level of a recipe: `"<label>: available"` / `"<label>: locked, needs <needs>"`. */
 export interface LevelStatus {
-  id: string; label: string; available: boolean; needs?: string;
+  id: string;
+  label: string;
+  available: boolean;
+  needs?: string;
   /** An available level whose connections need a new sign-in (needs-reauth, M3-R89): their ids (#/connections). */
   reauth?: string[];
   /** What unlocks a locked level: hosts / permissions to request, or connections to set up (#/connections). */
   missing?: Needs & { connections: string[] };
 }
 /** status() per key; recipe ids also carry their rules' levels (when any rule has needs) and their declared capability levels. */
-export interface KeyStatus extends NeedStatus { rules?: Record<string, RuleLevel>; levels?: LevelStatus[] }
-export interface ConnectionInfo { id: string; label: string; state: ConnectionState }
+export interface KeyStatus extends NeedStatus {
+  rules?: Record<string, RuleLevel>;
+  levels?: LevelStatus[];
+}
+export interface ConnectionInfo {
+  id: string;
+  label: string;
+  state: ConnectionState;
+}
 
 export interface PermissionsOptions {
   /** The connections and their states (ConnectionManager defs + status). Without it no connection is usable. */
@@ -75,15 +102,27 @@ export function effectiveNeeds(n: Needs): Needs {
 
 /** effectiveNeeds for a whole entry: its base and each alternative, connections kept. */
 export function effectiveEntry(n: NeedsEntry): NeedsEntry {
-  const eff = (a: NeedsAlt): NeedsAlt => ({ ...effectiveNeeds(a), ...(a.connections?.length && { connections: [...new Set(a.connections)] }) });
+  const eff = (a: NeedsAlt): NeedsAlt => ({
+    ...effectiveNeeds(a),
+    ...(a.connections?.length && { connections: [...new Set(a.connections)] }),
+  });
   return { ...eff(n), ...(n.anyOf && { anyOf: n.anyOf.map(eff) }) };
 }
 
 const UNUSABLE: ReadonlySet<ConnectionState> = new Set(['not-configured']);
 const NONE: Needs = { origins: [], permissions: [] };
 /** `reauth`: usable connections that are needs-reauth (the level stays; the Recipes page links to sign in again). */
-interface Grants { granted: Granted; labels: Record<string, string>; reauth?: string[] }
-interface Evaluated { key: string; kind?: NeedsKind; status: NeedStatus; origins: string[] }
+interface Grants {
+  granted: Granted;
+  labels: Record<string, string>;
+  reauth?: string[];
+}
+interface Evaluated {
+  key: string;
+  kind?: NeedsKind;
+  status: NeedStatus;
+  origins: string[];
+}
 
 /** The status of an (effective) entry given the grants. */
 function statusOf(e: NeedsEntry, g: Grants): NeedStatus {
@@ -99,9 +138,15 @@ function kindOf(e: NeedsEntry, g: Grants): NeedsKind | undefined {
   return r.ok ? altKind(alternativesOf(e)[r.level] ?? e) : undefined;
 }
 
-function union(ms: (ReturnType<typeof missingOf>)[]): Needs & { connections: string[] } {
-  const list = (f: (m: NonNullable<ReturnType<typeof missingOf>>) => string[]) => [...new Set(ms.flatMap((m) => (m ? f(m) : [])))];
-  return { origins: list((m) => m.origins), permissions: list((m) => m.permissions), connections: list((m) => m.connections) };
+function union(ms: ReturnType<typeof missingOf>[]): Needs & { connections: string[] } {
+  const list = (f: (m: NonNullable<ReturnType<typeof missingOf>>) => string[]) => [
+    ...new Set(ms.flatMap((m) => (m ? f(m) : []))),
+  ];
+  return {
+    origins: list((m) => m.origins),
+    permissions: list((m) => m.permissions),
+    connections: list((m) => m.connections),
+  };
 }
 
 /**
@@ -110,7 +155,12 @@ function union(ms: (ReturnType<typeof missingOf>)[]): Needs & { connections: str
  * miss — hosts joined ", ", else connection labels joined " or " + " connection"; when the level is reached but a
  * listed rule is paused, what that rule's alternatives of the kind miss.
  */
-export function levelStatuses(levels: readonly RecipeLevel[], recipeId: string, needs: Record<string, NeedsEntry>, g: Grants): LevelStatus[] {
+export function levelStatuses(
+  levels: readonly RecipeLevel[],
+  recipeId: string,
+  needs: Record<string, NeedsEntry>,
+  g: Grants,
+): LevelStatus[] {
   return levels.map((l, i) => {
     const kind = LEVEL_KINDS[Math.min(i, LEVEL_KINDS.length - 1)]!;
     const rules = l.rules.map((id) => {
@@ -120,21 +170,43 @@ export function levelStatuses(levels: readonly RecipeLevel[], recipeId: string, 
     const paused = rules.find((r) => r.kind === undefined);
     const reached = rules.some((r) => r.kind !== undefined && kindRank(r.kind) >= kindRank(kind));
     if (!paused && reached) {
-      const reauth = [...new Set(rules.flatMap((r) => alternativesOf(r.e).filter((a) => altKind(a) === kind).flatMap((a) => a.connections ?? [])))]
-        .filter((c) => g.reauth?.includes(c));
+      const reauth = [
+        ...new Set(
+          rules.flatMap((r) =>
+            alternativesOf(r.e)
+              .filter((a) => altKind(a) === kind)
+              .flatMap((a) => a.connections ?? []),
+          ),
+        ),
+      ].filter((c) => g.reauth?.includes(c));
       return { id: l.id, label: l.label, available: true, ...(reauth.length && { reauth }) };
     }
     // Reached but blocked by a paused rule: what that rule's alternatives of this kind miss (an Allow button / a
     // Connections link like any locked level); only without such an alternative, its pause reason.
     const from = reached ? rules.filter((r) => r.kind === undefined) : rules;
-    const missing = union(from.flatMap((r) => alternativesOf(r.e).filter((a) => altKind(a) === kind).map((a) => missingOf(a, g.granted))));
+    const missing = union(
+      from.flatMap((r) =>
+        alternativesOf(r.e)
+          .filter((a) => altKind(a) === kind)
+          .map((a) => missingOf(a, g.granted)),
+      ),
+    );
     if (reached && paused && !missing.connections.length && !missing.origins.length && !missing.permissions.length) {
-      return { id: l.id, label: l.label, available: false, needs: (paused.status.reason ?? '').replace(/^Paused: needs /, '') };
+      return {
+        id: l.id,
+        label: l.label,
+        available: false,
+        needs: (paused.status.reason ?? '').replace(/^Paused: needs /, ''),
+      };
     }
     const label = (c: string) => (Object.hasOwn(g.labels, c) ? g.labels[c] : c);
-    const text = missing.connections.length ? `${missing.connections.map(label).join(' or ')} connection`
-      : missing.origins.length ? missing.origins.map(hostOf).join(', ')
-        : missing.permissions.length ? `the ${missing.permissions.join(', ')} permission` : `${kind} access`;
+    const text = missing.connections.length
+      ? `${missing.connections.map(label).join(' or ')} connection`
+      : missing.origins.length
+        ? missing.origins.map(hostOf).join(', ')
+        : missing.permissions.length
+          ? `the ${missing.permissions.join(', ')} permission`
+          : `${kind} access`;
     return { id: l.id, label: l.label, available: false, needs: text, missing };
   });
 }
@@ -171,7 +243,12 @@ export function matchesPattern(pattern: string, url: string): boolean {
   const path = m[4] as string;
   let re = pathRegexes.get(path);
   if (!re) {
-    re = new RegExp(`^${path.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+    re = new RegExp(
+      `^${path
+        .split('*')
+        .map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+        .join('.*')}$`,
+    );
     pathRegexes.set(path, re);
   }
   return re.test(u.pathname + u.search);
@@ -197,7 +274,9 @@ export class PermissionsManager {
    * Resolves once the first onChanged() sync has finished, whether it succeeded or not (a failed sync or a missing
    * `scripting` still resolves it). Until then paused() is empty, so engine steps that act on it await this.
    */
-  readonly ready: Promise<void> = new Promise((r) => { this.markReady = r; });
+  readonly ready: Promise<void> = new Promise((r) => {
+    this.markReady = r;
+  });
 
   constructor(
     private readonly port: BrowserPort,
@@ -227,10 +306,17 @@ export class PermissionsManager {
     for (const id of Object.keys(out).filter((k) => !k.includes('/'))) {
       const rules: Record<string, RuleLevel> = {};
       for (const e of all) {
-        if (e.key.startsWith(`${id}/`)) rules[e.key] = e.status.ok ? { level: e.status.level ?? 0 } : { level: -1, paused: e.status.reason ?? 'Paused' };
+        if (e.key.startsWith(`${id}/`))
+          rules[e.key] = e.status.ok
+            ? { level: e.status.level ?? 0 }
+            : { level: -1, paused: e.status.reason ?? 'Paused' };
       }
       const levels = program.levels?.[id];
-      out[id] = { ...out[id]!, ...(Object.keys(rules).length && { rules }), ...(levels && { levels: levelStatuses(levels, id, this.effective(program), grants) }) };
+      out[id] = {
+        ...out[id]!,
+        ...(Object.keys(rules).length && { rules }),
+        ...(levels && { levels: levelStatuses(levels, id, this.effective(program), grants) }),
+      };
     }
     return out;
   }
@@ -256,7 +342,10 @@ export class PermissionsManager {
     const e = this.last?.needs[key];
     if (!without.length || !e || !this.last) return this.kinds.get(key);
     const g = this.last.grants;
-    return kindOf(e, { ...g, granted: { ...g.granted, connections: g.granted.connections.filter((c) => !without.includes(c)) } });
+    return kindOf(e, {
+      ...g,
+      granted: { ...g.granted, connections: g.granted.connections.filter((c) => !without.includes(c)) },
+    });
   }
 
   private effective(program: Program): Record<string, NeedsEntry> {
@@ -272,7 +361,8 @@ export class PermissionsManager {
     // An exact grant is the common case (we request exactly these patterns); contains() also honors broader grants.
     for (const o of wanted) if (granted.has(o) || (await this.port.hasPermission({ origins: [o] }))) origins.push(o);
     const permissions: string[] = [];
-    for (const p of new Set(alts.flatMap((a) => a.permissions))) if (await this.port.hasPermission({ permissions: [p] })) permissions.push(p);
+    for (const p of new Set(alts.flatMap((a) => a.permissions)))
+      if (await this.port.hasPermission({ permissions: [p] })) permissions.push(p);
     const labels: Record<string, string> = {};
     const connections: string[] = [];
     const reauth: string[] = [];
@@ -287,12 +377,19 @@ export class PermissionsManager {
   }
 
   /** Every needs key's status and kind, plus `origins`: its granted host origins, alternatives included (the watch). */
-  private async evaluateProgram(): Promise<{ program: Program; needs: Record<string, NeedsEntry>; grants: Grants; all: Evaluated[] }> {
+  private async evaluateProgram(): Promise<{
+    program: Program;
+    needs: Record<string, NeedsEntry>;
+    grants: Grants;
+    all: Evaluated[];
+  }> {
     const program = await this.getProgram();
     const needs = this.effective(program);
     const grants = await this.grants(Object.values(needs));
     const all = Object.entries(needs).map(([key, e]) => ({
-      key, kind: kindOf(e, grants), status: statusOf(e, grants),
+      key,
+      kind: kindOf(e, grants),
+      status: statusOf(e, grants),
       origins: [e, ...(e.anyOf ?? [])].flatMap((a) => a.origins).filter((o) => grants.granted.origins.includes(o)),
     }));
     return { program, needs, grants, all };
@@ -319,7 +416,9 @@ export class PermissionsManager {
    * failed register or evaluation). For safety decisions (CloseExecutor's form observability), never the hold.
    */
   coversKnown(url: string): boolean {
-    return this.registrationKnown && this.registered !== undefined && this.registered.some((o) => matchesPattern(o, url));
+    return (
+      this.registrationKnown && this.registered !== undefined && this.registered.some((o) => matchesPattern(o, url))
+    );
   }
 
   /**
@@ -327,7 +426,11 @@ export class PermissionsManager {
    * changes and worker start. Serialized; never rejects (problems are reported through `warn`).
    */
   onChanged(): Promise<void> {
-    const run = this.chain.then(() => this.sync()).catch((e: unknown) => { this.warn('[tabchef] permission sync failed', e); });
+    const run = this.chain
+      .then(() => this.sync())
+      .catch((e: unknown) => {
+        this.warn('[tabchef] permission sync failed', e);
+      });
     this.chain = run;
     void run.finally(() => this.markReady());
     return run;
@@ -360,7 +463,9 @@ export class PermissionsManager {
       this.opts.onPausedChanged?.();
     }
     // #192: a key that newly runs (recipe or rule enabled, resumed by a grant) has no previous kind; it counts too.
-    const changed = before ? all.filter((e) => e.kind !== undefined && before.get(e.key) !== e.kind).map((e) => e.key) : [];
+    const changed = before
+      ? all.filter((e) => e.kind !== undefined && before.get(e.key) !== e.kind).map((e) => e.key)
+      : [];
     if (changed.length) this.opts.onKindsChanged?.(changed);
     // Granted origins of the needs that run: not paused, and not a rule of a paused recipe.
     const origins = watchOrigins([
@@ -390,7 +495,9 @@ export class PermissionsManager {
     // A registration only reaches documents loaded after it: inject into the open tabs it now covers.
     try {
       const { tabs } = await this.port.snapshot();
-      const ids = tabs.filter((t) => !t.discarded && !t.frozen && added.some((o) => matchesPattern(o, t.url))).map((t) => t.id);
+      const ids = tabs
+        .filter((t) => !t.discarded && !t.frozen && added.some((o) => matchesPattern(o, t.url)))
+        .map((t) => t.id);
       if (ids.length) await this.scripting.inject(ids);
     } catch (e) {
       this.warn('[tabchef] watch injection failed', e);

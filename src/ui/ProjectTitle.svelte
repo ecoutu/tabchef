@@ -8,8 +8,13 @@
   const full = $derived(subtitle ? `${title} · ${subtitle}` : title);
 </script>
 
-<span title={full}>{lead}{#if subtitle}<span class="sub">· {subtitle}</span>{/if}</span>
+<span title={full}>
+  {lead}{#if subtitle}<span class="sub">· {subtitle}</span>{/if}
+</span>
 
 <style>
-  .sub { color: var(--muted); font-weight: 400; }
+  .sub {
+    color: var(--muted);
+    font-weight: 400;
+  }
 </style>

@@ -4,7 +4,13 @@
   import type { Snippet } from 'svelte';
   import Help from './Help.svelte';
 
-  let { label, help, helpLabel, inline = false, children }: {
+  let {
+    label,
+    help,
+    helpLabel,
+    inline = false,
+    children,
+  }: {
     label: string;
     /** The tip's text; no tip without it. */
     help?: string;
@@ -25,8 +31,30 @@
 </span>
 
 <style>
-  .field { display: inline-flex; align-items: flex-end; gap: 6px; min-width: 0; }
-  .field > label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); min-width: 0; flex: 1; }
-  .field.inline { align-items: center; }
-  .field.inline > label { flex-direction: row; align-items: center; gap: 6px; font-size: inherit; color: inherit; flex: 0 1 auto; }
+  .field {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 6px;
+    min-width: 0;
+  }
+  .field > label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    color: var(--muted);
+    min-width: 0;
+    flex: 1;
+  }
+  .field.inline {
+    align-items: center;
+  }
+  .field.inline > label {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    font-size: inherit;
+    color: inherit;
+    flex: 0 1 auto;
+  }
 </style>

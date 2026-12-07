@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 const SCRIPT = 'scripts/check-file-size.mjs';
 const BUDGET = 800;
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 const lines = (n: number): string => 'x\n'.repeat(n);
 

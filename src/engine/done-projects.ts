@@ -7,13 +7,20 @@ import type { DoneProject, ProjectCardData } from '../core/projects/types';
 export const DONE_PROJECTS_KEY = 'projects.done';
 
 /** `projects`: the done projects listed (never a kept one); `kept`: the ids whose Done prompt was answered Keep. */
-interface State { projects: DoneProject[]; kept: string[] }
+interface State {
+  projects: DoneProject[];
+  kept: string[];
+}
 type Session = { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> };
 
 const EMPTY: State = { projects: [], kept: [] };
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-const isDone = (x: unknown): x is DoneProject => isObj(x) && typeof x.id === 'string' && typeof x.key === 'string'
-  && typeof x.title === 'string' && typeof x.tabCount === 'number';
+const isDone = (x: unknown): x is DoneProject =>
+  isObj(x) &&
+  typeof x.id === 'string' &&
+  typeof x.key === 'string' &&
+  typeof x.title === 'string' &&
+  typeof x.tabCount === 'number';
 
 function parse(v: unknown): State {
   if (!isObj(v)) return EMPTY;
@@ -26,8 +33,13 @@ function parse(v: unknown): State {
 /** The Finished tab's row for a done card: what it shows, without the tabs (their titles change, the count does not). */
 function slim(c: ProjectCardData): DoneProject {
   return {
-    id: c.id, key: c.key, title: c.title, ...(c.summary !== undefined && { summary: c.summary }),
-    ...(c.prTitle !== undefined && { prTitle: c.prTitle }), ...(c.status && { status: c.status }), tabCount: c.tabs.length,
+    id: c.id,
+    key: c.key,
+    title: c.title,
+    ...(c.summary !== undefined && { summary: c.summary }),
+    ...(c.prTitle !== undefined && { prTitle: c.prTitle }),
+    ...(c.status && { status: c.status }),
+    tabCount: c.tabs.length,
     ...(c.keep === true && { keep: true as const }),
   };
 }
@@ -89,7 +101,9 @@ export class DoneProjects {
    */
   async noteListing(cards: ProjectCardData[], since?: number): Promise<Set<string>> {
     const s = await this.change((cur) => {
-      const reopened = new Set(cards.filter((c) => c.status !== undefined && c.status.category !== 'done').map((c) => c.id));
+      const reopened = new Set(
+        cards.filter((c) => c.status !== undefined && c.status.category !== 'done').map((c) => c.id),
+      );
       const kept = cur.kept.filter((id) => !reopened.has(id));
       const gone = (id: string) => since !== undefined && (this.removed.get(id) ?? -1) > since;
       return { projects: cards.filter((c) => c.done && !kept.includes(c.id) && !gone(c.id)).map(slim), kept };
@@ -110,7 +124,8 @@ export class DoneProjects {
   /** Keep on its Done prompt: off the list, and no prompt again until it is reopened. */
   keep(id: string): Promise<unknown> {
     return this.change((cur) => ({
-      projects: cur.projects.filter((p) => p.id !== id), kept: cur.kept.includes(id) ? cur.kept : [...cur.kept, id],
+      projects: cur.projects.filter((p) => p.id !== id),
+      kept: cur.kept.includes(id) ? cur.kept : [...cur.kept, id],
     }));
   }
 }

@@ -14,8 +14,11 @@ export const EXT_PATH = resolve(import.meta.dirname, '../../.output/chrome-mv3')
 /** Whether .output/chrome-mv3 is the WXT_E2E_LOCALHOST=1 build (host permission http://localhost/*), which e2e:m3 needs. */
 export const isE2eBuild = (() => {
   try {
-    return (JSON.parse(readFileSync(join(EXT_PATH, 'manifest.json'), 'utf8')) as { host_permissions?: string[] })
-      .host_permissions?.includes('http://localhost/*') === true;
+    return (
+      (
+        JSON.parse(readFileSync(join(EXT_PATH, 'manifest.json'), 'utf8')) as { host_permissions?: string[] }
+      ).host_permissions?.includes('http://localhost/*') === true
+    );
   } catch {
     return false;
   }
@@ -58,7 +61,11 @@ export async function launch(): Promise<Harness> {
   const ui = await context.newPage();
   await ui.goto(`chrome-extension://${extensionId}/options.html`);
   return {
-    context, sw, extensionId, ui, port,
+    context,
+    sw,
+    extensionId,
+    ui,
+    port,
     close: async () => {
       await context.close();
       await new Promise<void>((r) => server.close(() => r()));
@@ -71,7 +78,7 @@ type Res<T> = { ok: true; data: T } | { ok: false; error: string; errors?: strin
 
 /** Sends a UI request from the extension page, exactly as the popup / options page do. */
 export async function send<T = unknown>(h: Pick<Harness, 'ui'>, req: Record<string, unknown>): Promise<T> {
-  const r = await h.ui.evaluate((m) => chrome.runtime.sendMessage(m), req) as Res<T>;
+  const r = (await h.ui.evaluate((m) => chrome.runtime.sendMessage(m), req)) as Res<T>;
   if (!r.ok) throw new Error(`${String(req.type)} failed: ${r.error} ${(r.errors ?? []).join('; ')}`);
   return r.data;
 }
@@ -90,7 +97,9 @@ export function rule(id: string, url: string, title: string, color: GroupRule['g
 export function config(groupRules: GroupRule[], dedupe: Partial<Config['dedupe']> = {}): Config {
   const c = defaultConfig();
   return {
-    ...c, rules: groupRules.map((r) => groupRuleToRule(r)), order: groupRules.map((r) => userKey(r.id)),
+    ...c,
+    rules: groupRules.map((r) => groupRuleToRule(r)),
+    order: groupRules.map((r) => userKey(r.id)),
     dedupe: { ...c.dedupe, ...dedupe },
   };
 }
@@ -101,22 +110,51 @@ export function config(groupRules: GroupRule[], dedupe: Partial<Config['dedupe']
  * not help: the running worker has already opened the grace in memory when it read the (missing) marker.
  */
 export async function waitPastStartupGrace(h: Harness): Promise<void> {
-  const marker = () => h.sw.evaluate(async (k) => (await chrome.storage.session.get(k))[k] as number | undefined, SESSION_MARKER);
+  const marker = () =>
+    h.sw.evaluate(async (k) => (await chrome.storage.session.get(k))[k] as number | undefined, SESSION_MARKER);
   await expect.poll(marker, { timeout: 5000 }).toBeGreaterThan(0);
   const started = (await marker())!;
-  await expect.poll(() => Date.now(), { timeout: STARTUP_GRACE_MS + 5000, intervals: [500] }).toBeGreaterThan(started + STARTUP_GRACE_MS + 250);
+  await expect
+    .poll(() => Date.now(), { timeout: STARTUP_GRACE_MS + 5000, intervals: [500] })
+    .toBeGreaterThan(started + STARTUP_GRACE_MS + 250);
 }
 
-export interface TabInfo { id: number; url: string; index: number; groupId: number; windowId: number; pinned: boolean }
-export interface GroupInfo { id: number; title: string; color: string; windowId: number }
+export interface TabInfo {
+  id: number;
+  url: string;
+  index: number;
+  groupId: number;
+  windowId: number;
+  pinned: boolean;
+}
+export interface GroupInfo {
+  id: number;
+  title: string;
+  color: string;
+  windowId: number;
+}
 
-export const tabs = (h: Harness) => h.sw.evaluate(async () => (await chrome.tabs.query({})).map((t) => ({
-  id: t.id!, url: t.url || t.pendingUrl || '', index: t.index, groupId: t.groupId, windowId: t.windowId, pinned: t.pinned,
-}))) as Promise<TabInfo[]>;
+export const tabs = (h: Harness) =>
+  h.sw.evaluate(async () =>
+    (await chrome.tabs.query({})).map((t) => ({
+      id: t.id!,
+      url: t.url || t.pendingUrl || '',
+      index: t.index,
+      groupId: t.groupId,
+      windowId: t.windowId,
+      pinned: t.pinned,
+    })),
+  ) as Promise<TabInfo[]>;
 
-export const groups = (h: Harness) => h.sw.evaluate(async () => (await chrome.tabGroups.query({})).map((g) => ({
-  id: g.id, title: g.title ?? '', color: g.color, windowId: g.windowId,
-}))) as Promise<GroupInfo[]>;
+export const groups = (h: Harness) =>
+  h.sw.evaluate(async () =>
+    (await chrome.tabGroups.query({})).map((g) => ({
+      id: g.id,
+      title: g.title ?? '',
+      color: g.color,
+      windowId: g.windowId,
+    })),
+  ) as Promise<GroupInfo[]>;
 
 /** Group titles in tab-bar order (leftmost first) for the window of `windowId`. */
 export async function groupOrder(h: Harness, windowId: number): Promise<string[]> {
@@ -132,7 +170,11 @@ export async function groupOrder(h: Harness, windowId: number): Promise<string[]
 
 /** Opens a tab via chrome.tabs.create in the worker (a "new tab" as far as Tabchef is concerned). */
 export const openTab = (h: Harness, url: string, windowId?: number) =>
-  h.sw.evaluate(async ([u, w]) => (await chrome.tabs.create({ url: u, active: true, ...(w === undefined ? {} : { windowId: w }) })).id!, [url, windowId] as const);
+  h.sw.evaluate(
+    async ([u, w]) =>
+      (await chrome.tabs.create({ url: u, active: true, ...(w === undefined ? {} : { windowId: w }) })).id!,
+    [url, windowId] as const,
+  );
 
 /** Opens a BACKGROUND tab (`active: false`): never active, so close fire-time protection does not apply (R17). */
 export const openBackgroundTab = (h: Harness, url: string) =>
@@ -146,14 +188,22 @@ export async function reset(h: Harness): Promise<void> {
   if (ids.length) await h.sw.evaluate((x) => chrome.tabs.remove(x), ids);
   await expect.poll(async () => (await tabs(h)).filter((t) => !t.url.startsWith('chrome-extension://')).length).toBe(0);
   // Through projects.delete, since the worker's ProjectStore caches: with no tab open, the saved and archived lists are every project.
-  const { saved, archived } = await send<{ saved: { id: string }[]; archived: { id: string }[] }>(h, { type: 'projects.savedLists' });
+  const { saved, archived } = await send<{ saved: { id: string }[]; archived: { id: string }[] }>(h, {
+    type: 'projects.savedLists',
+  });
   for (const p of [...saved, ...archived]) await send(h, { type: 'projects.delete', projectId: p.id });
 }
 
 /** Waits until a tab has finished loading `url` (its committed URL, so a later duplicate sees an existing tab). */
 export async function waitLoaded(h: Harness, tabId: number, url: string): Promise<void> {
-  await expect.poll(() => h.sw.evaluate(async (id) => {
-    const t = await chrome.tabs.get(id);
-    return `${t.status} ${t.url}`;
-  }, tabId), { timeout: 5000 }).toBe(`complete ${url}`);
+  await expect
+    .poll(
+      () =>
+        h.sw.evaluate(async (id) => {
+          const t = await chrome.tabs.get(id);
+          return `${t.status} ${t.url}`;
+        }, tabId),
+      { timeout: 5000 },
+    )
+    .toBe(`complete ${url}`);
 }

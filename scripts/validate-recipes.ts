@@ -21,12 +21,22 @@ export function checkFile(file: string): string[] {
   const v = validateRecipe(data);
   if (!v.ok) return v.errors.map((e) => `${e.path}: ${e.message}`);
   const id = v.recipe.recipe;
-  const config = { ...defaultConfig(), rules: [], order: [], recipes: [{ id, enabled: true, params: {}, source: 'builtin' as const }] };
+  const config = {
+    ...defaultConfig(),
+    rules: [],
+    order: [],
+    recipes: [{ id, enabled: true, params: {}, source: 'builtin' as const }],
+  };
   return compileProgram(config, { [id]: v.recipe }).errors.map((e) => `${e.key}: ${e.error}`);
 }
 
 export default function main(args: string[]): number {
-  const files = args.length ? args : readdirSync(BUILTIN_DIR).filter((f) => f.endsWith('.yaml')).sort().map((f) => join(BUILTIN_DIR, f));
+  const files = args.length
+    ? args
+    : readdirSync(BUILTIN_DIR)
+        .filter((f) => f.endsWith('.yaml'))
+        .sort()
+        .map((f) => join(BUILTIN_DIR, f));
   let bad = 0;
   for (const f of files) {
     const problems = checkFile(f);

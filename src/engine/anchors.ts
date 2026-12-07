@@ -58,7 +58,11 @@ function sameKey(p: Program): (url: string) => string {
  * Anchor tabs still at their anchor URL: merged into the planner's leaveAlone (R21) so `strict` does not ungroup them
  * and other rules do not move them. Once an anchor navigates elsewhere it is planned like any tab again.
  */
-export function anchorLeaveAlone(anchors: readonly { tabId: number; url: string }[], snap: Snapshot, p: Program): number[] {
+export function anchorLeaveAlone(
+  anchors: readonly { tabId: number; url: string }[],
+  snap: Snapshot,
+  p: Program,
+): number[] {
   if (anchors.length === 0) return [];
   const key = sameKey(p);
   const byId = new Map(snap.tabs.map((t) => [t.id, t]));
@@ -79,7 +83,9 @@ export class AnchorService {
     private readonly deps: AnchorDeps,
   ) {
     this.now = deps.now ?? Date.now;
-    this.ready = deps.state().then((st) => { this.st = st; });
+    this.ready = deps.state().then((st) => {
+      this.st = st;
+    });
   }
 
   isAnchor(tabId: number): boolean {
@@ -94,7 +100,13 @@ export class AnchorService {
     if (g.urls.length === 0) return [];
     const gk = groupKey(g.windowId, g.title);
     if (st.anchorsDismissed.has(gk)) {
-      this.log({ action: 'anchor-dismissed', detail: `Anchors of ${g.title} not opened: one was closed (until the group is removed)` }, g.ruleId);
+      this.log(
+        {
+          action: 'anchor-dismissed',
+          detail: `Anchors of ${g.title} not opened: one was closed (until the group is removed)`,
+        },
+        g.ruleId,
+      );
       return [];
     }
     const key = sameKey(p);
@@ -103,13 +115,23 @@ export class AnchorService {
     const join: number[] = [];
     for (const url of new Set(g.urls)) {
       if (!isHttp(url)) {
-        this.log({ action: 'anchor-skipped', detail: `Anchor "${url}" of ${g.title} skipped: only http(s) URLs open` }, g.ruleId);
+        this.log(
+          { action: 'anchor-skipped', detail: `Anchor "${url}" of ${g.title} skipped: only http(s) URLs open` },
+          g.ruleId,
+        );
         continue;
       }
       // An open tab at that URL in the window (ungrouped, or already in the new group) becomes the anchor; not one the
       // user chose to leave alone (e.g. dragged out of a group): moving it would undo that choice.
-      const existing = snap.tabs.find((t) => t.windowId === g.windowId && !t.pinned && !used.has(t.id) && !st.leaveAlone.has(t.id)
-        && (t.groupId === -1 || inGroup.has(t.id)) && key(urlOf(t)) === key(url));
+      const existing = snap.tabs.find(
+        (t) =>
+          t.windowId === g.windowId &&
+          !t.pinned &&
+          !used.has(t.id) &&
+          !st.leaveAlone.has(t.id) &&
+          (t.groupId === -1 || inGroup.has(t.id)) &&
+          key(urlOf(t)) === key(url),
+      );
       let tabId: number;
       let disarm: (() => void) | undefined;
       if (existing) {
@@ -121,7 +143,13 @@ export class AnchorService {
           tabId = await this.port.createTab({ url, windowId: g.windowId, active: false });
         } catch (e) {
           disarm?.();
-          this.log({ action: 'anchor-failed', detail: `Could not open anchor ${url} in ${g.title} (${e instanceof Error ? e.message : String(e)})` }, g.ruleId);
+          this.log(
+            {
+              action: 'anchor-failed',
+              detail: `Could not open anchor ${url} in ${g.title} (${e instanceof Error ? e.message : String(e)})`,
+            },
+            g.ruleId,
+          );
           continue;
         }
         join.push(tabId);
@@ -134,10 +162,17 @@ export class AnchorService {
       disarm?.();
     }
     if (join.length === 0) return [];
-    return [{
-      kind: 'group', tabIds: join, windowId: g.windowId, title: g.title, color: g.color, existingGroupId: g.groupId,
-      ...(g.ruleId !== undefined && { ruleId: g.ruleId }),
-    }];
+    return [
+      {
+        kind: 'group',
+        tabIds: join,
+        windowId: g.windowId,
+        title: g.title,
+        color: g.color,
+        existingGroupId: g.groupId,
+        ...(g.ruleId !== undefined && { ruleId: g.ruleId }),
+      },
+    ];
   }
 
   /** tabs.onRemoved. A user close dismisses the group's anchors; a window closing (not the user's choice) does not. */
@@ -195,7 +230,11 @@ export class AnchorService {
     const legacy = st.anchors.filter((a) => a.groupId === undefined && a.windowId === g.windowId && a.title !== title);
     if (legacy.length > 0) {
       const members = new Set((await this.port.snapshot()).tabs.filter((t) => t.groupId === g.id).map((t) => t.id));
-      for (const a of legacy) if (members.has(a.tabId)) { a.title = title; changed = true; }
+      for (const a of legacy)
+        if (members.has(a.tabId)) {
+          a.title = title;
+          changed = true;
+        }
     }
     if (changed) await saveState(st);
   }
@@ -209,7 +248,10 @@ export class AnchorService {
     st.anchors = st.anchors.filter((a) => groupKey(a.windowId, a.title) !== gk);
     let dropped = false;
     for (const [id, k] of st.anchorsDismissedGroups) {
-      if (k === gk || id === g.id) { st.anchorsDismissedGroups.delete(id); dropped = true; }
+      if (k === gk || id === g.id) {
+        st.anchorsDismissedGroups.delete(id);
+        dropped = true;
+      }
     }
     if (!st.anchorsDismissed.delete(gk) && st.anchors.length === before && !dropped) return;
     await saveState(st);

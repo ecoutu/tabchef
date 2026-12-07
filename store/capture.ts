@@ -15,9 +15,19 @@ import { DEMO_GH_ISSUES, DEMO_ISSUES, DEMO_PRS, JIRA_SITE, pageTitle, type DemoP
 
 /** One capture: a PNG of part of a real extension page, at 2x. */
 export type Shot = Buffer;
-export interface TabStripGroup { title: string; color: string; tabs: string[] }
+export interface TabStripGroup {
+  title: string;
+  color: string;
+  tabs: string[];
+}
 export interface Captures {
-  duplicates: Shot; rules: Shot; strip: TabStripGroup[]; projects: Shot; merged: Shot; preview: Shot; popupProjects: Shot;
+  duplicates: Shot;
+  rules: Shot;
+  strip: TabStripGroup[];
+  projects: Shot;
+  merged: Shot;
+  preview: Shot;
+  popupProjects: Shot;
 }
 
 const SCALE = 2;
@@ -36,7 +46,8 @@ async function until<T>(what: string, fn: () => Promise<T | undefined | false>, 
   for (;;) {
     const v = await fn();
     if (v) return v;
-    if (Date.now() > end) throw new Error(`store:assets: scene "${sceneName}": timed out after ${ms / 1000} s waiting for ${what}`);
+    if (Date.now() > end)
+      throw new Error(`store:assets: scene "${sceneName}": timed out after ${ms / 1000} s waiting for ${what}`);
     await sleep(50);
   }
 }
@@ -48,33 +59,53 @@ const count = (p: Page, what: string, selector: string, n: number) =>
 const texts = (p: Page, text: string, n: number) =>
   until(`${n} × "${text}"`, async () => (await p.getByText(text, { exact: true }).count()) === n);
 /** Waits until the page's fonts and images (the tabs' favicons) have loaded, so the capture is final. */
-const painted = (p: Page) => until('the fonts and favicons to load', () => p.evaluate(() =>
-  document.fonts.status === 'loaded' && [...document.images].every((i) => i.complete && i.naturalWidth > 0)));
+const painted = (p: Page) =>
+  until('the fonts and favicons to load', () =>
+    p.evaluate(
+      () => document.fonts.status === 'loaded' && [...document.images].every((i) => i.complete && i.naturalWidth > 0),
+    ),
+  );
 
 // A neutral favicon per site (not the services' logos): a dark disc for github.com, a blue tile for Jira.
 const FAVICONS: Record<string, string> = {
-  'github.com': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5" fill="#24292f"/><circle cx="8" cy="8" r="3" fill="#fff"/></svg>',
-  [JIRA_SITE]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#1868db"/><path d="M5 4h6v6a3 3 0 0 1-6 0" fill="none" stroke="#fff" stroke-width="1.8"/></svg>',
-  'developer.mozilla.org': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#1b1b1b"/><path d="M4 12V4l4 5 4-5v8" fill="none" stroke="#fff" stroke-width="1.6"/></svg>',
+  'github.com':
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5" fill="#24292f"/><circle cx="8" cy="8" r="3" fill="#fff"/></svg>',
+  [JIRA_SITE]:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#1868db"/><path d="M5 4h6v6a3 3 0 0 1-6 0" fill="none" stroke="#fff" stroke-width="1.8"/></svg>',
+  'developer.mozilla.org':
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#1b1b1b"/><path d="M4 12V4l4 5 4-5v8" fill="none" stroke="#fff" stroke-width="1.6"/></svg>',
 };
 
 /** Answers every page a demo tab opens: PR pages and Jira tickets from the mock services, the rest from demo.ts. */
 async function answer(route: Route, mock: MockServices): Promise<void> {
   const url = new URL(route.request().url());
-  if (url.pathname === '/favicon.ico') { await route.fulfill({ status: 404, body: '' }); return; }
+  if (url.pathname === '/favicon.ico') {
+    await route.fulfill({ status: 404, body: '' });
+    return;
+  }
   const svg = FAVICONS[url.host];
   const icon = svg ? `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(svg)}">` : '';
   // The mock titles PR and issue pages and /browse/<key> like the real sites; the API calls go to the mock directly.
   if (/^\/[^/]+\/[^/]+\/(pull|issues)\/\d+$/.test(url.pathname) || url.pathname.startsWith('/browse/')) {
     const r = await fetch(`${mock.origin}${url.pathname}`);
-    await route.fulfill({ status: r.status, contentType: 'text/html; charset=utf-8', body: (await r.text()).replace('<title>', `${icon}<title>`) });
+    await route.fulfill({
+      status: r.status,
+      contentType: 'text/html; charset=utf-8',
+      body: (await r.text()).replace('<title>', `${icon}<title>`),
+    });
     return;
   }
   const title = pageTitle(url);
-  await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html>${icon}<title>${title.replace(/[<>&]/g, '')}</title><p>demo</p>` });
+  await route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: `<!doctype html>${icon}<title>${title.replace(/[<>&]/g, '')}</title><p>demo</p>`,
+  });
 }
 
-interface Session extends Harness { mock: MockServices; page: (path: string, viewport?: { width: number; height: number }) => Promise<Page> }
+interface Session extends Harness {
+  mock: MockServices;
+  page: (path: string, viewport?: { width: number; height: number }) => Promise<Page>;
+}
 
 /** The e2e:m3 mock services, answering the demo pull requests and tickets. Also used by `npm run e2e:open --demo`. */
 export async function startDemoServices(): Promise<MockServices> {
@@ -87,7 +118,9 @@ export async function startDemoServices(): Promise<MockServices> {
 
 /** Answers the demo tabs' pages in-process (answer()), for the pages Playwright loads in `context`. */
 export async function routeDemoPages(context: BrowserContext, mock: MockServices): Promise<void> {
-  await context.route(/^https:\/\/(github\.com|[a-z0-9-]+\.atlassian\.net|developer\.mozilla\.org)\//, (r) => answer(r, mock));
+  await context.route(/^https:\/\/(github\.com|[a-z0-9-]+\.atlassian\.net|developer\.mozilla\.org)\//, (r) =>
+    answer(r, mock),
+  );
   await context.route(/^http:\/\/localhost:3000\//, (r) => answer(r, mock));
 }
 
@@ -103,8 +136,12 @@ async function session(extPath: string): Promise<Session> {
     locale: 'en-US',
     timezoneId: 'America/Chicago',
     // No network: every demo page is answered by a route, and anything else fails to resolve (never a real site).
-    args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`, '--hide-scrollbars',
-      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'],
+    args: [
+      `--disable-extensions-except=${extPath}`,
+      `--load-extension=${extPath}`,
+      '--hide-scrollbars',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
+    ],
   });
   for (const p of context.pages()) await p.close();
   await routeDemoPages(context, mock);
@@ -119,7 +156,13 @@ async function session(extPath: string): Promise<Session> {
     return p;
   };
   return {
-    context, sw, extensionId, ui, port: mock.port, mock, page,
+    context,
+    sw,
+    extensionId,
+    ui,
+    port: mock.port,
+    mock,
+    page,
     close: async () => {
       await context.close();
       await mock.close();
@@ -135,36 +178,64 @@ async function session(extPath: string): Promise<Session> {
 export async function open(h: Pick<Session, 'context' | 'sw'>, p: DemoPage): Promise<Page> {
   const [page] = await Promise.all([
     h.context.waitForEvent('page'),
-    h.sw.evaluate(async () => { await chrome.tabs.create({ url: 'about:blank', active: false }); }),
+    h.sw.evaluate(async () => {
+      await chrome.tabs.create({ url: 'about:blank', active: false });
+    }),
   ]);
   await page.goto(p.url);
   return page;
 }
 
-const webTabs = (h: Pick<Session, 'sw'>) => h.sw.evaluate(async () => (await chrome.tabs.query({}))
-  .filter((t) => !/^(chrome-extension:|about:)/.test(t.url ?? t.pendingUrl ?? ''))
-  .map((t) => ({ id: t.id!, windowId: t.windowId, url: t.url ?? '', title: t.title ?? '', status: t.status, groupId: t.groupId, index: t.index, favIconUrl: t.favIconUrl })));
+const webTabs = (h: Pick<Session, 'sw'>) =>
+  h.sw.evaluate(async () =>
+    (await chrome.tabs.query({}))
+      .filter((t) => !/^(chrome-extension:|about:)/.test(t.url ?? t.pendingUrl ?? ''))
+      .map((t) => ({
+        id: t.id!,
+        windowId: t.windowId,
+        url: t.url ?? '',
+        title: t.title ?? '',
+        status: t.status,
+        groupId: t.groupId,
+        index: t.index,
+        favIconUrl: t.favIconUrl,
+      })),
+  );
 
 /** Waits until every web tab has loaded, has its title and (where the site has one) its favicon. */
 export async function settle(h: Pick<Session, 'sw'>, n: number): Promise<void> {
   await until(`${n} demo tabs to load with their titles and favicons`, async () => {
     const ts = await webTabs(h);
-    return ts.length === n && ts.every((t) => t.status === 'complete' && t.title !== '' && !t.title.startsWith('http')
-      && (!(new URL(t.url).host in FAVICONS) || !!t.favIconUrl));
+    return (
+      ts.length === n &&
+      ts.every(
+        (t) =>
+          t.status === 'complete' &&
+          t.title !== '' &&
+          !t.title.startsWith('http') &&
+          (!(new URL(t.url).host in FAVICONS) || !!t.favIconUrl),
+      )
+    );
   });
 }
 
 /** The github and jira connections on the mock, stored the way the e2e:m3 tests store them (setToken validates against the real hosts). */
 export async function connect(h: Pick<Harness, 'sw' | 'ui'> & { mock: MockServices }): Promise<void> {
   // The pull request tabs are on github.com (the recipes' patterns); only the API calls go to the mock.
-  const items = connectionItems([mockGithubDef(h.mock.origin, 'https://github.com'), mockJiraDef(h.mock.origin, JIRA_SITE)]);
-  await h.sw.evaluate(async (i) => { await chrome.storage.local.set(i); }, items);
+  const items = connectionItems([
+    mockGithubDef(h.mock.origin, 'https://github.com'),
+    mockJiraDef(h.mock.origin, JIRA_SITE),
+  ]);
+  await h.sw.evaluate(async (i) => {
+    await chrome.storage.local.set(i);
+  }, items);
   const login = await send<{ login?: string }>(h, { type: 'connections.test', id: 'github' });
   if (login.login !== MOCK_LOGIN) throw new Error('store:assets: the github connection did not reach the mock');
 }
 
 export const recipes = (c: Config, over: Record<string, Partial<RecipeRef>>): Config => ({
-  ...c, recipes: c.recipes.map((r) => (over[r.id] ? { ...r, ...over[r.id] } : r)),
+  ...c,
+  recipes: c.recipes.map((r) => (over[r.id] ? { ...r, ...over[r.id] } : r)),
 });
 
 /**
@@ -176,24 +247,29 @@ async function scene(h: Session): Promise<void> {
   for (const p of h.context.pages()) if (p !== h.ui) await p.close();
   await setConfig(h, config([]));
   for (const id of ['github', 'jira']) await send(h, { type: 'connections.disconnect', id });
-  await until('the scene to end', async () => (await webTabs(h)).length === 0
-    && (await h.sw.evaluate(() => chrome.tabGroups.query({}))).length === 0);
+  await until(
+    'the scene to end',
+    async () => (await webTabs(h)).length === 0 && (await h.sw.evaluate(() => chrome.tabGroups.query({}))).length === 0,
+  );
 }
 
 /** The web tabs in tab-bar order, as runs of their groups: what the tab strip shows. */
-const tabStrip = (h: Session) => h.sw.evaluate(async () => {
-  const tabs = (await chrome.tabs.query({})).filter((t) => !/^(chrome-extension:|about:)/.test(t.url ?? '')).sort((a, b) => a.index - b.index);
-  const gs = new Map((await chrome.tabGroups.query({})).map((g) => [g.id, g]));
-  const strip: { title: string; color: string; tabs: string[] }[] = [];
-  for (const t of tabs) {
-    const g = gs.get(t.groupId);
-    const title = g?.title ?? '';
-    const last = strip[strip.length - 1];
-    if (last && last.title === title && g) last.tabs.push(t.title ?? '');
-    else strip.push({ title, color: g?.color ?? '', tabs: [t.title ?? ''] });
-  }
-  return strip;
-});
+const tabStrip = (h: Session) =>
+  h.sw.evaluate(async () => {
+    const tabs = (await chrome.tabs.query({}))
+      .filter((t) => !/^(chrome-extension:|about:)/.test(t.url ?? ''))
+      .sort((a, b) => a.index - b.index);
+    const gs = new Map((await chrome.tabGroups.query({})).map((g) => [g.id, g]));
+    const strip: { title: string; color: string; tabs: string[] }[] = [];
+    for (const t of tabs) {
+      const g = gs.get(t.groupId);
+      const title = g?.title ?? '';
+      const last = strip[strip.length - 1];
+      if (last && last.title === title && g) last.tabs.push(t.title ?? '');
+      else strip.push({ title, color: g?.color ?? '', tabs: [t.title ?? ''] });
+    }
+    return strip;
+  });
 
 /** Waits until the Projects view shows every card with its ticket status and its pull requests' state pills. */
 async function projectsShown(p: Page, demo: typeof import('./demo')): Promise<void> {
@@ -203,7 +279,9 @@ async function projectsShown(p: Page, demo: typeof import('./demo')): Promise<vo
 
 /** A popup capture: popup.html with `view` open, as tall as its content. */
 async function popup(h: Session, view: string, ready: (p: Page) => Promise<unknown>): Promise<Shot> {
-  await h.sw.evaluate(async (v) => { await chrome.storage.local.set({ 'popup.lastTab': v }); }, view);
+  await h.sw.evaluate(async (v) => {
+    await chrome.storage.local.set({ 'popup.lastTab': v });
+  }, view);
   const p = await h.page('popup.html');
   await ready(p);
   await painted(p);
@@ -217,7 +295,10 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
     set(t, k: string, v: Shot | TabStripGroup[]) {
       if (keep) {
         mkdirSync(keep, { recursive: true });
-        writeFileSync(join(keep, Buffer.isBuffer(v) ? `${k}.png` : `${k}.json`), Buffer.isBuffer(v) ? v : JSON.stringify(v, null, 2));
+        writeFileSync(
+          join(keep, Buffer.isBuffer(v) ? `${k}.png` : `${k}.json`),
+          Buffer.isBuffer(v) ? v : JSON.stringify(v, null, 2),
+        );
       }
       return Reflect.set(t, k, v);
     },
@@ -249,28 +330,46 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
     // 3 and 4. Merged PRs, the Jira ticket projects and GitHub issue projects, on the mock GitHub and Jira connections.
     await run('merged and projects', async (h) => {
       await connect(h);
-      await setConfig(h, recipes(config([]), {
-        'merged-prs': { enabled: true },
-        'github-issue': { enabled: true, params: { titleFormat: '{repo}#{num} · {summary}' } },
-        'jira-ticket-either': { enabled: true, params: { jiraSite: JIRA_SITE, titleFormat: '{key} · {summary}' } },
-      }));
+      await setConfig(
+        h,
+        recipes(config([]), {
+          'merged-prs': { enabled: true },
+          'github-issue': { enabled: true, params: { titleFormat: '{repo}#{num} · {summary}' } },
+          'jira-ticket-either': { enabled: true, params: { jiraSite: JIRA_SITE, titleFormat: '{key} · {summary}' } },
+        }),
+      );
       for (const p of demo.PROJECT_TABS) await open(h, p);
       await settle(h, demo.PROJECT_TABS.length);
-      await until('the merged pull requests', async () =>
-        (await send<{ rows: unknown[] }>(h, { type: 'view.data', viewId: 'merged' })).rows.length === demo.MERGED_COUNT);
+      await until(
+        'the merged pull requests',
+        async () =>
+          (await send<{ rows: unknown[] }>(h, { type: 'view.data', viewId: 'merged' })).rows.length ===
+          demo.MERGED_COUNT,
+      );
       // Projects first: it waits for every ticket's status. The Merged capture's Finished count and badge include the
       // done ticket's project, so it also waits for that count itself.
       out.popupProjects = await popup(h, 'projects', (p) => projectsShown(p, demo));
       out.merged = await popup(h, 'merged', async (p) => {
         await texts(p, 'merged', demo.MERGED_COUNT);
         await count(p, '"Close all" button', 'button:text-is("Close all")', 1);
-        await until(`the Finished tab to count ${demo.FINISHED_COUNT}`, async () =>
-          (await p.getByRole('tab', { name: /^Finished/ }).locator('.badge').textContent())?.trim() === String(demo.FINISHED_COUNT));
+        await until(
+          `the Finished tab to count ${demo.FINISHED_COUNT}`,
+          async () =>
+            (
+              await p
+                .getByRole('tab', { name: /^Finished/ })
+                .locator('.badge')
+                .textContent()
+            )?.trim() === String(demo.FINISHED_COUNT),
+        );
       });
       const panel = await h.page('panel.html', { width: 400, height: 760 });
       await projectsShown(panel, demo);
       await painted(panel);
-      const end = await panel.locator('article.card').last().evaluate((e) => e.getBoundingClientRect().bottom);
+      const end = await panel
+        .locator('article.card')
+        .last()
+        .evaluate((e) => e.getBoundingClientRect().bottom);
       out.projects = await panel.screenshot({ clip: { x: 0, y: 0, width: 400, height: Math.ceil(end) + 8 } });
       await panel.close();
     });
@@ -288,12 +387,17 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
       for (let i = 0; i < demo.GROUP_RULES.length; i++) await boxes.nth(i).check();
       await p.getByRole('button', { name: 'Save', exact: true }).click();
       await count(p, 'move listed in the Preview dialog', '.dialog li', demo.PREVIEW_MOVES);
-      await until('the Preview dialog to show its Apply button', () => p.getByRole('button', { name: 'Apply' }).isVisible());
+      await until('the Preview dialog to show its Apply button', () =>
+        p.getByRole('button', { name: 'Apply' }).isVisible(),
+      );
       // The crop is the dialog's box, whose edges fall between device pixels: make the backdrop opaque white (the
       // card the image sits on), so no sliver of the page behind it shows at the edges or rounded corners.
       await p.addStyleTag({ content: '.backdrop { background: #fff !important; }' });
-      await until('the white backdrop', () => p.evaluate(() =>
-        getComputedStyle(document.querySelector('.backdrop')!).backgroundColor === 'rgb(255, 255, 255)'));
+      await until('the white backdrop', () =>
+        p.evaluate(
+          () => getComputedStyle(document.querySelector('.backdrop')!).backgroundColor === 'rgb(255, 255, 255)',
+        ),
+      );
       await painted(p);
       out.preview = await p.locator('.dialog').screenshot();
       await p.close();
@@ -307,7 +411,8 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
       const order = demo.GROUP_RULES.map((g) => g.title).join(',');
       out.strip = await until(`every tab grouped, groups in the order ${order}`, async () => {
         const strip = await tabStrip(h);
-        const grouped = strip.every((g) => g.title !== '') && strip.reduce((n, g) => n + g.tabs.length, 0) === demo.GROUP_TAB_COUNT;
+        const grouped =
+          strip.every((g) => g.title !== '') && strip.reduce((n, g) => n + g.tabs.length, 0) === demo.GROUP_TAB_COUNT;
         return grouped && strip.map((g) => g.title).join(',') === order && strip;
       });
       // Narrow, so the YAML box shown is small enough to be scaled up and read at store size.
@@ -316,18 +421,27 @@ export async function capture(extPath: string, demo: typeof import('./demo'), ke
       await until('the rule cards', async () => (await yaml.count()) === demo.GROUP_RULES.length);
       for (let i = demo.GROUP_RULES.length - 1; i >= 0; i--) await yaml.nth(i).click();
       await count(rules, 'rule shown as YAML', 'div.rule textarea', demo.GROUP_RULES.length);
-      await until('the YAML of each rule', () => rules.evaluate((n) =>
-        [...document.querySelectorAll('div.rule textarea')].slice(0, n).every((t) => (t as HTMLTextAreaElement).value.includes('color:')), demo.GROUP_RULES.length));
+      await until('the YAML of each rule', () =>
+        rules.evaluate(
+          (n) =>
+            [...document.querySelectorAll('div.rule textarea')]
+              .slice(0, n)
+              .every((t) => (t as HTMLTextAreaElement).value.includes('color:')),
+          demo.GROUP_RULES.length,
+        ),
+      );
       await painted(rules);
       // The first rule (the api group) as YAML: the rule the tab strip's first group comes from.
-      const box = await rules.locator('div.rule label.yaml').nth(0).evaluate((e) => {
-        const a = e.getBoundingClientRect();
-        return { x: a.left - 12, y: a.top + window.scrollY - 4, width: a.width + 24, height: a.height + 14 };
-      });
+      const box = await rules
+        .locator('div.rule label.yaml')
+        .nth(0)
+        .evaluate((e) => {
+          const a = e.getBoundingClientRect();
+          return { x: a.left - 12, y: a.top + window.scrollY - 4, width: a.width + 24, height: a.height + 14 };
+        });
       out.rules = await rules.screenshot({ fullPage: true, clip: box });
       await rules.close();
     });
-
   } finally {
     await h.close();
   }

@@ -15,14 +15,25 @@ type NewTab = Omit<TabSnap, 'index' | 'groupId'> & Partial<Pick<TabSnap, 'index'
 const PR = 'https://github.com/acme/api/pull/1';
 const HOME = 'https://github.com/acme/api';
 const tab = (id: number, url: string, o: Partial<NewTab> = {}): NewTab => ({
-  id, windowId: 1, url, title: `t${id}`, pinned: false, incognito: false, discarded: false,
-  active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `t${id}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 
 /** One user rule: github PRs of `acme/:repo` grouped by repo, anchored at the repo home. */
 function cfgOf(group: Partial<GroupAction> = {}, rule: Partial<Rule> = {}): Config {
   const r: Rule = {
-    id: 'pr', name: 'PRs', enabled: true, match: { url: 'github.com/acme/:repo/pull/*' },
+    id: 'pr',
+    name: 'PRs',
+    enabled: true,
+    match: { url: 'github.com/acme/:repo/pull/*' },
     actions: [{ group: { title: '{repo}', color: 'blue', anchors: ['https://github.com/acme/{repo}'], ...group } }],
     ...rule,
   };
@@ -36,16 +47,25 @@ function setup(cfg: Config = cfgOf(), windows: number[] = [1]) {
   const program = { c: cfg };
   const getProgram = async () => programOf(program.c);
   const logs: { action: string; detail: string }[] = [];
-  const log = { add: (e: { action: string; detail: string }) => { logs.push(e); } };
+  const log = {
+    add: (e: { action: string; detail: string }) => {
+      logs.push(e);
+    },
+  };
   const armed: [string, number | undefined][] = [];
   // eslint-disable-next-line prefer-const
   let anchors: AnchorService;
   const r = new Reconciler(port, getProgram, {
-    log, anchors: { onGroupCreated: (...a) => anchors.onGroupCreated(...a) },
+    log,
+    anchors: { onGroupCreated: (...a) => anchors.onGroupCreated(...a) },
   });
   anchors = new AnchorService(port, {
-    state: () => r.liveState(), log,
-    armExemption: (url, windowId) => { armed.push([url, windowId]); return () => {}; },
+    state: () => r.liveState(),
+    log,
+    armExemption: (url, windowId) => {
+      armed.push([url, windowId]);
+      return () => {};
+    },
   });
   const calls = (m: string) => port.calls.filter((c) => c.method === m).map((c) => c.args);
   const groupOf = (id: number) => {
@@ -57,7 +77,9 @@ function setup(cfg: Config = cfgOf(), windows: number[] = [1]) {
 }
 
 describe('AnchorService', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('a new group opens its rendered anchor in the background, inside the group', async () => {
     const w = setup();
@@ -73,7 +95,15 @@ describe('AnchorService', () => {
     expect(w.armed).toEqual([[HOME, 1]]);
     // persisted in RuntimeState
     const rt = (await browser.storage.session.get(RT_KEY))[RT_KEY] as RuntimeState;
-    expect(rt.anchors).toEqual([{ tabId: id, windowId: 1, title: 'api', url: HOME, groupId: w.port.state.groups.find((g) => g.title === 'api')!.id }]);
+    expect(rt.anchors).toEqual([
+      {
+        tabId: id,
+        windowId: 1,
+        title: 'api',
+        url: HOME,
+        groupId: w.port.state.groups.find((g) => g.title === 'api')!.id,
+      },
+    ]);
     // the anchor's URL does not match the rule: strict must not ungroup it on later flushes (R21)
     await w.r.flush();
     expect(w.groupOf(id!)).toBe('api');
@@ -210,8 +240,12 @@ describe('AnchorService', () => {
     const [id] = w.idOf(HOME);
     w.port.addTab(tab(2, HOME, { windowId: 1 })); // an older-looking duplicate elsewhere is irrelevant: anchor is new
     const h = new DedupeHandler(w.port, w.getProgram, {
-      recentlyClosed: { add: () => 'rc' }, log: { add: () => {} }, ask: vi.fn(async () => {}),
-      isPaused: () => false, isLocked: () => false, isAnchor: (t) => w.anchors.isAnchor(t),
+      recentlyClosed: { add: () => 'rc' },
+      log: { add: () => {} },
+      ask: vi.fn(async () => {}),
+      isPaused: () => false,
+      isLocked: () => false,
+      isAnchor: (t) => w.anchors.isAnchor(t),
     });
     h.recordCreated(id!);
     await h.onCandidate(id!, HOME, 'committed');
@@ -226,7 +260,9 @@ describe('AnchorService', () => {
 });
 
 describe('AnchorService: failures, renames and user decisions (M2 polish P1)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('a tab the user chose to leave alone is not reused as the anchor; a new one is opened', async () => {
     const w = setup();
@@ -261,7 +297,9 @@ describe('AnchorService: failures, renames and user decisions (M2 polish P1)', (
     const [id] = w.idOf(HOME);
     expect(w.groupOf(1)).toBe('api');
     expect(w.anchors.isAnchor(id!)).toBe(false);
-    expect(w.logs).toContainEqual(expect.objectContaining({ action: 'anchor-failed', detail: expect.stringContaining('join failed') }));
+    expect(w.logs).toContainEqual(
+      expect.objectContaining({ action: 'anchor-failed', detail: expect.stringContaining('join failed') }),
+    );
   });
 
   it('a group whose title could not be set logs that its anchors were not opened', async () => {
@@ -270,7 +308,9 @@ describe('AnchorService: failures, renames and user decisions (M2 polish P1)', (
     w.port.failNext('updateGroup', 'title failed');
     await w.r.flush().catch(() => {});
     expect(w.calls('createTab')).toEqual([]);
-    expect(w.logs).toContainEqual(expect.objectContaining({ action: 'anchor-skipped', detail: expect.stringContaining('could not be titled') }));
+    expect(w.logs).toContainEqual(
+      expect.objectContaining({ action: 'anchor-skipped', detail: expect.stringContaining('could not be titled') }),
+    );
   });
 
   it('a renamed group keeps its anchors: removing it by its new title drops them', async () => {
@@ -287,7 +327,9 @@ describe('AnchorService: failures, renames and user decisions (M2 polish P1)', (
 });
 
 describe('AnchorService: following a renamed group (by group id)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   const WEB_PR = 'https://github.com/acme/web/pull/2';
   const WEB_HOME = 'https://github.com/acme/web';
 
@@ -331,7 +373,7 @@ describe('AnchorService: following a renamed group (by group id)', () => {
     expect((await w.r.liveState()).anchorsDismissed.size).toBe(0);
   });
 
-  it('a rename retitles the group\'s anchors and moves the dismissal of the group in one step', async () => {
+  it("a rename retitles the group's anchors and moves the dismissal of the group in one step", async () => {
     const w = setup(cfgOf({ anchors: ['https://github.com/acme/{repo}', 'https://github.com/acme/{repo}/issues'] }));
     w.port.addTab(tab(1, PR));
     await w.r.flush();
@@ -348,7 +390,9 @@ describe('AnchorService: following a renamed group (by group id)', () => {
 });
 
 describe('AnchorService: the dedupe exemption is disarmed once the anchor is recorded', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it("a user's own duplicate of the anchor URL within 15 s is not exempted (it is closed as a duplicate)", async () => {
     const port = new FakeBrowserPort();
@@ -356,12 +400,23 @@ describe('AnchorService: the dedupe exemption is disarmed once the anchor is rec
     const getProgram = async () => programOf(cfgOf());
     // eslint-disable-next-line prefer-const
     let anchors: AnchorService;
-    const r = new Reconciler(port, getProgram, { log: { add: () => {} }, anchors: { onGroupCreated: (...a) => anchors.onGroupCreated(...a) } });
-    const dedupe = new DedupeHandler(port, getProgram, {
-      recentlyClosed: { add: () => 'rc' }, log: { add: () => {} }, ask: vi.fn(async () => {}),
-      isPaused: () => false, isLocked: () => false, isAnchor: (t) => anchors.isAnchor(t),
+    const r = new Reconciler(port, getProgram, {
+      log: { add: () => {} },
+      anchors: { onGroupCreated: (...a) => anchors.onGroupCreated(...a) },
     });
-    anchors = new AnchorService(port, { state: () => r.liveState(), log: { add: () => {} }, armExemption: (u, w) => dedupe.armExemption(u, w) });
+    const dedupe = new DedupeHandler(port, getProgram, {
+      recentlyClosed: { add: () => 'rc' },
+      log: { add: () => {} },
+      ask: vi.fn(async () => {}),
+      isPaused: () => false,
+      isLocked: () => false,
+      isAnchor: (t) => anchors.isAnchor(t),
+    });
+    anchors = new AnchorService(port, {
+      state: () => r.liveState(),
+      log: { add: () => {} },
+      armExemption: (u, w) => dedupe.armExemption(u, w),
+    });
     port.addTab(tab(1, PR));
     await r.flush();
     const [anchor] = port.state.tabs.filter((t) => t.url === HOME).map((t) => t.id);

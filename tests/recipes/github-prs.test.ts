@@ -12,18 +12,40 @@ import { programOf, v1Config } from '../helpers/config';
 const PR = 'https://github.com/o/r/pull/123';
 const withPrs = (enabled: boolean, dedupe: Partial<Config['dedupe']> = {}): Config => {
   const c = defaultConfig();
-  return { ...c, dedupe: { ...c.dedupe, ...dedupe }, recipes: c.recipes.map((r) => (r.id === 'github-prs' ? { ...r, enabled } : r)) };
+  return {
+    ...c,
+    dedupe: { ...c.dedupe, ...dedupe },
+    recipes: c.recipes.map((r) => (r.id === 'github-prs' ? { ...r, enabled } : r)),
+  };
 };
 const keyWith = (c: Config) => (u: string) => normalizeUrl(u, programOf(c).dedupe)?.key;
 const tab = (url: string): TabSnap => ({
-  id: 1, windowId: 1, index: 0, url, title: 't', pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false,
+  id: 1,
+  windowId: 1,
+  index: 0,
+  url,
+  title: 't',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
 });
 
 describe('github-prs recipe: PR canonicalization via p.dedupe', () => {
   it('the M1 PR equivalence vectors share a key when github-prs is enabled', () => {
     const key = keyWith(withPrs(true));
     expect(key(PR)).toBe(PR);
-    for (const u of [`${PR}/files`, `${PR}/files/abc`, `${PR}/checks`, `${PR}/commits`, `${PR}/`, `${PR}#discussion_r456`]) expect(key(u), u).toBe(PR);
+    for (const u of [
+      `${PR}/files`,
+      `${PR}/files/abc`,
+      `${PR}/checks`,
+      `${PR}/commits`,
+      `${PR}/`,
+      `${PR}#discussion_r456`,
+    ])
+      expect(key(u), u).toBe(PR);
     // GitHub's newer Files changed page
     for (const u of [`${PR}/changes`, `${PR}/changes/abc123`, `${PR}/changes#diff-1`]) expect(key(u), u).toBe(PR);
     expect(key(`${PR}/changesx`)).toBe(`${PR}/changesx`);
@@ -34,10 +56,19 @@ describe('github-prs recipe: PR canonicalization via p.dedupe', () => {
   it('a query (notification and timeline links) and owner/repo letter case fold into the PR URL', () => {
     const key = keyWith(withPrs(true));
     for (const u of [
-      `${PR}?notification_referrer_id=NT_kwDOABC`, `${PR}?timeline_page=1`, `${PR}/files?diff=split`, `${PR}/commits?w=1`, `${PR}/?a=1&b=2`,
-      'https://github.com/O/R/pull/123', 'https://github.com/O/r/pull/123/changes?notification_referrer_id=x', 'https://github.com/o/R/pull/123/files/ABC',
-    ]) expect(key(u), u).toBe(PR);
-    expect(normalizeUrl(`https://github.com/O/R/pull/123?x=1#discussion_r456`, programOf(withPrs(true)).dedupe)?.fragment).toBe('discussion_r456');
+      `${PR}?notification_referrer_id=NT_kwDOABC`,
+      `${PR}?timeline_page=1`,
+      `${PR}/files?diff=split`,
+      `${PR}/commits?w=1`,
+      `${PR}/?a=1&b=2`,
+      'https://github.com/O/R/pull/123',
+      'https://github.com/O/r/pull/123/changes?notification_referrer_id=x',
+      'https://github.com/o/R/pull/123/files/ABC',
+    ])
+      expect(key(u), u).toBe(PR);
+    expect(
+      normalizeUrl(`https://github.com/O/R/pull/123?x=1#discussion_r456`, programOf(withPrs(true)).dedupe)?.fragment,
+    ).toBe('discussion_r456');
     expect(key('https://github.com/o/r/pull/124?x=1')).toBe('https://github.com/o/r/pull/124');
     expect(key('https://github.com/O/R/pull/124')).not.toBe(PR);
   });
@@ -50,14 +81,21 @@ describe('github-prs recipe: PR canonicalization via p.dedupe', () => {
 
   it('leaves non-PR paths and other hosts alone', () => {
     const key = keyWith(withPrs(true));
-    for (const u of ['https://github.com/O/R/pulls?q=is%3Aopen', 'https://github.com/O/R/pull/new/main?x=1', 'https://github.com/O/R/issues/123?x=1', 'https://github.com/O/R?x=1']) {
+    for (const u of [
+      'https://github.com/O/R/pulls?q=is%3Aopen',
+      'https://github.com/O/R/pull/new/main?x=1',
+      'https://github.com/O/R/issues/123?x=1',
+      'https://github.com/O/R?x=1',
+    ]) {
       expect(key(u), u).toBe(keyWith(withPrs(false))(u));
     }
     expect(key(`${PR}/other`)).toBe(`${PR}/other`);
     expect(key(`${PR}/filesx`)).toBe(`${PR}/filesx`);
     expect(key('https://example.com/o/r/pull/123/files')).toBe('https://example.com/o/r/pull/123/files');
     expect(key('https://evilgithub.com/o/r/pull/123/files')).toBe('https://evilgithub.com/o/r/pull/123/files');
-    expect(key('https://a.com/?u=https://github.com/o/r/pull/1/files')).toBe('https://a.com/?u=https%3A%2F%2Fgithub.com%2Fo%2Fr%2Fpull%2F1%2Ffiles');
+    expect(key('https://a.com/?u=https://github.com/o/r/pull/1/files')).toBe(
+      'https://a.com/?u=https%3A%2F%2Fgithub.com%2Fo%2Fr%2Fpull%2F1%2Ffiles',
+    );
   });
 
   it('with github-prs disabled, /pull/123/files is not /pull/123', () => {
@@ -93,7 +131,11 @@ describe('github-prs recipe: group-by-repo', () => {
     const p = programOf(withPrs(true), { ...builtinRecipes(), 'github-prs': b });
     expect(p.rules.map((r) => r.key)).toEqual(['github-prs/group-by-repo']);
     expect(evaluateGroupRules(tab('https://github.com/acme/widgets/pull/9'), p)).toMatchObject({
-      key: 'github-prs/group-by-repo', ruleId: 'github-prs/group-by-repo', title: 'widgets', color: 'grey', merge: true,
+      key: 'github-prs/group-by-repo',
+      ruleId: 'github-prs/group-by-repo',
+      title: 'widgets',
+      color: 'grey',
+      merge: true,
     });
     expect(evaluateGroupRules(tab('https://github.com/acme/widgets'), p)?.title).toBe('widgets');
   });
@@ -103,18 +145,33 @@ describe('github-prs recipe: group-by-repo', () => {
     b.rules[0]!.enabled = true;
     const p = programOf(withPrs(true), { ...builtinRecipes(), 'github-prs': b });
     for (const u of [
-      'https://github.com/settings/profile', 'https://github.com/SETTINGS/profile', 'https://github.com/orgs/acme/repositories',
-      'https://github.com/notifications/subscriptions', 'https://github.com/users/foo/projects/1', 'https://github.com/organizations/acme/settings',
-      'https://github.com/marketplace/actions/checkout', 'https://github.com/sponsors/someone', 'https://github.com/topics/rust',
-      'https://github.com/trending/rust', 'https://github.com/codespaces/new', 'https://github.com/pulls/review-requested',
-      'https://github.com/issues/assigned', 'https://github.com/login/oauth/authorize', 'https://github.com/new/import',
+      'https://github.com/settings/profile',
+      'https://github.com/SETTINGS/profile',
+      'https://github.com/orgs/acme/repositories',
+      'https://github.com/notifications/subscriptions',
+      'https://github.com/users/foo/projects/1',
+      'https://github.com/organizations/acme/settings',
+      'https://github.com/marketplace/actions/checkout',
+      'https://github.com/sponsors/someone',
+      'https://github.com/topics/rust',
+      'https://github.com/trending/rust',
+      'https://github.com/codespaces/new',
+      'https://github.com/pulls/review-requested',
+      'https://github.com/issues/assigned',
+      'https://github.com/login/oauth/authorize',
+      'https://github.com/new/import',
       'https://github.com/advisories/GHSA-abcd-1234-wxyz',
       'https://github.com/user-attachments/assets/0b7e3c1a-1f2d-4e5f-9a8b-7c6d5e4f3a2b',
-    ]) expect(evaluateGroupRules(tab(u), p), u).toBeNull();
+    ])
+      expect(evaluateGroupRules(tab(u), p), u).toBeNull();
     for (const [u, title] of [
-      ['https://github.com/acme/widgets', 'widgets'], ['https://github.com/acme/widgets/pull/1', 'widgets'],
-      ['https://github.com/acme/settings/issues', 'settings'], ['https://github.com/settingsx/repo', 'repo'], ['https://github.com/acme-orgs/web/tree/main', 'web'],
+      ['https://github.com/acme/widgets', 'widgets'],
+      ['https://github.com/acme/widgets/pull/1', 'widgets'],
+      ['https://github.com/acme/settings/issues', 'settings'],
+      ['https://github.com/settingsx/repo', 'repo'],
+      ['https://github.com/acme-orgs/web/tree/main', 'web'],
       ['https://github.com/acme/advisories/security', 'advisories'],
-    ] as const) expect(evaluateGroupRules(tab(u), p)?.title, u).toBe(title);
+    ] as const)
+      expect(evaluateGroupRules(tab(u), p)?.title, u).toBe(title);
   });
 });

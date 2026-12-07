@@ -8,15 +8,26 @@ const send = vi.fn();
 vi.mock('../../src/ui/send', () => ({ send: (r: unknown) => send(r) }));
 import Backups from '../../src/entrypoints/options/Backups.svelte';
 
-const rule = (id: string) => ({ id, name: id, enabled: true, match: { url: 'a.com/*' }, group: { title: id, color: 'blue' as const } });
+const rule = (id: string) => ({
+  id,
+  name: id,
+  enabled: true,
+  match: { url: 'a.com/*' },
+  group: { title: id, color: 'blue' as const },
+});
 const cfgWith = (...ids: string[]): Config => withGroupRules(ids.map(rule));
 const UNSAVED = 'You have unsaved changes on this page; they will be discarded.';
 
 beforeEach(() => {
   send.mockReset();
-  send.mockImplementation(async (req: { type: string }) => req.type === 'config.backups' ? { ok: true, data: [{ at: 1000, config: cfgWith('x') }] } : { ok: true, data: null });
+  send.mockImplementation(async (req: { type: string }) =>
+    req.type === 'config.backups' ? { ok: true, data: [{ at: 1000, config: cfgWith('x') }] } : { ok: true, data: null },
+  );
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const file = (content: string, size?: number): File => {
   const f = new File([content], 'c.json', { type: 'application/json' });
@@ -56,7 +67,11 @@ describe('Backups', () => {
   });
 
   it('lists v1 backups with their rule count', async () => {
-    send.mockImplementation(async (req: { type: string }) => req.type === 'config.backups' ? { ok: true, data: [{ at: 1000, config: v1Config([rule('x'), rule('y')]) }] } : { ok: true, data: null });
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'config.backups'
+        ? { ok: true, data: [{ at: 1000, config: v1Config([rule('x'), rule('y')]) }] }
+        : { ok: true, data: null },
+    );
     render(Backups, props());
     await screen.findByText(/2 rules \(v1, upgraded on restore\)/);
   });
@@ -70,13 +85,18 @@ describe('Backups', () => {
 
   it('an imported file that only needs load-path repairs (over-long urlTransform) previews, shows the removal and applies repaired', async () => {
     const saved = cfgWith('a');
-    const old = { ...saved, dedupe: { ...saved.dedupe, urlTransforms: [{ pattern: 'a'.repeat(600), replacement: '' }] } };
+    const old = {
+      ...saved,
+      dedupe: { ...saved.dedupe, urlTransforms: [{ pattern: 'a'.repeat(600), replacement: '' }] },
+    };
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(Backups, props({ saved }));
     await pick(file(JSON.stringify(old)));
     await screen.findByText(/1 Duplicates setting\(s\) removed: urlTransforms\/0/);
     await fireEvent.click(await screen.findByRole('button', { name: 'Apply import' }));
-    const set = send.mock.calls.map((c) => c[0] as { type: string; config?: Config }).find((r) => r.type === 'config.set');
+    const set = send.mock.calls
+      .map((c) => c[0] as { type: string; config?: Config })
+      .find((r) => r.type === 'config.set');
     expect(set?.config?.dedupe.urlTransforms).toEqual([]);
   });
 
@@ -84,7 +104,14 @@ describe('Backups', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     send.mockImplementation(async (req: { type: string }) => {
       if (req.type === 'config.backups') return { ok: true, data: [{ at: 1000, config: cfgWith('x') }] };
-      if (req.type === 'config.status') return { ok: true, data: { syncing: false, warning: '1 Duplicates setting(s) removed: urlTransforms/0 (regex too long (max 500 characters))' } };
+      if (req.type === 'config.status')
+        return {
+          ok: true,
+          data: {
+            syncing: false,
+            warning: '1 Duplicates setting(s) removed: urlTransforms/0 (regex too long (max 500 characters))',
+          },
+        };
       return { ok: true, data: null };
     });
     render(Backups, props());
@@ -102,7 +129,14 @@ describe('Backups', () => {
   });
 
   describe('M1/R68: restore and file import go through the preview', () => {
-    const effects = { moves: [], closes: [{ tabId: 3, title: 'Callback', ruleKey: 'user/x', afterMs: 3000 }], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false };
+    const effects = {
+      moves: [],
+      closes: [{ tabId: 3, title: 'Callback', ruleKey: 'user/x', afterMs: 3000 }],
+      groupsCreated: [],
+      unchanged: 0,
+      anchorsOpened: 0,
+      dryRun: false,
+    };
     let previewReply: unknown;
     beforeEach(() => {
       previewReply = { ok: true, data: effects };
@@ -113,7 +147,8 @@ describe('Backups', () => {
       });
       vi.spyOn(window, 'confirm').mockReturnValue(true);
     });
-    const sent = (type: string) => send.mock.calls.map((c) => c[0] as { type: string; config?: Config }).filter((r) => r.type === type);
+    const sent = (type: string) =>
+      send.mock.calls.map((c) => c[0] as { type: string; config?: Config }).filter((r) => r.type === type);
 
     it('restore previews the backup as it would load; with effects, Cancel sends nothing and Apply restores', async () => {
       const p = props();
@@ -170,14 +205,33 @@ describe('Backups', () => {
   });
 });
 
-
 describe('Backups: projects travel with the config', () => {
-  const P = { id: 'manual-project:taxes', recipeId: 'manual-project', key: 'taxes', name: 'Taxes', keep: true, createdAt: 1, updatedAt: 2, manual: [], excluded: [], linked: [], saved: { tabs: [{ url: 'https://a.example/', title: 'A' }], at: 2 } };
+  const P = {
+    id: 'manual-project:taxes',
+    recipeId: 'manual-project',
+    key: 'taxes',
+    name: 'Taxes',
+    keep: true,
+    createdAt: 1,
+    updatedAt: 2,
+    manual: [],
+    excluded: [],
+    linked: [],
+    saved: { tabs: [{ url: 'https://a.example/', title: 'A' }], at: 2 },
+  };
   const Q = { ...P, id: 'manual-project:trip', key: 'trip', name: 'Trip' };
   type Req = { type: string; config?: Config; projects?: unknown[]; overwrite?: string[]; dryRun?: boolean };
   let importReply: (req: Req) => unknown;
   beforeEach(() => {
-    importReply = (req) => ({ ok: true, data: { added: [{ id: Q.id, title: 'Trip' }], overwritten: req.overwrite?.length ? [{ id: P.id, title: 'Taxes' }] : [], skipped: req.overwrite?.length ? [] : [{ id: P.id, title: 'Taxes' }], dropped: [] } });
+    importReply = (req) => ({
+      ok: true,
+      data: {
+        added: [{ id: Q.id, title: 'Trip' }],
+        overwritten: req.overwrite?.length ? [{ id: P.id, title: 'Taxes' }] : [],
+        skipped: req.overwrite?.length ? [] : [{ id: P.id, title: 'Taxes' }],
+        dropped: [],
+      },
+    });
     send.mockImplementation(async (req: Req) => {
       if (req.type === 'config.backups') return { ok: true, data: [] };
       if (req.type === 'projects.export') return { ok: true, data: [P] };
@@ -186,7 +240,8 @@ describe('Backups: projects travel with the config', () => {
     });
   });
   const sent = (type: string) => send.mock.calls.map((c) => c[0] as Req).filter((r) => r.type === type);
-  const backup = (config: unknown, projects: unknown[] = [P, Q]) => JSON.stringify({ tabchef: 'backup', version: 1, config, projects });
+  const backup = (config: unknown, projects: unknown[] = [P, Q]) =>
+    JSON.stringify({ tabchef: 'backup', version: 1, config, projects });
 
   it('the page says projects are included', async () => {
     render(Backups, props());
@@ -196,9 +251,14 @@ describe('Backups: projects travel with the config', () => {
 
   it('export downloads the config and the stored projects in one backup file', async () => {
     let blob: Blob | undefined;
-    const create = vi.fn((b: Blob) => { blob = b; return 'blob:x'; });
+    const create = vi.fn((b: Blob) => {
+      blob = b;
+      return 'blob:x';
+    });
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { expect(this.download).toBe('tabchef-backup.json'); });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('tabchef-backup.json');
+    });
     const saved = cfgWith('a');
     render(Backups, props({ saved }));
     await fireEvent.click(await screen.findByRole('button', { name: 'Export config and projects as JSON' }));
@@ -207,7 +267,9 @@ describe('Backups: projects travel with the config', () => {
   });
 
   it('export reports a failure to read the projects and downloads nothing', async () => {
-    send.mockImplementation(async (req: Req) => (req.type === 'projects.export' ? { ok: false, error: 'boom' } : { ok: true, data: [] }));
+    send.mockImplementation(async (req: Req) =>
+      req.type === 'projects.export' ? { ok: false, error: 'boom' } : { ok: true, data: [] },
+    );
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     render(Backups, props());
     await fireEvent.click(await screen.findByRole('button', { name: 'Export config and projects as JSON' }));
@@ -231,7 +293,9 @@ describe('Backups: projects travel with the config', () => {
     render(Backups, p);
     await pick(file(backup(cfgWith('a', 'b'))));
     await screen.findByText(/changes 1 item compared with your current config/);
-    expect(sent('projects.import')).toEqual([{ type: 'projects.import', projects: [P, Q], overwrite: [], dryRun: true }]);
+    expect(sent('projects.import')).toEqual([
+      { type: 'projects.import', projects: [P, Q], overwrite: [], dryRun: true },
+    ]);
     await screen.findByText(/1 new project/);
     expect(screen.getByText(/Taxes/)).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Apply import' }));
@@ -257,7 +321,10 @@ describe('Backups: projects travel with the config', () => {
   });
 
   it('malformed projects in the file are reported as dropped', async () => {
-    importReply = () => ({ ok: true, data: { added: [{ id: Q.id, title: 'Trip' }], overwritten: [], skipped: [], dropped: ['#2'] } });
+    importReply = () => ({
+      ok: true,
+      data: { added: [{ id: Q.id, title: 'Trip' }], overwritten: [], skipped: [], dropped: ['#2'] },
+    });
     render(Backups, props());
     await pick(file(backup(cfgWith('a'), [Q, { id: 1 }])));
     await screen.findByText(/1 malformed project left out: #2/);
@@ -294,7 +361,10 @@ describe('Backups: projects travel with the config', () => {
 
   it('a failed project import after the config was stored says so', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    importReply = (req) => (req.dryRun ? { ok: true, data: { added: [], overwritten: [], skipped: [], dropped: [] } } : { ok: false, error: 'boom' });
+    importReply = (req) =>
+      req.dryRun
+        ? { ok: true, data: { added: [], overwritten: [], skipped: [], dropped: [] } }
+        : { ok: false, error: 'boom' };
     render(Backups, props({ saved: cfgWith('a') }));
     await pick(file(backup(cfgWith('a', 'b'))));
     await fireEvent.click(await screen.findByRole('button', { name: 'Apply import' }));

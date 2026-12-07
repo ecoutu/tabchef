@@ -15,23 +15,34 @@ export const GITHUB_PR_PAGE = {
   urlPattern: 'github.com/:owner/:repo/pull/:num*',
   selectors: {
     // The header state label: data-status "pullOpened" / "pullMerged" / ..., text "Open" / "Merged" / "Closed" / "Draft".
-    state: [{ selector: 'span[data-status^="pull"]' }, { selector: '[data-status]' }, { selector: '.gh-header-meta .State', attr: 'title' }, { selector: '.gh-header-meta .State' }],
+    state: [
+      { selector: 'span[data-status^="pull"]' },
+      { selector: '[data-status]' },
+      { selector: '.gh-header-meta .State', attr: 'title' },
+      { selector: '.gh-header-meta .State' },
+    ],
     // "… into <base> from <head>": the base link comes first, the head link sits in the wrapper after it (with the
     // "Copy head branch name" button). Text "branch" (same repo) or "owner:branch" (a fork).
     branch: [
       { selector: 'a[data-component="BranchName"] ~ div > a[data-component="BranchName"]' },
-      { selector: '.gh-header-meta .head-ref', attr: 'title' }, { selector: '.gh-header-meta .head-ref' },
+      { selector: '.gh-header-meta .head-ref', attr: 'title' },
+      { selector: '.gh-header-meta .head-ref' },
     ],
   },
   parse: parsePrPage,
   /** The PrInfo key each field's extract value is. */
   values: { state: 'state', branch: 'headRefName' },
-} as const satisfies Adapter & { id: 'github.prPage'; selectors: Record<'state' | 'branch', readonly AdapterSelector[]> };
+} as const satisfies Adapter & {
+  id: 'github.prPage';
+  selectors: Record<'state' | 'branch', readonly AdapterSelector[]>;
+};
 
 const STATES: ReadonlySet<string> = new Set<PrState>(['open', 'draft', 'merged', 'closed']);
 
 function stateOf(text: string | undefined): PrState {
-  const s = cleanText(text)?.toLowerCase().replace(/^status:\s*/, '');
+  const s = cleanText(text)
+    ?.toLowerCase()
+    .replace(/^status:\s*/, '');
   return s !== undefined && STATES.has(s) ? (s as PrState) : 'unknown';
 }
 

@@ -15,7 +15,9 @@
   let project = $state<CrumbTitle | undefined>(undefined);
   const cardOrder: CardOrder = {};
   onMount(() => {
-    const onHash = (): void => { matched = parse(); };
+    const onHash = (): void => {
+      matched = parse();
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   });
@@ -23,8 +25,15 @@
 
 <main>
   {#if matched.path === '/project/:id'}
-    <header><h1 class="sr-only">Projects</h1><Breadcrumbs crumbs={projectCrumbs(project)} size="title" /></header>
-    {#key matched.params.id}<ProjectHome id={matched.params.id ?? ''} onTitle={(t) => { project = t; }} />{/key}
+    <header>
+      <h1 class="sr-only">Projects</h1>
+      <Breadcrumbs crumbs={projectCrumbs(project)} size="title" />
+    </header>
+    {#key matched.params.id}<ProjectHome
+        id={matched.params.id ?? ''}
+        onTitle={(t) => {
+          project = t;
+        }} />{/key}
   {:else}
     <header><h1>Projects</h1></header>
     <Projects live {cardOrder} />
@@ -33,9 +42,24 @@
 
 <style>
   /* Color tokens, the page base and .act: src/ui/tokens.css (main.ts). */
-  main { min-height: 100vh; }
-  header { padding: 10px 12px; border-bottom: 1px solid var(--border); }
-  h1 { font-size: 15px; margin: 0; }
+  main {
+    min-height: 100vh;
+  }
+  header {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-size: 15px;
+    margin: 0;
+  }
   /* Read by screen readers only: the breadcrumbs show the page's place, and the page keeps one level-1 heading. */
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 </style>

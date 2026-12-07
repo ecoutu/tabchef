@@ -8,10 +8,21 @@
 import { COLORS } from '../config/schema';
 import type { GroupColor } from '../types';
 
-export interface FolderNode { id?: string; title: string; url?: string; children?: FolderNode[] }
+export interface FolderNode {
+  id?: string;
+  title: string;
+  url?: string;
+  children?: FolderNode[];
+}
 
 export interface SyncedProject {
-  id: string; recipeId: string; key: string; name?: string; color?: GroupColor; updatedAt: number; archivedAt?: number;
+  id: string;
+  recipeId: string;
+  key: string;
+  name?: string;
+  color?: GroupColor;
+  updatedAt: number;
+  archivedAt?: number;
   groups: { title: string; tabs: { url: string; title: string }[] }[];
   /** Metadata JSON fields this build doesn't know (M4-R22): parsed here and written back unchanged. */
   extra?: Record<string, unknown>;
@@ -54,7 +65,8 @@ export function toFolder(p: SyncedProject): FolderNode {
   if (p.color !== undefined) meta.color = p.color;
   if (p.archivedAt !== undefined) meta.archivedAt = p.archivedAt;
   const url = META_URL_PREFIX + encode(meta);
-  if (url.length > MAX_META_URL) throw new Error(`project ${p.id}: metadata is ${url.length} chars, over the ${MAX_META_URL} limit`);
+  if (url.length > MAX_META_URL)
+    throw new Error(`project ${p.id}: metadata is ${url.length} chars, over the ${MAX_META_URL} limit`);
   const tab = (t: { url: string; title: string }): FolderNode => ({ title: clip(t.title), url: t.url });
   const children: FolderNode[] = [{ title: META_TITLE, url }];
   for (const g of p.groups) if (g.title !== '') children.push({ title: clip(g.title), children: g.tabs.map(tab) });
@@ -67,26 +79,42 @@ export function fromFolder(n: FolderNode): SyncedProject | { error: string } {
   const metaNode = kids.find((c) => c.url?.startsWith(META_URL_PREFIX));
   if (!metaNode) return { error: `folder "${n.title}" has no project metadata bookmark` };
   let meta: unknown;
-  try { meta = decode(metaNode.url!.slice(META_URL_PREFIX.length)); } catch {
+  try {
+    meta = decode(metaNode.url!.slice(META_URL_PREFIX.length));
+  } catch {
     return { error: `folder "${n.title}": project metadata does not decode` };
   }
-  if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return { error: `folder "${n.title}": project metadata is not an object` };
+  if (typeof meta !== 'object' || meta === null || Array.isArray(meta))
+    return { error: `folder "${n.title}": project metadata is not an object` };
   const m = meta as Record<string, unknown>;
-  if (typeof m.id !== 'string' || typeof m.recipeId !== 'string' || typeof m.key !== 'string' || typeof m.updatedAt !== 'number') {
+  if (
+    typeof m.id !== 'string' ||
+    typeof m.recipeId !== 'string' ||
+    typeof m.key !== 'string' ||
+    typeof m.updatedAt !== 'number'
+  ) {
     return { error: `folder "${n.title}": project metadata lacks id, recipeId, key or updatedAt` };
   }
   const p: SyncedProject = { id: m.id, recipeId: m.recipeId, key: m.key, updatedAt: m.updatedAt, groups: [] };
   if (typeof m.name === 'string') p.name = clip(m.name);
   if (typeof m.color === 'string' && COLORS.has(m.color)) p.color = m.color as GroupColor;
   if (typeof m.archivedAt === 'number') p.archivedAt = m.archivedAt;
-  const used: Record<string, boolean> = { name: p.name !== undefined, color: p.color !== undefined, archivedAt: p.archivedAt !== undefined };
+  const used: Record<string, boolean> = {
+    name: p.name !== undefined,
+    color: p.color !== undefined,
+    archivedAt: p.archivedAt !== undefined,
+  };
   const extra = Object.fromEntries(Object.entries(m).filter(([k]) => !KNOWN.includes(k) || (k in used && !used[k])));
   if (Object.keys(extra).length) p.extra = extra;
   // Any further metadata bookmark (one copied by hand) is never a tab; one naming another project makes the folder unreadable.
   for (const c of kids) {
     if (c === metaNode || !c.url?.startsWith(META_URL_PREFIX)) continue;
     let other: unknown;
-    try { other = decode(c.url.slice(META_URL_PREFIX.length)); } catch { continue; }
+    try {
+      other = decode(c.url.slice(META_URL_PREFIX.length));
+    } catch {
+      continue;
+    }
     if (typeof other === 'object' && other !== null && 'id' in other && other.id !== m.id) {
       return { error: `folder "${n.title}": its project metadata bookmarks name two projects` };
     }
@@ -96,7 +124,11 @@ export function fromFolder(n: FolderNode): SyncedProject | { error: string } {
   for (const c of kids) {
     if (c.url?.startsWith(META_URL_PREFIX)) continue;
     if (c.url !== undefined) loose.push(tab(c));
-    else if (c.children) p.groups.push({ title: clip(c.title), tabs: c.children.filter((t) => t.url !== undefined && !t.url.startsWith(META_URL_PREFIX)).map(tab) });
+    else if (c.children)
+      p.groups.push({
+        title: clip(c.title),
+        tabs: c.children.filter((t) => t.url !== undefined && !t.url.startsWith(META_URL_PREFIX)).map(tab),
+      });
   }
   if (loose.length) p.groups.push({ title: '', tabs: loose });
   return p;

@@ -14,7 +14,10 @@ export const FILTERS: Record<string, FilterDef> = Object.assign(Object.create(nu
   lower: { arity: 0, apply: (v: string) => v.toLowerCase() },
   trim: { arity: 0, apply: (v: string) => v.trim() },
   // Literal, all-occurrences replace (never a regex). An empty replacement deletes.
-  replace: { arity: 2, apply: (v: string, [a, b]: string[]) => (a === '' ? v : v.split(a as string).join(b as string)) },
+  replace: {
+    arity: 2,
+    apply: (v: string, [a, b]: string[]) => (a === '' ? v : v.split(a as string).join(b as string)),
+  },
   // Missing table or key yields '' so `default:` can catch it.
   map: {
     arity: 1,

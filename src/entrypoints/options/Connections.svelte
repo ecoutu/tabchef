@@ -19,7 +19,8 @@
 
   const NEEDS_HOSTS = 'Tabchef needs access to github.com and api.github.com to connect GitHub.';
   const PASTE_AGAIN = 'Paste the token again to retry.';
-  const TOKEN_HELP = 'Fine-grained token (recommended): choose the repositories, then Repository permissions → Pull requests: Read-only, Issues: Read-only (Metadata: Read-only is added automatically). Classic token: the repo scope, which also grants write access. Tabchef only reads.';
+  const TOKEN_HELP =
+    'Fine-grained token (recommended): choose the repositories, then Repository permissions → Pull requests: Read-only, Issues: Read-only (Metadata: Read-only is added automatically). Classic token: the repo scope, which also grants write access. Tabchef only reads.';
   const JIRA_TOKENS_URL = 'https://id.atlassian.com/manage-profile/security/api-tokens';
   const JIRA_SESSION_LABEL = 'Use my browser session instead (read-only, best effort)';
   const JIRA_HELP = {
@@ -28,8 +29,10 @@
     token: `Create API tokens at ${JIRA_TOKENS_URL}. A scoped token needs the read:jira-work and read:jira-user scopes.`,
     scoped: 'Recommended: a token limited to the read:jira-work and read:jira-user scopes. Tabchef only reads.',
     classic: 'A token with the full access of your Atlassian account. Tabchef only reads.',
-    expiry: 'Atlassian does not report when a token expires, so enter its expiry date to get a warning before it stops working.',
-    session: 'Uses the Jira sign-in of this browser instead of a token: read-only, and it may stop working if Chrome blocks third-party cookies.',
+    expiry:
+      'Atlassian does not report when a token expires, so enter its expiry date to get a warning before it stops working.',
+    session:
+      'Uses the Jira sign-in of this browser instead of a token: read-only, and it may stop working if Chrome blocks third-party cookies.',
   };
   const BAD_SITE = 'Enter your Jira site, like your-site.atlassian.net.';
 
@@ -72,7 +75,10 @@
 
   async function load(): Promise<void> {
     const r = await send({ type: 'connections.list' });
-    if (!r.ok) { error = r.error; return; }
+    if (!r.ok) {
+      error = r.error;
+      return;
+    }
     defs = r.data.defs;
     status = r.data.status;
     unreadable = r.data.unreadable ?? [];
@@ -85,10 +91,15 @@
   function scheduleUnblock(): void {
     clearTimeout(unblockTimer);
     unblockTimer = undefined;
-    const until = status.filter((s) => s.state === 'rate-limited' && s.blockedUntil !== undefined).map((s) => s.blockedUntil!);
+    const until = status
+      .filter((s) => s.state === 'rate-limited' && s.blockedUntil !== undefined)
+      .map((s) => s.blockedUntil!);
     if (!alive || until.length === 0) return;
     const wait = Math.min(Math.max(Math.min(...until) - Date.now(), 0) + 1_000, MAX_UNBLOCK_WAIT_MS);
-    unblockTimer = setTimeout(() => { unblockTimer = undefined; void load(); }, wait);
+    unblockTimer = setTimeout(() => {
+      unblockTimer = undefined;
+      void load();
+    }, wait);
   }
 
   /** Once, fills the empty Jira form fields from the stored connection (a re-sign-in keeps the site, email and kind). */
@@ -113,11 +124,17 @@
   /** Awaits a permission prompt started in a click handler; false (with the inline message) when denied. */
   async function hostsGranted(granted: Promise<boolean>, denied: string): Promise<boolean> {
     let ok: boolean;
-    try { ok = await granted; } catch (e) { ok = false; error = e instanceof Error ? e.message : String(e); }
+    try {
+      ok = await granted;
+    } catch (e) {
+      ok = false;
+      error = e instanceof Error ? e.message : String(e);
+    }
     if (alive && !ok && !error) error = denied;
     return alive && ok;
   }
-  const jiraDenied = (hosts: string[]): string => `Tabchef needs access to ${hosts.map(hostName).join(' and ')} to connect Jira.`;
+  const jiraDenied = (hosts: string[]): string =>
+    `Tabchef needs access to ${hosts.map(hostName).join(' and ')} to connect Jira.`;
 
   /**
    * Connect Jira with a token. Validation is synchronous, then the permission request for the typed site's hosts,
@@ -128,15 +145,28 @@
     const input = jiraTokenInput;
     const token = input?.value.trim() ?? '';
     if (input) input.value = '';
-    error = ''; info = '';
+    error = '';
+    info = '';
     const site = typedSite();
     if (!site) return;
     const email = jiraEmail.trim();
-    if (!email) { error = 'Enter the email address of your Atlassian account.'; return; }
-    if (!token) { error = 'Paste a token first.'; return; }
+    if (!email) {
+      error = 'Enter the email address of your Atlassian account.';
+      return;
+    }
+    if (!token) {
+      error = 'Paste a token first.';
+      return;
+    }
     const expiresAt = jiraExpiry ? endOfLocalDay(jiraExpiry) : undefined;
-    if (jiraExpiry && expiresAt === undefined) { error = 'Enter a valid expiry date.'; return; }
-    if (expiresAt !== undefined && expiresAt <= Date.now()) { error = 'The expiry date is in the past.'; return; }
+    if (jiraExpiry && expiresAt === undefined) {
+      error = 'Enter a valid expiry date.';
+      return;
+    }
+    if (expiresAt !== undefined && expiresAt <= Date.now()) {
+      error = 'The expiry date is in the past.';
+      return;
+    }
     const tokenKind = jiraKind;
     const hosts = jiraDef(site, tokenKind).hosts;
     const granted = requestPermissions({ origins: [...hosts] });
@@ -145,11 +175,16 @@
       try {
         if (!(await hostsGranted(granted, jiraDenied(hosts)))) return;
         const r = await send({
-          type: 'connections.setToken', id: 'jira', token,
+          type: 'connections.setToken',
+          id: 'jira',
+          token,
           jira: { site, email, tokenKind, ...(expiresAt !== undefined && { expiresAt }) },
         });
         if (!alive) return;
-        if (!r.ok) { error = r.error; return; }
+        if (!r.ok) {
+          error = r.error;
+          return;
+        }
         jiraExpiry = '';
         info = 'Connected to Jira.';
         await load();
@@ -161,7 +196,8 @@
 
   /** Jira session mode: the typed site's host is requested synchronously, then setSession. */
   function connectJiraSession(): void {
-    error = ''; info = '';
+    error = '';
+    info = '';
     const site = typedSite();
     if (!site) return;
     const hosts = jiraDef(site, 'session').hosts;
@@ -172,7 +208,10 @@
         if (!(await hostsGranted(granted, jiraDenied(hosts)))) return;
         const r = await send({ type: 'connections.setSession', site });
         if (!alive) return;
-        if (!r.ok) { error = r.error; return; }
+        if (!r.ok) {
+          error = r.error;
+          return;
+        }
         info = 'Connected to Jira with your browser session (read-only).';
         await load();
       } finally {
@@ -189,13 +228,23 @@
   function schedulePoll(gen: number, intervalS: number): void {
     stopPolling();
     if (!alive) return;
-    pollTimer = setTimeout(() => { void poll(gen); }, Math.max(1, intervalS) * 1000);
+    pollTimer = setTimeout(
+      () => {
+        void poll(gen);
+      },
+      Math.max(1, intervalS) * 1000,
+    );
   }
 
   async function poll(gen: number): Promise<void> {
     const r = await send({ type: 'connections.github.poll' });
     if (!alive || gen !== flowGen) return;
-    if (!r.ok) { flow = null; error = r.error; info = ''; return; }
+    if (!r.ok) {
+      flow = null;
+      error = r.error;
+      info = '';
+      return;
+    }
     const p = r.data;
     switch (p.state) {
       case 'pending':
@@ -224,15 +273,29 @@
     const granted = requestPermissions({ origins: [...githubHosts] });
     const gen = ++flowGen;
     stopPolling();
-    error = ''; info = ''; flow = null; copied = false;
+    error = '';
+    info = '';
+    flow = null;
+    copied = false;
     void (async () => {
       let ok: boolean;
-      try { ok = await granted; } catch (e) { ok = false; error = e instanceof Error ? e.message : String(e); }
+      try {
+        ok = await granted;
+      } catch (e) {
+        ok = false;
+        error = e instanceof Error ? e.message : String(e);
+      }
       if (!alive || gen !== flowGen) return; // the page closed (or Cancel) while Chrome's prompt was open
-      if (!ok) { if (!error) error = NEEDS_HOSTS; return; }
+      if (!ok) {
+        if (!error) error = NEEDS_HOSTS;
+        return;
+      }
       const r = await send({ type: 'connections.github.start' });
       if (!alive || gen !== flowGen) return;
-      if (!r.ok) { error = r.error; return; }
+      if (!r.ok) {
+        error = r.error;
+        return;
+      }
       flow = { userCode: r.data.userCode, verificationUri: r.data.verificationUri };
       info = 'Waiting for you to enter the code on GitHub…';
       schedulePoll(gen, r.data.interval);
@@ -245,12 +308,22 @@
    */
   function grantAccess(row: ConnectionRow): void {
     const granted = requestPermissions({ origins: [...row.hostsMissing] });
-    error = ''; info = '';
+    error = '';
+    info = '';
     void (async () => {
       let ok: boolean;
-      try { ok = await granted; } catch (e) { ok = false; error = e instanceof Error ? e.message : String(e); }
+      try {
+        ok = await granted;
+      } catch (e) {
+        ok = false;
+        error = e instanceof Error ? e.message : String(e);
+      }
       if (!alive) return;
-      if (!ok) { if (!error) error = `Tabchef needs access to ${row.hostsMissing.map(hostName).join(' and ')} to use ${row.label}.`; return; }
+      if (!ok) {
+        if (!error)
+          error = `Tabchef needs access to ${row.hostsMissing.map(hostName).join(' and ')} to use ${row.label}.`;
+        return;
+      }
       await load();
     })();
   }
@@ -281,17 +354,27 @@
     const input = tokenInput;
     const token = input?.value.trim() ?? '';
     if (input) input.value = '';
-    error = ''; info = '';
-    if (!token) { error = 'Paste a token first.'; return; }
+    error = '';
+    info = '';
+    if (!token) {
+      error = 'Paste a token first.';
+      return;
+    }
     const granted = requestPermissions({ origins: [...githubHosts] });
     busy = true;
     void (async () => {
       try {
         // The field stays cleared (the token must not linger in the page): the message asks for it again.
-        if (!(await hostsGranted(granted, NEEDS_HOSTS))) { if (alive) error = `${error.replace(/\.?$/, '.')} ${PASTE_AGAIN}`; return; }
+        if (!(await hostsGranted(granted, NEEDS_HOSTS))) {
+          if (alive) error = `${error.replace(/\.?$/, '.')} ${PASTE_AGAIN}`;
+          return;
+        }
         const r = await send({ type: 'connections.setToken', id: 'github', token });
         if (!alive) return;
-        if (!r.ok) { error = r.error; return; }
+        if (!r.ok) {
+          error = r.error;
+          return;
+        }
         cancelFlow();
         info = 'Token saved.';
         await load();
@@ -302,7 +385,8 @@
   }
 
   async function testConnection(row: ConnectionRow): Promise<void> {
-    error = ''; info = '';
+    error = '';
+    info = '';
     busy = true;
     const r = await send({ type: 'connections.test', id: row.id });
     busy = false;
@@ -316,18 +400,24 @@
 
   async function disconnect(row: ConnectionRow): Promise<void> {
     if (row.id === 'github') cancelFlow(); // stop polling first; the worker also cancels the stored flow
-    error = ''; info = '';
+    error = '';
+    info = '';
     busy = true;
     const r = await send({ type: 'connections.disconnect', id: row.id });
     busy = false;
-    if (!r.ok) { error = r.error; return; }
+    if (!r.ok) {
+      error = r.error;
+      return;
+    }
     info = `Disconnected from ${row.label}.`;
     await load();
   }
 
   onMount(() => {
     void load();
-    const onMsg = (m: unknown): void => { if (isConnectionsChangedMessage(m)) void load(); };
+    const onMsg = (m: unknown): void => {
+      if (isConnectionsChangedMessage(m)) void load();
+    };
     browser.runtime.onMessage.addListener(onMsg);
     return () => {
       alive = false;
@@ -339,7 +429,9 @@
 </script>
 
 <div class="connections">
-  <p class="help">Connections let recipes read pull request and issue status. Tabchef only reads, and tokens stay in this browser.</p>
+  <p class="help">
+    Connections let recipes read pull request and issue status. Tabchef only reads, and tokens stay in this browser.
+  </p>
 
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if info}<p class="ok" role="status">{info}</p>{/if}
@@ -348,21 +440,41 @@
     <section class="card" aria-labelledby="conn-github">
       <div class="head">
         <h3 id="conn-github">{github.label}</h3>
-        <span class="badge" class:good={github.state === 'ok'} class:bad={github.state === 'needs-reauth' || github.state === 'error' || github.state === 'rate-limited' || github.hostsMissing.length > 0}>{github.badge}</span>
+        <span
+          class="badge"
+          class:good={github.state === 'ok'}
+          class:bad={github.state === 'needs-reauth' ||
+            github.state === 'error' ||
+            github.state === 'rate-limited' ||
+            github.hostsMissing.length > 0}>
+          {github.badge}
+        </span>
       </div>
       <dl>
-        {#if github.login}<div><dt>Account</dt><dd>Signed in as {github.login}{github.auth === 'token' ? ' (personal access token)' : ''}</dd></div>{/if}
-        {#if github.scopes}<div><dt>Scopes</dt><dd>{github.scopes}</dd></div>{/if}
-        {#if github.stored}<div><dt>Last used</dt><dd>{github.lastUsed}</dd></div>{/if}
-        {#if github.lastError}<div><dt>Last error</dt><dd class="err">{github.lastError}</dd></div>{/if}
+        {#if github.login}<div>
+            <dt>Account</dt>
+            <dd>Signed in as {github.login}{github.auth === 'token' ? ' (personal access token)' : ''}</dd>
+          </div>{/if}
+        {#if github.scopes}<div>
+            <dt>Scopes</dt>
+            <dd>{github.scopes}</dd>
+          </div>{/if}
+        {#if github.stored}<div>
+            <dt>Last used</dt>
+            <dd>{github.lastUsed}</dd>
+          </div>{/if}
+        {#if github.lastError}<div>
+            <dt>Last error</dt>
+            <dd class="err">{github.lastError}</dd>
+          </div>{/if}
       </dl>
       {#each github.ssoLinks as l (l.org)}
         <p><a href={l.url} target="_blank" rel="noopener noreferrer">{l.text}</a></p>
       {/each}
       {#if github.state === 'ok' && unreadable.length}
         <p class="warn" role="status">
-          This connection cannot read pull requests in {unreadable.map((u) => u.repo).join(', ')}, so their state and branch
-          come from the open page only.
+          This connection cannot read pull requests in {unreadable.map((u) => u.repo).join(', ')}, so their state and
+          branch come from the open page only.
           {github.auth === 'token'
             ? 'Use a personal access token that can read these repositories (and is authorized for SAML SSO if the organization uses it).'
             : 'Ask an organization owner to install the Tabchef GitHub App on these repositories, or connect with a personal access token that can read them.'}
@@ -370,16 +482,20 @@
       {/if}
       {#if github.state === 'ok' && missingIssues && issueRecipeOn}
         <p class="warn" role="status">
-          Tabchef can't read GitHub issues yet: accept the new Issues (read-only) permission for the Tabchef GitHub App in
-          <a href="https://github.com/settings/installations" target="_blank" rel="noopener noreferrer">your GitHub App installations</a>.
-          Until then, an issue's state comes from its open page only, and pull requests find their issue from the branch name.
+          Tabchef can't read GitHub issues yet: accept the new Issues (read-only) permission for the Tabchef GitHub App
+          in
+          <a href="https://github.com/settings/installations" target="_blank" rel="noopener noreferrer">
+            your GitHub App installations
+          </a>. Until then, an issue's state comes from its open page only, and pull requests find their issue from the
+          branch name.
         </p>
       {/if}
 
       {#if flow}
         <div class="flow">
           <p>Enter this code on GitHub:</p>
-          <p class="code"><code>{flow.userCode}</code>
+          <p class="code">
+            <code>{flow.userCode}</code>
             <button type="button" aria-label="Copy code" onclick={copyCode}>Copy</button>
             {#if copied}<span class="muted">Copied</span>{/if}
           </p>
@@ -392,7 +508,9 @@
 
       <div class="row">
         {#if github.hostsMissing.length}
-          <button type="button" class="primary" onclick={() => grantAccess(github!)} disabled={busy}>Grant access</button>
+          <button type="button" class="primary" onclick={() => grantAccess(github!)} disabled={busy}>
+            Grant access
+          </button>
         {:else if github.state === 'not-configured' || github.state === 'needs-reauth'}
           <button type="button" class="primary" onclick={connectGitHub} disabled={busy}>Connect GitHub</button>
         {/if}
@@ -412,8 +530,12 @@
         <form onsubmit={saveToken}>
           <p class="help">
             <strong>Fine-grained token (recommended):</strong> pick the repositories and grant read-only
-            <em>Pull requests</em>, <em>Issues</em> and <em>Metadata</em>. A <strong>classic</strong> token needs the <code>repo</code> scope.
-            <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a token</a>
+            <em>Pull requests</em>, <em>Issues</em> and <em>Metadata</em>. A <strong>classic</strong> token needs the
+            <code>repo</code>
+            scope.
+            <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">
+              Create a token
+            </a>
           </p>
           <div class="row">
             <Field label="Personal access token" help={TOKEN_HELP}>
@@ -430,15 +552,38 @@
     <section class="card" aria-labelledby="conn-jira">
       <div class="head">
         <h3 id="conn-jira">{jira.label}</h3>
-        <span class="badge" class:good={jira.state === 'ok'} class:bad={jira.state === 'needs-reauth' || jira.state === 'error' || jira.state === 'rate-limited' || jira.hostsMissing.length > 0}>{jira.badge}</span>
+        <span
+          class="badge"
+          class:good={jira.state === 'ok'}
+          class:bad={jira.state === 'needs-reauth' ||
+            jira.state === 'error' ||
+            jira.state === 'rate-limited' ||
+            jira.hostsMissing.length > 0}>
+          {jira.badge}
+        </span>
       </div>
       {#if jira.stored}
         <dl>
-          {#if jira.site}<div><dt>Site</dt><dd>{jira.site}</dd></div>{/if}
-          {#if jira.mode}<div><dt>Mode</dt><dd>{jira.mode}</dd></div>{/if}
-          {#if jira.email}<div><dt>Account</dt><dd>{jira.email}</dd></div>{/if}
-          <div><dt>Last used</dt><dd>{jira.lastUsed}</dd></div>
-          {#if jira.lastError}<div><dt>Last error</dt><dd class="err">{jira.lastError}</dd></div>{/if}
+          {#if jira.site}<div>
+              <dt>Site</dt>
+              <dd>{jira.site}</dd>
+            </div>{/if}
+          {#if jira.mode}<div>
+              <dt>Mode</dt>
+              <dd>{jira.mode}</dd>
+            </div>{/if}
+          {#if jira.email}<div>
+              <dt>Account</dt>
+              <dd>{jira.email}</dd>
+            </div>{/if}
+          <div>
+            <dt>Last used</dt>
+            <dd>{jira.lastUsed}</dd>
+          </div>
+          {#if jira.lastError}<div>
+              <dt>Last error</dt>
+              <dd class="err">{jira.lastError}</dd>
+            </div>{/if}
         </dl>
       {/if}
       {#if jira.expiryWarning}<p class="warn" role="status">{jira.expiryWarning}</p>{/if}
@@ -462,7 +607,12 @@
         <form onsubmit={connectJira}>
           <div class="row">
             <Field label="Jira site" help={JIRA_HELP.site}>
-              <input type="text" placeholder="your-site.atlassian.net" autocomplete="off" spellcheck="false" bind:value={jiraSite} />
+              <input
+                type="text"
+                placeholder="your-site.atlassian.net"
+                autocomplete="off"
+                spellcheck="false"
+                bind:value={jiraSite} />
             </Field>
             <Field label="Atlassian account email" help={JIRA_HELP.email}>
               <input type="email" autocomplete="email" spellcheck="false" bind:value={jiraEmail} />
@@ -504,29 +654,132 @@
 </div>
 
 <style>
-  .connections { display: flex; flex-direction: column; gap: 8px; }
-  .help, .muted { color: var(--muted); margin: 0; }
-  .card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--bg); }
-  .head { display: flex; align-items: center; gap: 8px; }
-  h3 { margin: 0; font-size: 14px; }
-  .badge { font-size: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 0 8px; color: var(--muted); }
-  .badge.good { color: var(--accent); border-color: var(--accent); }
-  .badge.bad { color: var(--danger); border-color: var(--danger); }
-  dl { margin: 0; display: flex; flex-direction: column; gap: 2px; }
-  dl > div { display: flex; gap: 6px; }
-  dt { color: var(--muted); min-width: 80px; }
-  dd { margin: 0; overflow-wrap: anywhere; }
-  .flow { border: 1px solid var(--accent); border-radius: 8px; padding: 6px 10px; background: var(--surface); }
-  .flow p { margin: 4px 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .code code { font-size: 20px; letter-spacing: 2px; font-weight: 600; }
-  .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
-  details { margin-top: 4px; }
-  summary { cursor: pointer; color: var(--accent); }
-  form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-  a { color: var(--accent); }
-  .err { color: var(--danger); margin: 0; }
-  .warn { color: var(--danger); margin: 0; }
-  fieldset { border: none; margin: 0; padding: 0; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-  legend { color: var(--muted); font-size: 12px; padding: 0; margin-bottom: 2px; }
-  .ok { color: var(--accent); margin: 0; }
+  .connections {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .help,
+  .muted {
+    color: var(--muted);
+    margin: 0;
+  }
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--bg);
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  h3 {
+    margin: 0;
+    font-size: 14px;
+  }
+  .badge {
+    font-size: 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0 8px;
+    color: var(--muted);
+  }
+  .badge.good {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .badge.bad {
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+  dl {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  dl > div {
+    display: flex;
+    gap: 6px;
+  }
+  dt {
+    color: var(--muted);
+    min-width: 80px;
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .flow {
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 6px 10px;
+    background: var(--surface);
+  }
+  .flow p {
+    margin: 4px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .code code {
+    font-size: 20px;
+    letter-spacing: 2px;
+    font-weight: 600;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+  }
+  details {
+    margin-top: 4px;
+  }
+  summary {
+    cursor: pointer;
+    color: var(--accent);
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  a {
+    color: var(--accent);
+  }
+  .err {
+    color: var(--danger);
+    margin: 0;
+  }
+  .warn {
+    color: var(--danger);
+    margin: 0;
+  }
+  fieldset {
+    border: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  legend {
+    color: var(--muted);
+    font-size: 12px;
+    padding: 0;
+    margin-bottom: 2px;
+  }
+  .ok {
+    color: var(--accent);
+    margin: 0;
+  }
 </style>

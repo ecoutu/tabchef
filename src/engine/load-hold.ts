@@ -50,7 +50,8 @@ export class LoadHold {
    * (the URL without its scheme, before the page sets a title) is not the page's title.
    */
   onTitle(tabId: number, title: string, url?: string): boolean {
-    if (title === '' || (url !== undefined && (title === url || title === url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')))) return false;
+    if (title === '' || (url !== undefined && (title === url || title === url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''))))
+      return false;
     this.titled.add(tabId);
     if (!this.titles.has(tabId)) return false;
     this.titles.end(tabId);

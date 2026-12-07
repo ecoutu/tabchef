@@ -9,7 +9,12 @@ import { dedupeDecision, openerOf, withFragment, type LogEntry, type RecentlyClo
 export const PENDING_KEY = 'dedupe.pending';
 export const NOTIFICATION_PREFIX = 'dedupe:';
 
-export interface PendingAsk { newTabId: number; existingTabId: number; key: string; at: number }
+export interface PendingAsk {
+  newTabId: number;
+  existingTabId: number;
+  key: string;
+  at: number;
+}
 
 type SessionStore = { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> };
 
@@ -87,7 +92,8 @@ export function createAskController(port: BrowserPort, deps: AskDeps) {
   const writePending = async (list: PendingAsk[]): Promise<void> => {
     await api.session.set(PENDING_KEY, list);
     // Not awaited: a slow or failing badge refresh (it snapshots all tabs) must not hold up the serialized queue.
-    void Promise.resolve().then(() => deps.scheduleBadge())
+    void Promise.resolve()
+      .then(() => deps.scheduleBadge())
       .catch((e: unknown) => console.warn('[tabchef] badge refresh failed', e));
   };
   const mutatePending = (fn: (l: PendingAsk[]) => PendingAsk[]) =>
@@ -115,7 +121,9 @@ export function createAskController(port: BrowserPort, deps: AskDeps) {
     if (t.discarded || t.frozen) return false;
     const origin = hostPattern(t.url);
     if (origin === undefined) return false;
-    return (await port.hasPermission({ origins: [origin] })) && (await port.hasPermission({ permissions: ['scripting'] }));
+    return (
+      (await port.hasPermission({ origins: [origin] })) && (await port.hasPermission({ permissions: ['scripting'] }))
+    );
   };
 
   /** True once the content script acked that the banner is on screen. */
@@ -130,7 +138,10 @@ export function createAskController(port: BrowserPort, deps: AskDeps) {
       const reply = await api.sendMessage(newTab.id, {
         type: 'banner.show',
         payload: {
-          kind: 'duplicate', existingTitle: existing.title, tabId: newTab.id, existingTabId: existing.id,
+          kind: 'duplicate',
+          existingTitle: existing.title,
+          tabId: newTab.id,
+          existingTabId: existing.id,
           ...(groupTitle ? { groupTitle } : {}),
         },
       });
@@ -161,7 +172,10 @@ export function createAskController(port: BrowserPort, deps: AskDeps) {
       const live = snap.tabs.find((t) => t.id === newTab.id);
       if (!live) return;
       const groupTitle = snap.groups.find((g) => g.id === existing.groupId)?.title || undefined;
-      if (await tryBanner({ ...live, url: newTab.url }, existing, groupTitle) || await tryNotification(newTab, existing)) {
+      if (
+        (await tryBanner({ ...live, url: newTab.url }, existing, groupTitle)) ||
+        (await tryNotification(newTab, existing))
+      ) {
         await dropPair(newTab.id, existing.id);
       }
     } catch {
@@ -206,15 +220,27 @@ export function createAskController(port: BrowserPort, deps: AskDeps) {
     const at = now();
     const groupTitle = snap.groups.find((g) => g.id === cand.groupId)?.title;
     const entry: RecentlyClosedEntry = {
-      url: cur.url, title: cand.title, windowId: cand.windowId, reason: 'duplicate', at, tabId: newTabId,
+      url: cur.url,
+      title: cand.title,
+      windowId: cand.windowId,
+      reason: 'duplicate',
+      at,
+      tabId: newTabId,
       ...(groupTitle !== undefined ? { groupTitle } : {}),
       ...(ruleId !== undefined ? { ruleId } : {}),
     };
     const entryId = deps.recentlyClosed.add(entry);
     await port.closeTab(newTabId);
-    await port.focusTab(existing.id, existing.windowId, (o?.followFragment ?? s.followFragment) ? withFragment(tabUrl(existing), dup.fragment) : undefined);
+    await port.focusTab(
+      existing.id,
+      existing.windowId,
+      (o?.followFragment ?? s.followFragment) ? withFragment(tabUrl(existing), dup.fragment) : undefined,
+    );
     deps.log.add({
-      tabId: newTabId, action: 'dedupe-close', detail: `Closed duplicate of tab ${existing.id} (${existing.title}) after ask`, at,
+      tabId: newTabId,
+      action: 'dedupe-close',
+      detail: `Closed duplicate of tab ${existing.id} (${existing.title}) after ask`,
+      at,
       ...(ruleId !== undefined ? { ruleId } : {}),
     });
     deps.onClosed?.(entryId, entry, existing);
@@ -224,9 +250,11 @@ export function createAskController(port: BrowserPort, deps: AskDeps) {
     const origin = originOf(url);
     if (origin === undefined) return;
     const pattern = `${origin}/*`;
-    await deps.updateConfig((c) => (c.dedupe.alwaysSwitchSites ?? []).includes(pattern)
-      ? c
-      : { ...c, dedupe: { ...c.dedupe, alwaysSwitchSites: [...(c.dedupe.alwaysSwitchSites ?? []), pattern] } });
+    await deps.updateConfig((c) =>
+      (c.dedupe.alwaysSwitchSites ?? []).includes(pattern)
+        ? c
+        : { ...c, dedupe: { ...c.dedupe, alwaysSwitchSites: [...(c.dedupe.alwaysSwitchSites ?? []), pattern] } },
+    );
   }
 
   async function handleChoice(newTabId: number, existingTabId: number, choice: BannerChoice): Promise<void> {

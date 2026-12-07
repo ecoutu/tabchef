@@ -20,32 +20,66 @@ const PR = 'https://github.com/acme/api/pull/5';
 const ID = `${RID}:ABC-1`;
 
 const tab = (tid: number, url: string, title: string, o: Partial<TabSnap> = {}): TabSnap => ({
-  id: tid, windowId: 1, index: tid, url, title, pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id: tid,
+  windowId: 1,
+  index: tid,
+  url,
+  title,
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
-const issue = (category: 'done' | 'indeterminate' = 'done', o: Partial<SourceEntry<JiraIssue>> = {}): SourceEntry<JiraIssue> => ({
-  data: { key: 'ABC-1', summary: 'Login fails', status: category === 'done' ? 'Done' : 'In Progress', statusCategory: category, url: TICKET },
-  via: 'api', fetchedAt: NOW, final: false, stale: false, ...o,
+const issue = (
+  category: 'done' | 'indeterminate' = 'done',
+  o: Partial<SourceEntry<JiraIssue>> = {},
+): SourceEntry<JiraIssue> => ({
+  data: {
+    key: 'ABC-1',
+    summary: 'Login fails',
+    status: category === 'done' ? 'Done' : 'In Progress',
+    statusCategory: category,
+    url: TICKET,
+  },
+  via: 'api',
+  fetchedAt: NOW,
+  final: false,
+  stale: false,
+  ...o,
 });
 
 function area() {
   const data = new Map<string, unknown>();
   return {
     data,
-    get: async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))])),
-    set: async (items: Record<string, unknown>) => { for (const [k, x] of Object.entries(items)) data.set(k, structuredClone(x)); },
+    get: async (k: string | string[]) =>
+      Object.fromEntries(
+        (Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]),
+      ),
+    set: async (items: Record<string, unknown>) => {
+      for (const [k, x] of Object.entries(items)) data.set(k, structuredClone(x));
+    },
   };
 }
 
 function harness(o: { session?: Map<string, unknown> } = {}) {
   const port = new FakeBrowserPort();
   port.addWindow(1, { focused: true });
-  const cfg = { ...defaultConfig(), recipes: defaultConfig().recipes.map((r) => (r.id === RID ? { ...r, enabled: true } : r)) };
+  const cfg = {
+    ...defaultConfig(),
+    recipes: defaultConfig().recipes.map((r) => (r.id === RID ? { ...r, enabled: true } : r)),
+  };
   const p = compileProgram(cfg, builtinRecipes()).program;
   const local = area();
   const sessionData = o.session ?? new Map<string, unknown>();
   const session = {
     get: async (k: string) => structuredClone(sessionData.get(k)),
-    set: async (k: string, v: unknown) => { sessionData.set(k, structuredClone(v)); },
+    set: async (k: string, v: unknown) => {
+      sessionData.set(k, structuredClone(v));
+    },
   };
   const sources = {
     factsFor: vi.fn(() => undefined),
@@ -60,8 +94,17 @@ function harness(o: { session?: Map<string, unknown> } = {}) {
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
   let r: Reconciler;
   const svc = new ProjectService({
-    store, port, getProgram: async () => p, sources, facts: { get: () => undefined }, log: { add: () => {} },
-    recentlyClosed: { add: () => 'rc' }, safety: { isProtected: () => false }, state: () => r.liveState(), now: () => NOW, session,
+    store,
+    port,
+    getProgram: async () => p,
+    sources,
+    facts: { get: () => undefined },
+    log: { add: () => {} },
+    recentlyClosed: { add: () => 'rc' },
+    safety: { isProtected: () => false },
+    state: () => r.liveState(),
+    now: () => NOW,
+    session,
   });
   r = new Reconciler(port, async () => p, { projects: svc, now: () => NOW, log: { add: () => {} } });
   return { port, svc, r, sources, store, sessionData };
@@ -80,14 +123,20 @@ describe('#195: ProjectService.doneProjects (the Finished view) and keepDone', (
     const h = harness();
     await openDone(h);
     const done = await h.svc.doneProjects();
-    expect(done).toEqual([{
-      id: ID, key: 'ABC-1', title: expect.stringContaining('ABC-1'), summary: 'Login fails',
-      status: { name: 'Done', category: 'done', via: 'api' }, tabCount: 2,
-    }]);
+    expect(done).toEqual([
+      {
+        id: ID,
+        key: 'ABC-1',
+        title: expect.stringContaining('ABC-1'),
+        summary: 'Login fails',
+        status: { name: 'Done', category: 'done', via: 'api' },
+        tabCount: 2,
+      },
+    ]);
     expect(h.sessionData.get(DONE_PROJECTS_KEY)).toMatchObject({ projects: done, kept: [] });
   });
 
-  it('#157: a saved project (keep) is listed with keep, so its Finished row\'s Keep says what the card\'s does', async () => {
+  it("#157: a saved project (keep) is listed with keep, so its Finished row's Keep says what the card's does", async () => {
     const h = harness();
     await openDone(h);
     expect((await h.svc.doneProjects())[0]).not.toHaveProperty('keep');
@@ -152,8 +201,13 @@ describe('#195: ProjectService.doneProjects (the Finished view) and keepDone', (
     const h = harness();
     await openDone(h);
     let release!: () => void;
-    const gate = new Promise<void>((res) => { release = res; });
-    h.sources.issues.mockImplementation(async () => { await gate; return new Map([['ABC-1', issue()]]); });
+    const gate = new Promise<void>((res) => {
+      release = res;
+    });
+    h.sources.issues.mockImplementation(async () => {
+      await gate;
+      return new Map([['ABC-1', issue()]]);
+    });
     const before = h.sources.issues.mock.calls.length;
     const listing = h.svc.cards();
     await vi.waitFor(() => expect(h.sources.issues.mock.calls.length).toBeGreaterThan(before));

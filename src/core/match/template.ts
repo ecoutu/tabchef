@@ -7,9 +7,15 @@ export class TemplateError extends Error {
   }
 }
 
-export interface FilterCall { name: string; args: string[] }
+export interface FilterCall {
+  name: string;
+  args: string[];
+}
 export type TemplatePart = { lit: string } | { name: string; filters: FilterCall[] };
-interface Parsed { parts: TemplatePart[]; error?: string }
+interface Parsed {
+  parts: TemplatePart[];
+  error?: string;
+}
 
 const WORD = /\w/;
 
@@ -56,16 +62,24 @@ function parse(t: string): Parsed {
   const parts: TemplatePart[] = [];
   let lit = '';
   let error: string | undefined;
-  for (let i = 0; i < t.length; ) {
+  for (let i = 0; i < t.length;) {
     const tok = t[i] === '{' ? parseToken(t, i) : null;
-    if (!tok) { lit += t[i]; i++; continue; }
-    if (lit) { parts.push({ lit }); lit = ''; }
+    if (!tok) {
+      lit += t[i];
+      i++;
+      continue;
+    }
+    if (lit) {
+      parts.push({ lit });
+      lit = '';
+    }
     parts.push(tok.part);
     if ('filters' in tok.part) {
       for (const f of tok.part.filters) {
         const def = Object.prototype.hasOwnProperty.call(FILTERS, f.name) ? FILTERS[f.name] : undefined;
         if (!def) error ??= `unknown filter: ${f.name}`;
-        else if (f.args.length !== def.arity) error ??= `filter ${f.name} takes ${def.arity} argument(s), got ${f.args.length}`;
+        else if (f.args.length !== def.arity)
+          error ??= `filter ${f.name} takes ${def.arity} argument(s), got ${f.args.length}`;
       }
     }
     i = tok.end;
@@ -95,7 +109,10 @@ export function parseTemplateLenient(t: string): TemplatePart[] {
 export function renderTemplate(t: string, vars: Record<string, string>, tables: Tables = {}): string {
   let out = '';
   for (const p of parseTemplateLenient(t)) {
-    if ('lit' in p) { out += p.lit; continue; }
+    if ('lit' in p) {
+      out += p.lit;
+      continue;
+    }
     let v = Object.prototype.hasOwnProperty.call(vars, p.name) ? (vars[p.name] ?? '') : '';
     for (const f of p.filters) {
       const def = Object.prototype.hasOwnProperty.call(FILTERS, f.name) ? FILTERS[f.name] : undefined;
@@ -113,5 +130,11 @@ export function templateVars(t: string): string[] {
 
 /** Table names referenced by `map:` filters. */
 export function templateTables(t: string): string[] {
-  return [...new Set(parseTemplateLenient(t).flatMap((p) => ('name' in p ? p.filters.filter((f) => f.name === 'map').map((f) => f.args[0] as string) : [])))];
+  return [
+    ...new Set(
+      parseTemplateLenient(t).flatMap((p) =>
+        'name' in p ? p.filters.filter((f) => f.name === 'map').map((f) => f.args[0] as string) : [],
+      ),
+    ),
+  ];
 }

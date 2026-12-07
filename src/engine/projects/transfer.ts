@@ -38,9 +38,16 @@ export function savedLists(ctx: ProjectContext): Promise<{ saved: SavedProjectDa
     const data = (p: Project): SavedProjectData => {
       const def = defOf.get(p.recipeId);
       return {
-        id: p.id, key: p.key, title: def ? projectGroupTitle(def, p) : (p.name ?? p.key), ...(p.summary !== undefined && { summary: p.summary }), ...prTitleOf(p),
-        ...(p.status && { status: p.status }), savedCount: p.saved?.tabs.length ?? 0, ...(isArchived(p) && { archivedAt: p.archivedAt }),
-        held: held.get(p.id)?.length ?? 0, updatedAt: p.updatedAt,
+        id: p.id,
+        key: p.key,
+        title: def ? projectGroupTitle(def, p) : (p.name ?? p.key),
+        ...(p.summary !== undefined && { summary: p.summary }),
+        ...prTitleOf(p),
+        ...(p.status && { status: p.status }),
+        savedCount: p.saved?.tabs.length ?? 0,
+        ...(isArchived(p) && { archivedAt: p.archivedAt }),
+        held: held.get(p.id)?.length ?? 0,
+        updatedAt: p.updatedAt,
       };
     };
     const stored = (await ctx.deps.store.list()).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -57,8 +64,11 @@ export function savedLists(ctx: ProjectContext): Promise<{ saved: SavedProjectDa
  * one closed by Close group and never kept: a tombstone waiting for its undo or for pruning.
  */
 export function exportProjects(ctx: ProjectContext): Promise<Project[]> {
-  return ctx.serial(async () => (await ctx.deps.store.list())
-    .filter((p) => p.keep || isArchived(p) || (p.saved !== undefined && !isTomb(p))).map(portable));
+  return ctx.serial(async () =>
+    (await ctx.deps.store.list())
+      .filter((p) => p.keep || isArchived(p) || (p.saved !== undefined && !isTomb(p)))
+      .map(portable),
+  );
 }
 
 /**
@@ -69,7 +79,11 @@ export function exportProjects(ctx: ProjectContext): Promise<Project[]> {
  * Archived), and stored portable, with updatedAt now (a user action: project sync takes it over an older copy).
  * `dryRun`: the same result, nothing stored. Stored through ProjectStore.put, so project sync picks it up.
  */
-export function importProjects(ctx: ProjectContext, raw: unknown[], o: { overwrite: string[]; dryRun?: boolean }): Promise<ProjectImportResult> {
+export function importProjects(
+  ctx: ProjectContext,
+  raw: unknown[],
+  o: { overwrite: string[]; dryRun?: boolean },
+): Promise<ProjectImportResult> {
   return ctx.serial(async () => {
     const [program, stored] = await Promise.all([ctx.deps.getProgram(), ctx.deps.store.list()]);
     const defOf = new Map((program.projects ?? []).map((d) => [d.recipeId, d]));
@@ -84,11 +98,17 @@ export function importProjects(ctx: ProjectContext, raw: unknown[], o: { overwri
     const r: ProjectImportResult = { added: [], overwritten: [], skipped: [], dropped: [] };
     raw.forEach((x, i) => {
       const p = parseProject(x);
-      if (!p || seen.has(p.id)) { r.dropped.push(dropLabel(x, i)); return; }
+      if (!p || seen.has(p.id)) {
+        r.dropped.push(dropLabel(x, i));
+        return;
+      }
       seen.add(p.id);
       const found = byId.get(p.id);
       const local = found && isTomb(found) && !found.keep ? undefined : found;
-      if (local && !overwrite.has(p.id)) { r.skipped.push(named(local)); return; }
+      if (local && !overwrite.has(p.id)) {
+        r.skipped.push(named(local));
+        return;
+      }
       (local ? r.overwritten : r.added).push(named(local ?? p));
       put.push({ ...portable(p), keep: true, updatedAt: ctx.now() });
     });

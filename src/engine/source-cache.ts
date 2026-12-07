@@ -27,8 +27,10 @@ export function publicOf(e: CacheEntry): SourceEntry {
 }
 /** The Jira hierarchy fields an API answer carries (none when it has no `hierarchyKnown`). */
 function hierarchyOf(e: CacheEntry | undefined): Partial<JiraIssue> {
-  const d = hasData(e) ? e!.data as JiraIssue : undefined;
-  return d?.hierarchyKnown ? { hierarchyKnown: true, ...(d.parent && { parent: d.parent }), ...(d.level !== undefined && { level: d.level }) } : {};
+  const d = hasData(e) ? (e!.data as JiraIssue) : undefined;
+  return d?.hierarchyKnown
+    ? { hierarchyKnown: true, ...(d.parent && { parent: d.parent }), ...(d.level !== undefined && { level: d.level }) }
+    : {};
 }
 const sameDetail = (e: CacheEntry, error: ConnErrorKind, d: IssueFailureDetail): boolean =>
   e.error === error && e.retryAt === d.retryAt && JSON.stringify(e.sso) === JSON.stringify(d.sso);
@@ -63,10 +65,22 @@ export class SourceCache {
     try {
       const raw = (await this.local.get(SOURCE_CACHE_KEY))[SOURCE_CACHE_KEY];
       for (const x of Array.isArray(raw) ? raw : []) {
-        const [k, e] = Array.isArray(x) ? x as [unknown, Partial<CacheEntry>] : [];
-        if (typeof k !== 'string' || typeof e !== 'object' || e === null || typeof e.fetchedAt !== 'number' || !VIA.has(e.via as string)) continue;
+        const [k, e] = Array.isArray(x) ? (x as [unknown, Partial<CacheEntry>]) : [];
+        if (
+          typeof k !== 'string' ||
+          typeof e !== 'object' ||
+          e === null ||
+          typeof e.fetchedAt !== 'number' ||
+          !VIA.has(e.via as string)
+        )
+          continue;
         if (this.entries.has(k)) continue;
-        this.entries.set(k, { ...e, final: e.final === true, stale: e.stale === true, usedAt: typeof e.usedAt === 'number' ? e.usedAt : 0 } as CacheEntry);
+        this.entries.set(k, {
+          ...e,
+          final: e.final === true,
+          stale: e.stale === true,
+          usedAt: typeof e.usedAt === 'number' ? e.usedAt : 0,
+        } as CacheEntry);
       }
       this.loaded = true;
     } catch (e) {
@@ -110,7 +124,11 @@ export class SourceCache {
     const data = { ...page, ...hierarchyOf(e) };
     if (e?.via === 'page' && !e.stale && JSON.stringify(e.data) === JSON.stringify(data)) return;
     const retryAt = e?.retryAt !== undefined && e.retryAt > now ? e.retryAt : undefined;
-    this.put(key, { data, via: 'page', fetchedAt: now, final: false, stale: false, ...(retryAt !== undefined && { retryAt }) }, now);
+    this.put(
+      key,
+      { data, via: 'page', fetchedAt: now, final: false, stale: false, ...(retryAt !== undefined && { retryAt }) },
+      now,
+    );
   }
 
   /**
@@ -122,17 +140,25 @@ export class SourceCache {
     if (e && hasData(e)) {
       this.markStale(e, error);
       if (tried) this.tried(e, now);
-      if ((d.retryAt !== undefined && e.retryAt !== d.retryAt) || (d.sso && JSON.stringify(e.sso) !== JSON.stringify(d.sso))) {
+      if (
+        (d.retryAt !== undefined && e.retryAt !== d.retryAt) ||
+        (d.sso && JSON.stringify(e.sso) !== JSON.stringify(d.sso))
+      ) {
         Object.assign(e, d);
         this.dirty = true;
       }
       return;
     }
-    if (e?.via === 'none' && sameDetail(e, error, d)) { // the same failure again: nothing to write but the back-off
+    if (e?.via === 'none' && sameDetail(e, error, d)) {
+      // the same failure again: nothing to write but the back-off
       if (tried) this.tried(e, now);
       return;
     }
-    this.put(key, { ...(noneData && { data: noneData }), via: 'none', fetchedAt: now, final: false, stale: false, error, ...d }, now);
+    this.put(
+      key,
+      { ...(noneData && { data: noneData }), via: 'none', fetchedAt: now, final: false, stale: false, error, ...d },
+      now,
+    );
     if (tried) this.entries.get(key)!.triedAt = now;
   }
 

@@ -4,7 +4,13 @@ import { defaultConfig } from '../../src/core/config/defaults';
 import { withGroupRules } from '../helpers/config';
 import type { Config } from '../../src/core/types';
 
-const rule = (id: string) => ({ id, name: id, enabled: true, match: { url: `${id}.com/*` }, group: { title: id, color: 'blue' as const } });
+const rule = (id: string) => ({
+  id,
+  name: id,
+  enabled: true,
+  match: { url: `${id}.com/*` },
+  group: { title: id, color: 'blue' as const },
+});
 
 describe('ProgramCache (R4)', () => {
   it('compiles once per config revision and paused set; recompiles when either changes', async () => {
@@ -37,7 +43,10 @@ describe('ProgramCache (R4)', () => {
   });
 
   it('reports compile errors once per compile', async () => {
-    const cfg: Config = { ...defaultConfig(), recipes: [...defaultConfig().recipes, { id: 'ghost', enabled: true, params: {}, source: 'builtin' }] };
+    const cfg: Config = {
+      ...defaultConfig(),
+      recipes: [...defaultConfig().recipes, { id: 'ghost', enabled: true, params: {}, source: 'builtin' }],
+    };
     const warn = vi.fn();
     const cache = new ProgramCache(async () => cfg, { warn });
     await cache.get();

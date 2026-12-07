@@ -32,7 +32,10 @@ export interface ProjectDef {
 /** What a recipe's `project` may omit: compileProgram fills these defaults in. */
 export type ProjectDefaults = Pick<ProjectDef, 'placement' | 'onOpenElsewhere' | 'onSwitchAway' | 'start'>;
 export const PROJECT_DEFAULTS: ProjectDefaults = {
-  placement: ['existing', 'current'], onOpenElsewhere: 'move-and-follow', onSwitchAway: 'unload', start: 'auto',
+  placement: ['existing', 'current'],
+  onOpenElsewhere: 'move-and-follow',
+  onSwitchAway: 'unload',
+  start: 'auto',
 };
 
 /** One tab of a project's saved tab list (M4 T7): what reopen restores. */
@@ -115,7 +118,10 @@ export interface Project {
 
 /** One project as listed to the UI (`projects.list`, T15); T17's buildProjectCards shapes it into a card. */
 export interface ProjectCardData {
-  id: string; key: string; title: string; summary?: string;
+  id: string;
+  key: string;
+  title: string;
+  summary?: string;
   /**
    * The title of its first linked PR with one, when it has no ticket summary and no name (not a manual project): lists
    * show it beside the key instead (projectSubtitle).
@@ -132,7 +138,16 @@ export interface ProjectCardData {
   doneKept?: true;
   /** M4 T7: kept (never pruned, synced). #157: the Done prompt does not offer to keep it again. */
   keep?: boolean;
-  tabs: { tabId: number; windowId: number; title: string; url: string; favIconUrl?: string; lastAccessed?: number; pill?: PrState; stale?: boolean }[];
+  tabs: {
+    tabId: number;
+    windowId: number;
+    title: string;
+    url: string;
+    favIconUrl?: string;
+    lastAccessed?: number;
+    pill?: PrState;
+    stale?: boolean;
+  }[];
   /** Linked PRs not open in the project. */
   linked: Project['linked'];
   /** #324: an epic's open tickets its linked-PR search left out (LINKED_KEY_CAP); absent when none. */
@@ -144,7 +159,11 @@ export interface ProjectCardData {
  * Finished tab lists it, with the card prompt's actions.
  */
 export interface DoneProject {
-  id: string; key: string; title: string; summary?: string; prTitle?: string;
+  id: string;
+  key: string;
+  title: string;
+  summary?: string;
+  prTitle?: string;
   status?: ProjectCardData['status'];
   tabCount: number;
   /** #157: the project is kept (ProjectCardData `keep`), so its Keep only keeps the group open (doneKeepLabel). */
@@ -175,7 +194,10 @@ export interface ProjectHomeData extends ProjectCardData {
 
 /** A project with nothing open, as the Projects page's Saved and Archived sections list it (M4 T9, `projects.savedLists`). */
 export interface SavedProjectData {
-  id: string; key: string; title: string; summary?: string;
+  id: string;
+  key: string;
+  title: string;
+  summary?: string;
   /**
    * The title of its first linked PR with one, when it has no ticket summary and no name (not a manual project): lists
    * show it beside the key instead (projectSubtitle).
@@ -194,14 +216,29 @@ export interface SavedProjectData {
  * Why a tab is in a project. `index` is the assigning rule's priority (-1 for manual: it wins over every rule).
  * `ownKey`: the candidate's own key, when the roll-up joined it to another (its root's).
  */
-export interface ProjectAssignment { projectId: string; key: string; via: 'rule' | 'manual'; ruleKey?: string; index: number; ownKey?: string }
+export interface ProjectAssignment {
+  projectId: string;
+  key: string;
+  via: 'rule' | 'manual';
+  ruleKey?: string;
+  index: number;
+  ownKey?: string;
+}
 
 /** A project as a backup import reports it: its id and the title the Projects page shows. */
-export interface NamedProject { id: string; title: string }
+export interface NamedProject {
+  id: string;
+  title: string;
+}
 
 /**
  * What a backup's projects did, or would do (`projects.import`, dry run): `added` (ids not stored), `overwritten` (stored
  * ids the user chose to overwrite), `skipped` (stored ids left as they are, by their stored title) and `dropped`
  * (malformed entries, by name, else id, else `#<position>`).
  */
-export interface ProjectImportResult { added: NamedProject[]; overwritten: NamedProject[]; skipped: NamedProject[]; dropped: string[] }
+export interface ProjectImportResult {
+  added: NamedProject[];
+  overwritten: NamedProject[];
+  skipped: NamedProject[];
+  dropped: string[];
+}

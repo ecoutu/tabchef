@@ -5,8 +5,16 @@ import { mergeProject } from '../../../src/core/projects/merge';
 
 const t = (url: string, title = url) => ({ url, title });
 const proj = (over: Partial<SyncedProject> = {}): SyncedProject => ({
-  id: 'jira:ABC-1', recipeId: 'jira', key: 'ABC-1', name: 'Fix login', color: 'blue', updatedAt: 100,
-  groups: [{ title: 'Code', tabs: [t('https://a.test/1')] }, { title: '', tabs: [t('https://a.test/loose')] }],
+  id: 'jira:ABC-1',
+  recipeId: 'jira',
+  key: 'ABC-1',
+  name: 'Fix login',
+  color: 'blue',
+  updatedAt: 100,
+  groups: [
+    { title: 'Code', tabs: [t('https://a.test/1')] },
+    { title: '', tabs: [t('https://a.test/loose')] },
+  ],
   ...over,
 });
 const urls = (p: SyncedProject | undefined) => p!.groups.flatMap((g) => g.tabs.map((x) => x.url));
@@ -14,17 +22,40 @@ const urls = (p: SyncedProject | undefined) => p!.groups.flatMap((g) => g.tabs.m
 describe('mergeProject', () => {
   it('keeps both sides additions after a concurrent edit', () => {
     const base = proj();
-    const local = proj({ updatedAt: 200, groups: [{ title: 'Code', tabs: [t('https://a.test/1'), t('https://a.test/x')] }, { title: '', tabs: [t('https://a.test/loose')] }] });
-    const remote = proj({ updatedAt: 300, groups: [{ title: 'Code', tabs: [t('https://a.test/1'), t('https://a.test/y')] }, { title: '', tabs: [t('https://a.test/loose')] }] });
+    const local = proj({
+      updatedAt: 200,
+      groups: [
+        { title: 'Code', tabs: [t('https://a.test/1'), t('https://a.test/x')] },
+        { title: '', tabs: [t('https://a.test/loose')] },
+      ],
+    });
+    const remote = proj({
+      updatedAt: 300,
+      groups: [
+        { title: 'Code', tabs: [t('https://a.test/1'), t('https://a.test/y')] },
+        { title: '', tabs: [t('https://a.test/loose')] },
+      ],
+    });
     const { result, conflicts } = mergeProject(base, local, remote);
     expect(mergeProject(base, remote, local)).toEqual({ result, conflicts });
-    expect(urls(result).sort()).toEqual(['https://a.test/1', 'https://a.test/loose', 'https://a.test/x', 'https://a.test/y']);
+    expect(urls(result).sort()).toEqual([
+      'https://a.test/1',
+      'https://a.test/loose',
+      'https://a.test/x',
+      'https://a.test/y',
+    ]);
     expect(conflicts).toEqual([]);
   });
 
   it('applies a tab delete on one side and a rename on the other', () => {
     const base = proj();
-    const local = proj({ updatedAt: 200, groups: [{ title: 'Code', tabs: [] }, { title: '', tabs: [t('https://a.test/loose')] }] });
+    const local = proj({
+      updatedAt: 200,
+      groups: [
+        { title: 'Code', tabs: [] },
+        { title: '', tabs: [t('https://a.test/loose')] },
+      ],
+    });
     const remote = proj({ updatedAt: 300, name: 'Renamed' });
     const { result } = mergeProject(base, local, remote);
     expect(mergeProject(base, remote, local).result).toEqual(result);
@@ -32,8 +63,17 @@ describe('mergeProject', () => {
     expect(result!.name).toBe('Renamed');
     // The rename survives as the older side too: only one side changed the name.
     const renamedFirst = proj({ updatedAt: 200, name: 'Renamed' });
-    const deletedLater = proj({ updatedAt: 300, groups: [{ title: 'Code', tabs: [] }, { title: '', tabs: [t('https://a.test/loose')] }] });
-    for (const [l, r] of [[renamedFirst, deletedLater], [deletedLater, renamedFirst]] as const) {
+    const deletedLater = proj({
+      updatedAt: 300,
+      groups: [
+        { title: 'Code', tabs: [] },
+        { title: '', tabs: [t('https://a.test/loose')] },
+      ],
+    });
+    for (const [l, r] of [
+      [renamedFirst, deletedLater],
+      [deletedLater, renamedFirst],
+    ] as const) {
       const swapped = mergeProject(base, l, r).result;
       expect(urls(swapped)).toEqual(['https://a.test/loose']);
       expect(swapped!.name).toBe('Renamed');
@@ -43,7 +83,10 @@ describe('mergeProject', () => {
   it('keeps a project deleted on one side and edited on the other, and reports it', () => {
     const base = proj();
     const edited = proj({ updatedAt: 200, name: 'Edited' });
-    for (const [l, r] of [[edited, undefined], [undefined, edited]] as const) {
+    for (const [l, r] of [
+      [edited, undefined],
+      [undefined, edited],
+    ] as const) {
       const { result, conflicts } = mergeProject(base, l, r);
       expect(result).toEqual(edited);
       expect(conflicts).toHaveLength(1);
@@ -82,11 +125,19 @@ describe('mergeProject', () => {
   });
 
   it('keeps saved tabs that differ only by tracking params or #fragment as separate tabs', () => {
-    const local = proj({ updatedAt: 100, groups: [{ title: 'Code', tabs: [t('https://a.test/p?utm_source=x', 'old'), t('https://a.test/p#a', 'a')] }] });
+    const local = proj({
+      updatedAt: 100,
+      groups: [{ title: 'Code', tabs: [t('https://a.test/p?utm_source=x', 'old'), t('https://a.test/p#a', 'a')] }],
+    });
     const remote = proj({ updatedAt: 200, groups: [{ title: 'Code', tabs: [t('https://a.test/p', 'new')] }] });
     const { result } = mergeProject(undefined, local, remote);
     expect(mergeProject(undefined, remote, local).result).toEqual(result);
-    expect(result!.groups).toEqual([{ title: 'Code', tabs: [t('https://a.test/p', 'new'), t('https://a.test/p?utm_source=x', 'old'), t('https://a.test/p#a', 'a')] }]);
+    expect(result!.groups).toEqual([
+      {
+        title: 'Code',
+        tabs: [t('https://a.test/p', 'new'), t('https://a.test/p?utm_source=x', 'old'), t('https://a.test/p#a', 'a')],
+      },
+    ]);
   });
 
   it('matches tabs by URL as parsed, keeping the winning side URL and title', () => {
@@ -98,23 +149,48 @@ describe('mergeProject', () => {
   });
 
   it('takes group membership, order, fields and extra from the newer side', () => {
-    const local = proj({ updatedAt: 100, color: 'red', extra: { a: 1 }, groups: [
-      { title: 'Docs', tabs: [t('https://a.test/d')] }, { title: 'Code', tabs: [t('https://a.test/1')] }, { title: 'Old', tabs: [t('https://a.test/o')] }] });
-    const remote = proj({ updatedAt: 200, color: 'green', extra: { b: 2 }, groups: [
-      { title: 'Code', tabs: [t('https://a.test/1'), t('https://a.test/d')] }] });
+    const local = proj({
+      updatedAt: 100,
+      color: 'red',
+      extra: { a: 1 },
+      groups: [
+        { title: 'Docs', tabs: [t('https://a.test/d')] },
+        { title: 'Code', tabs: [t('https://a.test/1')] },
+        { title: 'Old', tabs: [t('https://a.test/o')] },
+      ],
+    });
+    const remote = proj({
+      updatedAt: 200,
+      color: 'green',
+      extra: { b: 2 },
+      groups: [{ title: 'Code', tabs: [t('https://a.test/1'), t('https://a.test/d')] }],
+    });
     const { result } = mergeProject(undefined, local, remote);
     expect(mergeProject(undefined, remote, local).result).toEqual(result);
     expect(result!.color).toBe('green');
     expect(result!.extra).toEqual({ b: 2 });
     expect(result!.updatedAt).toBe(200);
     expect(result!.groups.map((g) => [g.title, g.tabs.map((x) => x.url)])).toEqual([
-      ['Code', ['https://a.test/1', 'https://a.test/d']], ['Old', ['https://a.test/o']]]);
+      ['Code', ['https://a.test/1', 'https://a.test/d']],
+      ['Old', ['https://a.test/o']],
+    ]);
   });
 
   it('drops empty groups, puts ungrouped last and merges duplicate group titles', () => {
-    const messy = proj({ groups: [{ title: '', tabs: [t('https://a.test/l')] }, { title: 'A', tabs: [] }, { title: 'B', tabs: [t('https://a.test/b')] }, { title: 'B', tabs: [t('https://a.test/c')] }, { title: '', tabs: [t('https://a.test/m')] }] });
+    const messy = proj({
+      groups: [
+        { title: '', tabs: [t('https://a.test/l')] },
+        { title: 'A', tabs: [] },
+        { title: 'B', tabs: [t('https://a.test/b')] },
+        { title: 'B', tabs: [t('https://a.test/c')] },
+        { title: '', tabs: [t('https://a.test/m')] },
+      ],
+    });
     const { result } = mergeProject(undefined, messy, messy);
-    expect(result!.groups.map((g) => [g.title, g.tabs.length])).toEqual([['B', 2], ['', 2]]);
+    expect(result!.groups.map((g) => [g.title, g.tabs.length])).toEqual([
+      ['B', 2],
+      ['', 2],
+    ]);
   });
 
   it('converges on a timestamp tie whichever device runs the merge', () => {
@@ -136,7 +212,10 @@ describe('mergeProject', () => {
     ] as const) {
       it(`keeps an older-side ${what}`, () => {
         const older = proj({ updatedAt: 200, ...edit });
-        for (const [l, r] of [[older, bumped], [bumped, older]] as const) {
+        for (const [l, r] of [
+          [older, bumped],
+          [bumped, older],
+        ] as const) {
           const { result, conflicts } = mergeProject(base, l, r);
           check(result!);
           expect(conflicts).toEqual([]);
@@ -164,12 +243,24 @@ describe('mergeProject', () => {
 
     it('a rename on the older side survives a tab added on the newer side (close-and-save, add a tab)', () => {
       const older = proj({ updatedAt: 200, name: 'Fix login 2' });
-      const newer = proj({ updatedAt: 300, groups: [{ title: 'Code', tabs: [t('https://a.test/1'), t('https://a.test/2')] }, { title: '', tabs: [t('https://a.test/loose')] }] });
+      const newer = proj({
+        updatedAt: 300,
+        groups: [
+          { title: 'Code', tabs: [t('https://a.test/1'), t('https://a.test/2')] },
+          { title: '', tabs: [t('https://a.test/loose')] },
+        ],
+      });
       expect(mergeProject(base, older, newer).result!.name).toBe('Fix login 2');
     });
 
     it('a tab moved to another group on the older side stays moved when the newer side only bumped updatedAt', () => {
-      const older = proj({ updatedAt: 200, groups: [{ title: 'Code', tabs: [] }, { title: '', tabs: [t('https://a.test/loose'), t('https://a.test/1')] }] });
+      const older = proj({
+        updatedAt: 200,
+        groups: [
+          { title: 'Code', tabs: [] },
+          { title: '', tabs: [t('https://a.test/loose'), t('https://a.test/1')] },
+        ],
+      });
       const bumped = proj({ updatedAt: 300 });
       const { result } = mergeProject(base, older, bumped);
       expect(result!.groups.find((g) => g.title === '')!.tabs.map((x) => x.url)).toContain('https://a.test/1');
@@ -178,10 +269,18 @@ describe('mergeProject', () => {
 
   describe('key order independence', () => {
     // Same data, keys inserted in a different order (store order vs fromFolder order).
-    const reorder = (p: SyncedProject): SyncedProject => ({
-      groups: p.groups, updatedAt: p.updatedAt, archivedAt: p.archivedAt, color: p.color, name: p.name, key: p.key, recipeId: p.recipeId, id: p.id,
-      ...(p.extra ? { extra: Object.fromEntries(Object.entries(p.extra).reverse()) } : {}),
-    } as SyncedProject);
+    const reorder = (p: SyncedProject): SyncedProject =>
+      ({
+        groups: p.groups,
+        updatedAt: p.updatedAt,
+        archivedAt: p.archivedAt,
+        color: p.color,
+        name: p.name,
+        key: p.key,
+        recipeId: p.recipeId,
+        id: p.id,
+        ...(p.extra ? { extra: Object.fromEntries(Object.entries(p.extra).reverse()) } : {}),
+      }) as SyncedProject;
     const viaFolder = (p: SyncedProject): SyncedProject => fromFolder(toFolder(p)) as SyncedProject;
 
     it('converges on a tie when each device lists its own copy in store order and the other in folder order', () => {
@@ -207,7 +306,8 @@ describe('mergeProject', () => {
 describe('M4-R41: saved tabs that differ only after #', () => {
   const G1 = 'https://mail.google.com/mail/u/0/#inbox/AAA';
   const G2 = 'https://mail.google.com/mail/u/0/#inbox/BBB';
-  const mail = (over: Partial<SyncedProject> = {}) => proj({ groups: [{ title: 'Mail', tabs: [t(G1), t(G2)] }], ...over });
+  const mail = (over: Partial<SyncedProject> = {}) =>
+    proj({ groups: [{ title: 'Mail', tabs: [t(G1), t(G2)] }], ...over });
 
   it('a first sync (one side, no base) keeps both', () => {
     expect(urls(mergeProject(undefined, mail(), undefined).result)).toEqual([G1, G2]);

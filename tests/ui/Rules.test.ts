@@ -12,10 +12,38 @@ import { RECIPES_GUIDE_URL } from '../../src/ui/routes';
 
 afterEach(cleanup);
 
-const rule = (id: string, url: string | string[]): GroupRule => ({ id, name: `Rule ${id}`, enabled: true, match: { url }, group: { title: id, color: 'blue' } });
+const rule = (id: string, url: string | string[]): GroupRule => ({
+  id,
+  name: `Rule ${id}`,
+  enabled: true,
+  match: { url },
+  group: { title: id, color: 'blue' },
+});
 const cfg = (...rules: GroupRule[]): Config => withGroupRules(rules);
-const tab = (id: number, url: string): TabSnap => ({ id, windowId: 1, index: id, url, title: '', pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false });
-const props = (config: Config, over = {}) => ({ config, saved: defaultConfig(), tabs: [] as TabSnap[], dirty: true, saving: false, serverErrors: [] as string[], onChange: vi.fn(), onSave: vi.fn(), ...over });
+const tab = (id: number, url: string): TabSnap => ({
+  id,
+  windowId: 1,
+  index: id,
+  url,
+  title: '',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+});
+const props = (config: Config, over = {}) => ({
+  config,
+  saved: defaultConfig(),
+  tabs: [] as TabSnap[],
+  dirty: true,
+  saving: false,
+  serverErrors: [] as string[],
+  onChange: vi.fn(),
+  onSave: vi.fn(),
+  ...over,
+});
 
 describe('Rules', () => {
   it('shows "invalid regex" for /(/ and disables Save', () => {
@@ -39,15 +67,27 @@ describe('Rules', () => {
   });
 
   it('shows the live match count', () => {
-    render(Rules, props(cfg(rule('a', 'github.com/acme/*')), { tabs: [tab(1, 'https://github.com/acme/x'), tab(2, 'https://other.com/')] }));
+    render(
+      Rules,
+      props(cfg(rule('a', 'github.com/acme/*')), {
+        tabs: [tab(1, 'https://github.com/acme/x'), tab(2, 'https://other.com/')],
+      }),
+    );
     expect(screen.getByText('Matches 1 open tab')).toBeTruthy();
   });
 
   it('the live match count includes the title pattern', () => {
     const titled = (id: number, url: string, title: string): TabSnap => ({ ...tab(id, url), title });
-    const tabs = [titled(1, 'https://github.com/x', 'Pull request #1 - App'), titled(2, 'https://github.com/y', 'Issues - App'), titled(3, 'https://a.com/', 'Plain title')];
-    const withMatch = (match: Config['rules'][number]['match']): Config =>
-      ({ ...defaultConfig(), rules: [{ id: 'a', name: 'A', enabled: true, match, actions: [{ group: { title: 'a', color: 'blue' } }] }], order: ['user/a'] });
+    const tabs = [
+      titled(1, 'https://github.com/x', 'Pull request #1 - App'),
+      titled(2, 'https://github.com/y', 'Issues - App'),
+      titled(3, 'https://a.com/', 'Plain title'),
+    ];
+    const withMatch = (match: Config['rules'][number]['match']): Config => ({
+      ...defaultConfig(),
+      rules: [{ id: 'a', name: 'A', enabled: true, match, actions: [{ group: { title: 'a', color: 'blue' } }] }],
+      order: ['user/a'],
+    });
     render(Rules, props(withMatch({ title: '* - App' }), { tabs }));
     expect(screen.getByText('Matches 2 open tabs')).toBeTruthy();
     cleanup();
@@ -91,7 +131,12 @@ describe('Rules', () => {
   });
 
   it('shows server errors inline next to the matching field', () => {
-    render(Rules, props(cfg(rule('a', 'a.com/*')), { serverErrors: ['/rules/0/actions/0/group/color must be equal to one of the allowed values'] }));
+    render(
+      Rules,
+      props(cfg(rule('a', 'a.com/*')), {
+        serverErrors: ['/rules/0/actions/0/group/color must be equal to one of the allowed values'],
+      }),
+    );
     expect(screen.getByText(/must be equal to one of the allowed values/)).toBeTruthy();
   });
 
@@ -102,7 +147,13 @@ describe('Rules', () => {
   });
 
   it('shows a rule the form cannot express as a read-only summary with "Edit in YAML", still deletable (T1 minor)', async () => {
-    const odd = { id: 'odd', name: 'Odd rule', enabled: true, match: { title: '*x*' }, actions: [{ showInView: { view: 'v' } }] };
+    const odd = {
+      id: 'odd',
+      name: 'Odd rule',
+      enabled: true,
+      match: { title: '*x*' },
+      actions: [{ showInView: { view: 'v' } }],
+    };
     const p = props({ ...defaultConfig(), rules: [odd], order: ['user/odd'] } as Config);
     render(Rules, p);
     expect(screen.getByText('Odd rule')).toBeTruthy();
@@ -115,7 +166,13 @@ describe('Rules', () => {
   });
 
   it('"Edit in YAML" opens the YAML view; a valid edit changes the rule', async () => {
-    const odd = { id: 'odd', name: 'Odd rule', enabled: true, match: { title: '*x*' }, actions: [{ showInView: { view: 'v' } }] };
+    const odd = {
+      id: 'odd',
+      name: 'Odd rule',
+      enabled: true,
+      match: { title: '*x*' },
+      actions: [{ showInView: { view: 'v' } }],
+    };
     const p = props({ ...defaultConfig(), rules: [odd], order: ['user/odd'] } as Config);
     render(Rules, p);
     await fireEvent.click(screen.getByRole('button', { name: 'Edit in YAML' }));
@@ -139,16 +196,23 @@ describe('Rules', () => {
     const p = props(cfg(rule('a', 'a.com/*')));
     render(Rules, p);
     await fireEvent.input(screen.getByLabelText('Title pattern (optional)'), { target: { value: '*Inbox*' } });
-    expect(p.onChange.mock.calls.at(-1)![0].rules[0].match).toEqual({ all: [{ url: 'a.com/*' }, { title: '*Inbox*' }] });
+    expect(p.onChange.mock.calls.at(-1)![0].rules[0].match).toEqual({
+      all: [{ url: 'a.com/*' }, { title: '*Inbox*' }],
+    });
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Close tabs' }));
-    expect(p.onChange.mock.calls.at(-1)![0].rules[0].actions).toEqual([{ group: { title: 'a', color: 'blue' } }, { close: { after: '3s', mode: 'suggest' } }]);
+    expect(p.onChange.mock.calls.at(-1)![0].rules[0].actions).toEqual([
+      { group: { title: 'a', color: 'blue' } },
+      { close: { after: '3s', mode: 'suggest' } },
+    ]);
     await fireEvent.click(screen.getByRole('checkbox', { name: /Dry run/ }));
     expect(p.onChange.mock.calls.at(-1)![0].rules[0].dryRun).toBe(true);
   });
 
   it('hints under URL patterns: exact path and open-ended host', () => {
     render(Rules, props(cfg(rule('a', ['https://github.com/:repo', 'https://github.com*']))));
-    expect(screen.getByText('https://github.com/:repo: matches only exactly this path; add * to include deeper pages')).toBeTruthy();
+    expect(
+      screen.getByText('https://github.com/:repo: matches only exactly this path; add * to include deeper pages'),
+    ).toBeTruthy();
     expect(screen.getByText(/look-alike hosts such as github\.com\.evil\.com/)).toBeTruthy();
   });
 
@@ -169,9 +233,20 @@ describe('Rules', () => {
 describe('Rules: test against my open tabs (M2 T13)', () => {
   it('sends preview.change for that rule and shows "N tabs would move · M would close" inline', async () => {
     send.mockReset();
-    send.mockResolvedValue({ ok: true, data: {
-      moves: [{ tabId: 1, title: 'x', to: 'a' }, { tabId: 2, title: 'y', to: 'a' }], closes: [], groupsCreated: ['a'], unchanged: 0, anchorsOpened: 0, dryRun: false,
-    } });
+    send.mockResolvedValue({
+      ok: true,
+      data: {
+        moves: [
+          { tabId: 1, title: 'x', to: 'a' },
+          { tabId: 2, title: 'y', to: 'a' },
+        ],
+        closes: [],
+        groupsCreated: ['a'],
+        unchanged: 0,
+        anchorsOpened: 0,
+        dryRun: false,
+      },
+    });
     const config = cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*'));
     render(Rules, props(config));
     await fireEvent.click(screen.getAllByRole('button', { name: 'Test against my open tabs' })[0]!);
@@ -181,12 +256,28 @@ describe('Rules: test against my open tabs (M2 T13)', () => {
 
   it('drops the result when the draft changes elsewhere (order, other rules) or after Save', async () => {
     send.mockReset();
-    send.mockResolvedValue({ ok: true, data: {
-      moves: [{ tabId: 1, title: 'x', to: 'a' }, { tabId: 2, title: 'y', to: 'a' }, { tabId: 3, title: 'z', to: 'a' }], closes: [], groupsCreated: ['a'], unchanged: 0, anchorsOpened: 0, dryRun: false,
-    } });
+    send.mockResolvedValue({
+      ok: true,
+      data: {
+        moves: [
+          { tabId: 1, title: 'x', to: 'a' },
+          { tabId: 2, title: 'y', to: 'a' },
+          { tabId: 3, title: 'z', to: 'a' },
+        ],
+        closes: [],
+        groupsCreated: ['a'],
+        unchanged: 0,
+        anchorsOpened: 0,
+        dryRun: false,
+      },
+    });
     const config = cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*'));
     const testB = async () => {
-      await fireEvent.click(screen.getByRole('group', { name: /Rule 2: Rule b|Rule 1: Rule b/ }).querySelector('button.test') as HTMLButtonElement);
+      await fireEvent.click(
+        screen
+          .getByRole('group', { name: /Rule 2: Rule b|Rule 1: Rule b/ })
+          .querySelector('button.test') as HTMLButtonElement,
+      );
       return screen.findByText('3 tabs would move · 0 would close');
     };
     const r = render(Rules, props(config));
@@ -202,7 +293,17 @@ describe('Rules: test against my open tabs (M2 T13)', () => {
 
   it('drops the result after a Save of other edits, even when the draft goes back to the tested one', async () => {
     send.mockReset();
-    send.mockResolvedValue({ ok: true, data: { moves: [{ tabId: 1, title: 'x', to: 'a' }], closes: [], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false } });
+    send.mockResolvedValue({
+      ok: true,
+      data: {
+        moves: [{ tabId: 1, title: 'x', to: 'a' }],
+        closes: [],
+        groupsCreated: [],
+        unchanged: 0,
+        anchorsOpened: 0,
+        dryRun: false,
+      },
+    });
     const d = cfg(rule('a', 'a.com/*'));
     const e = cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*'));
     const r = render(Rules, props(d));
@@ -228,7 +329,10 @@ describe('Rules: shadowed-rule warnings (M2 T14)', () => {
     const config = cfg(rule('a', 'x.com/*'), rule('b', 'x.com/b/*'));
     send.mockReset();
     send.mockImplementation(async (req: { type: string }) =>
-      (req.type === 'rules.shadowed' ? { ok: true, data: [{ key: 'user/b', shadowedBy: 'user/a', name: 'Rule a' }] } : { ok: false, error: 'x' }));
+      req.type === 'rules.shadowed'
+        ? { ok: true, data: [{ key: 'user/b', shadowedBy: 'user/a', name: 'Rule a' }] }
+        : { ok: false, error: 'x' },
+    );
     render(Rules, props(config));
     const note = await screen.findByText('Likely never matches: rule "Rule a" above catches these first.');
     expect(send).toHaveBeenCalledWith({ type: 'rules.shadowed', config });
@@ -236,15 +340,25 @@ describe('Rules: shadowed-rule warnings (M2 T14)', () => {
   });
 
   it('a project rule kept out of its project group gets the project wording', async () => {
-    const config = { ...cfg(rule('a', 'github.com/*')), recipes: [{ id: 'github-issue', enabled: true, params: {}, source: 'builtin' as const }] };
+    const config = {
+      ...cfg(rule('a', 'github.com/*')),
+      recipes: [{ id: 'github-issue', enabled: true, params: {}, source: 'builtin' as const }],
+    };
     send.mockReset();
     send.mockImplementation(async (req: { type: string }) =>
-      (req.type === 'rules.shadowed' ? { ok: true, data: [{ key: 'github-issue/issue', shadowedBy: 'user/a', name: 'Rule a', project: true }] } : { ok: false, error: 'x' }));
+      req.type === 'rules.shadowed'
+        ? { ok: true, data: [{ key: 'github-issue/issue', shadowedBy: 'user/a', name: 'Rule a', project: true }] }
+        : { ok: false, error: 'x' },
+    );
     render(Rules, props(config));
-    const h = await screen.findByRole('button', { name: /GitHub issue projects · 2 rules · .* · 1 warning$/ }) as HTMLButtonElement;
+    const h = (await screen.findByRole('button', {
+      name: /GitHub issue projects · 2 rules · .* · 1 warning$/,
+    })) as HTMLButtonElement;
     expect(h.disabled).toBe(false); // the warning doesn't lock the run open: it can be collapsed
     await fireEvent.click(h);
-    const note = await screen.findByText('Likely never reaches the project group: rule "Rule a" above groups these tabs first (they still join the project).');
+    const note = await screen.findByText(
+      'Likely never reaches the project group: rule "Rule a" above groups these tabs first (they still join the project).',
+    );
     expect(note.closest('[role="group"]')!.getAttribute('aria-label')).toMatch(/Issue tab$/);
   });
 
@@ -258,7 +372,10 @@ describe('Rules: shadowed-rule warnings (M2 T14)', () => {
 });
 
 describe('Rules: recipe rules as locked rows (M2 T15)', () => {
-  const withFinished = (c: Config): Config => ({ ...c, recipes: c.recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)) });
+  const withFinished = (c: Config): Config => ({
+    ...c,
+    recipes: c.recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)),
+  });
   /** Finished's three rules start collapsed under their recipe header. */
   const expand = () => fireEvent.click(screen.getByRole('button', { name: /Finished · 3 rules/ }));
 
@@ -266,7 +383,13 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
     render(Rules, props(withFinished(cfg(rule('a', 'a.com/*')))));
     await expand();
     const rows = screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-    expect(rows).toEqual(['Rule 1: Rule a', 'Rule 2: Group GitHub tabs by repository', 'Rule 3: Close OAuth callback tabs', 'Rule 4: Close Meet tabs after the call ends', 'Rule 5: Close redirect landing tabs']);
+    expect(rows).toEqual([
+      'Rule 1: Rule a',
+      'Rule 2: Group GitHub tabs by repository',
+      'Rule 3: Close OAuth callback tabs',
+      'Rule 4: Close Meet tabs after the call ends',
+      'Rule 5: Close redirect landing tabs',
+    ]);
     const oauth = screen.getByRole('group', { name: 'Rule 3: Close OAuth callback tabs' });
     // "Locked" is the tab lock (popup, menu); a recipe rule is labelled by where it comes from.
     expect(oauth.textContent).toContain('From recipe · Finished');
@@ -315,7 +438,17 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
 
   it('Test on a recipe row passes a config that enables its recipe (only mode, R53)', async () => {
     send.mockReset();
-    send.mockResolvedValue({ ok: true, data: { moves: [], closes: [{ tabId: 1, title: 'cb', ruleKey: 'finished/oauth-callback', afterMs: 3000 }], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false } });
+    send.mockResolvedValue({
+      ok: true,
+      data: {
+        moves: [],
+        closes: [{ tabId: 1, title: 'cb', ruleKey: 'finished/oauth-callback', afterMs: 3000 }],
+        groupsCreated: [],
+        unchanged: 0,
+        anchorsOpened: 0,
+        dryRun: false,
+      },
+    });
     const config = withFinished(cfg(rule('a', 'a.com/*')));
     render(Rules, props(config));
     await expand();
@@ -331,7 +464,10 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
     const p = props(withFinished(cfg(rule('a', 'a.com/*'))));
     const r = render(Rules, p);
     await expand();
-    const toggle = () => screen.getByRole('group', { name: 'Rule 3: Close OAuth callback tabs' }).querySelector('input[type="checkbox"]') as HTMLInputElement;
+    const toggle = () =>
+      screen
+        .getByRole('group', { name: 'Rule 3: Close OAuth callback tabs' })
+        .querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(toggle().checked).toBe(true);
     await fireEvent.click(toggle());
     const off = p.onChange.mock.calls.at(-1)![0] as Config;
@@ -339,29 +475,42 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
     await r.rerender({ config: off });
     expect(toggle().checked).toBe(false);
     await fireEvent.click(toggle());
-    expect((p.onChange.mock.calls.at(-1)![0] as Config).recipes.find((x) => x.id === 'finished')).not.toHaveProperty('ruleEnabled');
+    expect((p.onChange.mock.calls.at(-1)![0] as Config).recipes.find((x) => x.id === 'finished')).not.toHaveProperty(
+      'ruleEnabled',
+    );
   });
 
   it('R56: github-prs group-by-repo (off by default) can be turned on: the toggle works', async () => {
     const p = props(cfg(rule('a', 'a.com/*')));
     render(Rules, p);
-    const box = screen.getByRole('group', { name: 'Rule 2: Group GitHub tabs by repository' }).querySelector('input[type="checkbox"]') as HTMLInputElement;
+    const box = screen
+      .getByRole('group', { name: 'Rule 2: Group GitHub tabs by repository' })
+      .querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(box.disabled).toBe(false);
     expect(box.checked).toBe(false);
     await fireEvent.click(box);
-    expect((p.onChange.mock.calls.at(-1)![0] as Config).recipes.find((x) => x.id === 'github-prs')!.ruleEnabled).toEqual({ 'group-by-repo': true });
+    expect(
+      (p.onChange.mock.calls.at(-1)![0] as Config).recipes.find((x) => x.id === 'github-prs')!.ruleEnabled,
+    ).toEqual({ 'group-by-repo': true });
   });
 
   it('R56: Test on a default-off recipe rule turns it on in the config it sends', async () => {
     send.mockReset();
-    send.mockResolvedValue({ ok: true, data: { moves: [], closes: [], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false } });
+    send.mockResolvedValue({
+      ok: true,
+      data: { moves: [], closes: [], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false },
+    });
     render(Rules, props(cfg(rule('a', 'a.com/*'))));
-    const btn = screen.getByRole('group', { name: 'Rule 2: Group GitHub tabs by repository' }).querySelector('button.test') as HTMLButtonElement;
+    const btn = screen
+      .getByRole('group', { name: 'Rule 2: Group GitHub tabs by repository' })
+      .querySelector('button.test') as HTMLButtonElement;
     expect(btn.disabled).toBe(false);
     await fireEvent.click(btn);
     await screen.findByText('0 tabs would move · 0 would close');
     const req = send.mock.calls.map((x) => x[0]).find((x) => x.type === 'preview.change');
-    expect(req.config.recipes.find((x: { id: string }) => x.id === 'github-prs').ruleEnabled).toEqual({ 'group-by-repo': true });
+    expect(req.config.recipes.find((x: { id: string }) => x.id === 'github-prs').ruleEnabled).toEqual({
+      'group-by-repo': true,
+    });
   });
 
   it('a recipe with several rules sits under one collapsed header with counts; expanding shows its rows', async () => {
@@ -373,8 +522,11 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
     await fireEvent.click(header);
     expect(header.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual([
-      'Rule 1: Rule a', 'Rule 2: Group GitHub tabs by repository', 'Rule 3: Close OAuth callback tabs',
-      'Rule 4: Close Meet tabs after the call ends', 'Rule 5: Close redirect landing tabs',
+      'Rule 1: Rule a',
+      'Rule 2: Group GitHub tabs by repository',
+      'Rule 3: Close OAuth callback tabs',
+      'Rule 4: Close Meet tabs after the call ends',
+      'Rule 5: Close redirect landing tabs',
     ]);
   });
 
@@ -382,7 +534,9 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
   function live(c: Config) {
     const p = props(c);
     const r = render(Rules, p);
-    p.onChange.mockImplementation((next: Config) => { void r.rerender({ config: next }); });
+    p.onChange.mockImplementation((next: Config) => {
+      void r.rerender({ config: next });
+    });
     return p;
   }
   const header = () => screen.getByRole('button', { name: /Finished · \d rules/ });
@@ -396,8 +550,15 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
     await fireEvent.click(oauth.querySelector('button[aria-label="Move down"]')!);
     await tick();
     expect(header().getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label')).slice(2)).toEqual([
-      'Rule 3: Close Meet tabs after the call ends', 'Rule 4: Close OAuth callback tabs', 'Rule 5: Close redirect landing tabs',
+    expect(
+      screen
+        .getAllByRole('group')
+        .map((g) => g.getAttribute('aria-label'))
+        .slice(2),
+    ).toEqual([
+      'Rule 3: Close Meet tabs after the call ends',
+      'Rule 4: Close OAuth callback tabs',
+      'Rule 5: Close redirect landing tabs',
     ]);
   });
 
@@ -415,14 +576,23 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
 
   it('a collapsed run with a rule whose params fail is shown open, its header counts the errors', async () => {
     const body = {
-      recipe: 'two', version: 1, name: 'Two', description: 'two rules',
+      recipe: 'two',
+      version: 1,
+      name: 'Two',
+      description: 'two rules',
       rules: [
         { id: 'ok', name: 'Fine rule', enabled: true, match: { url: 'a.com/*' }, actions: [{ close: {} }] },
         { id: 'bad', name: 'Broken rule', enabled: true, match: { url: '{params.nope}' }, actions: [{ close: {} }] },
       ],
     };
     const c = cfg(rule('a', 'a.com/*'));
-    render(Rules, props({ ...c, recipes: [...c.recipes, { id: 'two', enabled: true, params: {}, source: 'user', body }] } as Config));
+    render(
+      Rules,
+      props({
+        ...c,
+        recipes: [...c.recipes, { id: 'two', enabled: true, params: {}, source: 'user', body }],
+      } as Config),
+    );
     const h = screen.getByRole('button', { name: /Two · 2 rules · 2 on · 1 with errors/ }) as HTMLButtonElement;
     expect(h.getAttribute('aria-expanded')).toBe('true');
     expect(h.disabled).toBe(true); // forced open: collapsing would hide the error
@@ -433,19 +603,30 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
   it('a run with shadowed ("Likely") rules stays collapsible; its header counts the warnings', async () => {
     send.mockReset();
     send.mockImplementation(async (req: { type: string }) =>
-      (req.type === 'rules.shadowed' ? { ok: true, data: [
-        { key: 'finished/meet-ended', shadowedBy: 'user/a', name: 'Rule a' },
-        { key: 'finished/redirect', shadowedBy: 'user/a', name: 'Rule a' },
-      ] } : { ok: false, error: 'x' }));
+      req.type === 'rules.shadowed'
+        ? {
+            ok: true,
+            data: [
+              { key: 'finished/meet-ended', shadowedBy: 'user/a', name: 'Rule a' },
+              { key: 'finished/redirect', shadowedBy: 'user/a', name: 'Rule a' },
+            ],
+          }
+        : { ok: false, error: 'x' },
+    );
     render(Rules, props(withFinished(cfg(rule('a', 'a.com/*')))));
-    const h = await screen.findByRole('button', { name: /Finished · 3 rules · 3 on · 1 inactive · 2 warnings$/ }) as HTMLButtonElement;
+    const h = (await screen.findByRole('button', {
+      name: /Finished · 3 rules · 3 on · 1 inactive · 2 warnings$/,
+    })) as HTMLButtonElement;
     expect(h.disabled).toBe(false); // a warning is only likely: it never locks the run open
     expect(h.title).toBe('');
     expect(h.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('note')).toBeNull();
     await fireEvent.click(h);
     expect(h.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getAllByRole('note').map((n) => n.closest('.rule')!.getAttribute('data-key'))).toEqual(['finished/meet-ended', 'finished/redirect']);
+    expect(screen.getAllByRole('note').map((n) => n.closest('.rule')!.getAttribute('data-key'))).toEqual([
+      'finished/meet-ended',
+      'finished/redirect',
+    ]);
     await fireEvent.click(h);
     expect(h.getAttribute('aria-expanded')).toBe('false');
     send.mockReset();
@@ -453,18 +634,34 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
 
   it('row numbers count only the rows shown: a collapsed run leaves no gap', async () => {
     const c = withFinished(cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*')));
-    render(Rules, props({ ...c, order: ['user/a', 'finished/oauth-callback', 'finished/meet-ended', 'finished/redirect', 'user/b'] }));
+    render(
+      Rules,
+      props({
+        ...c,
+        order: ['user/a', 'finished/oauth-callback', 'finished/meet-ended', 'finished/redirect', 'user/b'],
+      }),
+    );
     expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual([
-      'Rule 1: Rule a', 'Rule 2: Rule b', 'Rule 3: Group GitHub tabs by repository',
+      'Rule 1: Rule a',
+      'Rule 2: Rule b',
+      'Rule 3: Group GitHub tabs by repository',
     ]);
   });
 
   it('a Meet rule whose page texts were cleared is marked inactive ("no patterns")', async () => {
     const c = withFinished(cfg(rule('a', 'a.com/*')));
-    render(Rules, props({ ...c, recipes: c.recipes.map((r) => (r.id === 'finished' ? { ...r, params: { meetEndedTexts: [] } } : r)) }));
+    render(
+      Rules,
+      props({
+        ...c,
+        recipes: c.recipes.map((r) => (r.id === 'finished' ? { ...r, params: { meetEndedTexts: [] } } : r)),
+      }),
+    );
     expect(screen.getByRole('button', { name: /Finished · 3 rules · 3 on · 2 inactive/ })).toBeTruthy();
     await expand();
-    expect(screen.getByRole('group', { name: /Close Meet tabs after the call ends$/ }).textContent).toContain('Inactive · no patterns');
+    expect(screen.getByRole('group', { name: /Close Meet tabs after the call ends$/ }).textContent).toContain(
+      'Inactive · no patterns',
+    );
   });
 
   it('a user rule that only shares the copy id is not taken for a copy: the recipe row still offers Customize', async () => {
@@ -479,9 +676,13 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
     await expand();
     const redirect = screen.getByRole('group', { name: 'Rule 5: Close redirect landing tabs' });
     expect(redirect.textContent).toContain('Inactive · no URL patterns');
-    expect(within(redirect).getByRole('link', { name: 'Add them in Recipes' }).getAttribute('href')).toBe('#/recipes?open=finished');
+    expect(within(redirect).getByRole('link', { name: 'Add them in Recipes' }).getAttribute('href')).toBe(
+      '#/recipes?open=finished',
+    );
     expect(screen.getByRole('link', { name: 'Recipe settings' }).getAttribute('href')).toBe('#/recipes?open=finished');
-    expect(screen.getByRole('group', { name: 'Rule 3: Close OAuth callback tabs' }).textContent).not.toContain('Inactive');
+    expect(screen.getByRole('group', { name: 'Rule 3: Close OAuth callback tabs' }).textContent).not.toContain(
+      'Inactive',
+    );
   });
 
   it('a customized copy is a user row: it splits the recipe run and stays visible above its original', async () => {
@@ -498,12 +699,20 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
 
   it('R56: Test on a user-disabled recipe rule re-enables it in the config it sends', async () => {
     send.mockReset();
-    send.mockResolvedValue({ ok: true, data: { moves: [], closes: [], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false } });
+    send.mockResolvedValue({
+      ok: true,
+      data: { moves: [], closes: [], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false },
+    });
     const c = withFinished(cfg(rule('a', 'a.com/*')));
-    const config = { ...c, recipes: c.recipes.map((x) => (x.id === 'finished' ? { ...x, ruleEnabled: { 'oauth-callback': false } } : x)) };
+    const config = {
+      ...c,
+      recipes: c.recipes.map((x) => (x.id === 'finished' ? { ...x, ruleEnabled: { 'oauth-callback': false } } : x)),
+    };
     render(Rules, props(config));
     await expand();
-    await fireEvent.click(screen.getByRole('group', { name: 'Rule 3: Close OAuth callback tabs' }).querySelector('button.test')!);
+    await fireEvent.click(
+      screen.getByRole('group', { name: 'Rule 3: Close OAuth callback tabs' }).querySelector('button.test')!,
+    );
     await screen.findByText('0 tabs would move · 0 would close');
     const req = send.mock.calls.map((x) => x[0]).find((x) => x.type === 'preview.change');
     expect(req.config.recipes.find((x: { id: string }) => x.id === 'finished').ruleEnabled ?? {}).toEqual({});
@@ -511,8 +720,17 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
 
   it('Test on a read-only (non-form) user rule (R53)', async () => {
     send.mockReset();
-    send.mockResolvedValue({ ok: true, data: { moves: [], closes: [], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false } });
-    const odd = { id: 'odd', name: 'Odd rule', enabled: true, match: { title: '*x*' }, actions: [{ showInView: { view: 'v' } }] };
+    send.mockResolvedValue({
+      ok: true,
+      data: { moves: [], closes: [], groupsCreated: [], unchanged: 0, anchorsOpened: 0, dryRun: false },
+    });
+    const odd = {
+      id: 'odd',
+      name: 'Odd rule',
+      enabled: true,
+      match: { title: '*x*' },
+      actions: [{ showInView: { view: 'v' } }],
+    };
     render(Rules, props({ ...defaultConfig(), rules: [odd], order: ['user/odd'] } as Config));
     const row = screen.getByRole('group', { name: 'Rule 1: Odd rule' });
     await fireEvent.click(row.querySelector('button.test')!);
@@ -531,7 +749,12 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
       expect(up.disabled).toBe(true);
       expect(screen.getByRole('button', { name: 'About Move rules' })).toBeTruthy();
       await fireEvent.click(screen.getByRole('button', { name: 'Move rules down' }));
-      expect(p.onChange.mock.calls[0]![0].order).toEqual(['user/a', 'finished/oauth-callback', 'finished/meet-ended', 'finished/redirect']);
+      expect(p.onChange.mock.calls[0]![0].order).toEqual([
+        'user/a',
+        'finished/oauth-callback',
+        'finished/meet-ended',
+        'finished/redirect',
+      ]);
     });
 
     it('"Move rules up" moves the run past one whole unit and keeps it collapsed', async () => {
@@ -542,7 +765,10 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
       await tick();
       expect(header().getAttribute('aria-expanded')).toBe('false');
       // Finished is collapsed and now sits first.
-      expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Rule 1: Rule a', 'Rule 2: Group GitHub tabs by repository']);
+      expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual([
+        'Rule 1: Rule a',
+        'Rule 2: Group GitHub tabs by repository',
+      ]);
       expect(block().nextElementSibling?.getAttribute('aria-label')).toBe('Rule 1: Rule a');
     });
 
@@ -554,7 +780,7 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
       expect(p.onChange.mock.calls[0]![0].order).toEqual(['user/a', 'github-prs/group-by-repo', ...order.slice(0, 3)]);
     });
 
-    it('a row dropped on a run\'s interior lands beside the whole run, not inside it; within its own run it still reorders', async () => {
+    it("a row dropped on a run's interior lands beside the whole run, not inside it; within its own run it still reorders", async () => {
       const p = props({ ...withFinished(cfg(rule('a', 'a.com/*'))), order: ['user/a', ...order.slice(0, 3)] });
       render(Rules, p);
       await expand();
@@ -564,7 +790,12 @@ describe('Rules: recipe rules as locked rows (M2 T15)', () => {
       expect(p.onChange.mock.calls[0]![0].order).toEqual([...order.slice(0, 3), 'user/a']);
       await fireEvent.dragStart(row(/Close OAuth callback tabs$/).querySelector('.handle')!);
       await fireEvent.drop(row(/Close Meet tabs after the call ends$/));
-      expect(p.onChange.mock.calls[1]![0].order).toEqual(['user/a', 'finished/meet-ended', 'finished/oauth-callback', 'finished/redirect']);
+      expect(p.onChange.mock.calls[1]![0].order).toEqual([
+        'user/a',
+        'finished/meet-ended',
+        'finished/oauth-callback',
+        'finished/redirect',
+      ]);
     });
   });
 });
@@ -575,7 +806,10 @@ describe('Rules: sections (M4 rule sections T4)', () => {
   const sectionHeader = () => screen.getByRole('button', { name: /Work \(\d rules?\)/ });
 
   it('a section of 2 rules starts collapsed under "Work (2 rules)"; clicking shows its rows', async () => {
-    render(Rules, props({ ...cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*'), rule('c', 'c.com/*')), sections: work(['a', 'b']) }));
+    render(
+      Rules,
+      props({ ...cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*'), rule('c', 'c.com/*')), sections: work(['a', 'b']) }),
+    );
     expect(sectionHeader().textContent).toContain('Work (2 rules)');
     expect(sectionHeader().getAttribute('aria-expanded')).toBe('false');
     expect(groups()[0]).toBe('Rule 1: Rule c');
@@ -584,7 +818,10 @@ describe('Rules: sections (M4 rule sections T4)', () => {
   });
 
   it('"Move section down" moves the section past the next unit', async () => {
-    const p = props({ ...cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*'), rule('c', 'c.com/*')), sections: work(['a', 'b']) });
+    const p = props({
+      ...cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*'), rule('c', 'c.com/*')),
+      sections: work(['a', 'b']),
+    });
     render(Rules, p);
     expect((screen.getByRole('button', { name: 'Move section up' }) as HTMLButtonElement).disabled).toBe(true);
     await fireEvent.click(screen.getByRole('button', { name: 'Move section down' }));
@@ -592,23 +829,32 @@ describe('Rules: sections (M4 rule sections T4)', () => {
   });
 
   it('a section split by order renders two fragments sharing one open state; "Move section up" gathers them', async () => {
-    const c = { ...cfg(rule('p', 'p.com/*'), rule('a', 'a.com/*'), rule('x', 'x.com/*'), rule('b', 'b.com/*')), sections: work(['a', 'b']) };
+    const c = {
+      ...cfg(rule('p', 'p.com/*'), rule('a', 'a.com/*'), rule('x', 'x.com/*'), rule('b', 'b.com/*')),
+      sections: work(['a', 'b']),
+    };
     const p = props(c);
     render(Rules, p);
     const headers = screen.getAllByRole('button', { name: /Work \(2 rules\)/ });
     expect(headers).toHaveLength(2);
     expect(headers.map((h) => h.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
     await fireEvent.click(headers[0]!);
-    expect(screen.getAllByRole('button', { name: /Work \(2 rules\)/ }).map((h) => h.getAttribute('aria-expanded'))).toEqual(['true', 'true']);
+    expect(
+      screen.getAllByRole('button', { name: /Work \(2 rules\)/ }).map((h) => h.getAttribute('aria-expanded')),
+    ).toEqual(['true', 'true']);
     await fireEvent.click(screen.getAllByRole('button', { name: 'Move section up' })[0]!);
     expect(p.onChange.mock.calls[0]![0].order).toEqual(['user/p', 'user/a', 'user/b', 'user/x']);
   });
 
   it('a section holding a shadowed rule stays collapsible; its header counts the warning', async () => {
     send.mockReset();
-    send.mockImplementation(async (r: { type: string }) => (r.type === 'rules.shadowed' ? { ok: true, data: [{ key: 'user/b', shadowedBy: 'user/a', name: 'Rule a' }] } : { ok: true, data: null }));
+    send.mockImplementation(async (r: { type: string }) =>
+      r.type === 'rules.shadowed'
+        ? { ok: true, data: [{ key: 'user/b', shadowedBy: 'user/a', name: 'Rule a' }] }
+        : { ok: true, data: null },
+    );
     render(Rules, props({ ...cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*')), sections: work(['a', 'b']) }));
-    const h = await screen.findByRole('button', { name: /Work \(2 rules · 1 warning\)/ }) as HTMLButtonElement;
+    const h = (await screen.findByRole('button', { name: /Work \(2 rules · 1 warning\)/ })) as HTMLButtonElement;
     expect(h.disabled).toBe(false);
     expect(h.getAttribute('aria-expanded')).toBe('false');
     await fireEvent.click(h);
@@ -618,7 +864,10 @@ describe('Rules: sections (M4 rule sections T4)', () => {
   });
 
   it('a row\'s "Section" select calls assignSection; recipe rows get none', async () => {
-    const p = props({ ...cfg(rule('a', 'a.com/*'), rule('x', 'x.com/*'), rule('c', 'c.com/*')), sections: work(['a']) });
+    const p = props({
+      ...cfg(rule('a', 'a.com/*'), rule('x', 'x.com/*'), rule('c', 'c.com/*')),
+      sections: work(['a']),
+    });
     render(Rules, p);
     const row = screen.getByRole('group', { name: /Rule c$/ });
     const select = row.querySelector('select[aria-label="Section"], select') as HTMLSelectElement;
@@ -670,7 +919,13 @@ describe('Rules: sections (M4 rule sections T4)', () => {
     });
 
     it('a server error on one of its rules keeps the section open', () => {
-      render(Rules, props({ ...cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*')), sections: work(['a', 'b']) }, { serverErrors: ['/rules/1/actions/0/group/color must be a color'] }));
+      render(
+        Rules,
+        props(
+          { ...cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*')), sections: work(['a', 'b']) },
+          { serverErrors: ['/rules/1/actions/0/group/color must be a color'] },
+        ),
+      );
       locked(screen.getByRole('button', { name: /Work \(2 rules · 1 with errors\)/ }) as HTMLButtonElement);
       expect(screen.getByText(/must be a color/)).toBeTruthy();
     });
@@ -693,10 +948,21 @@ describe('Rules: sections (M4 rule sections T4)', () => {
 
     it('a section with both an error and a warning stays locked and counts both', async () => {
       send.mockReset();
-      send.mockImplementation(async (r: { type: string }) => (r.type === 'rules.shadowed' ? { ok: true, data: [{ key: 'user/b', shadowedBy: 'user/a', name: 'Rule a' }] } : { ok: true, data: null }));
+      send.mockImplementation(async (r: { type: string }) =>
+        r.type === 'rules.shadowed'
+          ? { ok: true, data: [{ key: 'user/b', shadowedBy: 'user/a', name: 'Rule a' }] }
+          : { ok: true, data: null },
+      );
       try {
-        render(Rules, props({ ...cfg(rule('a', ['a.com/*', '/(/']), rule('b', 'b.com/*')), sections: work(['a', 'b']) }));
-        locked(await screen.findByRole('button', { name: /Work \(2 rules · 1 with errors · 1 warning\)/ }) as HTMLButtonElement);
+        render(
+          Rules,
+          props({ ...cfg(rule('a', ['a.com/*', '/(/']), rule('b', 'b.com/*')), sections: work(['a', 'b']) }),
+        );
+        locked(
+          (await screen.findByRole('button', {
+            name: /Work \(2 rules · 1 with errors · 1 warning\)/,
+          })) as HTMLButtonElement,
+        );
       } finally {
         send.mockReset();
       }
@@ -704,16 +970,30 @@ describe('Rules: sections (M4 rule sections T4)', () => {
 
     it('a server error finds its rule by config index, not by display position', () => {
       // Config index 0 is rule a, shown second; shown first is c, outside the section.
-      const c = { ...cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*'), rule('c', 'c.com/*')), order: ['user/c', 'user/a', 'user/b'], sections: work(['a', 'b']) };
+      const c = {
+        ...cfg(rule('a', 'a.com/*'), rule('b', 'b.com/*'), rule('c', 'c.com/*')),
+        order: ['user/c', 'user/a', 'user/b'],
+        sections: work(['a', 'b']),
+      };
       render(Rules, props(c, { serverErrors: ['/rules/0/actions/0/group/color must be a color'] }));
       locked(screen.getByRole('button', { name: /Work \(2 rules · 1 with errors\)/ }) as HTMLButtonElement);
-      expect(screen.getByText(/must be a color/).closest('.rule')!.getAttribute('data-key')).toBe('user/a');
+      expect(
+        screen
+          .getByText(/must be a color/)
+          .closest('.rule')!
+          .getAttribute('data-key'),
+      ).toBe('user/a');
     });
 
     it('a section split by order locks every fragment', () => {
-      const c = { ...cfg(rule('p', 'p.com/*'), rule('a', '/(/'), rule('x', 'x.com/*'), rule('b', 'b.com/*')), sections: work(['a', 'b']) };
+      const c = {
+        ...cfg(rule('p', 'p.com/*'), rule('a', '/(/'), rule('x', 'x.com/*'), rule('b', 'b.com/*')),
+        sections: work(['a', 'b']),
+      };
       render(Rules, props(c));
-      const headers = screen.getAllByRole('button', { name: /Work \(2 rules · 1 with errors\)/ }) as HTMLButtonElement[];
+      const headers = screen.getAllByRole('button', {
+        name: /Work \(2 rules · 1 with errors\)/,
+      }) as HTMLButtonElement[];
       expect(headers).toHaveLength(2);
       headers.forEach(locked);
     });

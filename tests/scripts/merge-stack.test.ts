@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const SCRIPT = 'scripts/merge-stack.sh';
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 // A fake `gh`: `pr list` prints $FAKE_PRS, `api user` prints "me", any other `api` call prints $FAKE_FORCE_PUSHED;
 // every call is logged to $FAKE_LOG.
@@ -20,7 +22,15 @@ case "$1 $2" in
 esac
 `;
 
-type Pr = [number: number, state: string, base: string, head: string, title: string, assignee?: string, draft?: boolean];
+type Pr = [
+  number: number,
+  state: string,
+  base: string,
+  head: string,
+  title: string,
+  assignee?: string,
+  draft?: boolean,
+];
 
 /** Runs a --single-release dry run of `args` against the fake gh listing `prs`. */
 function run(prs: Pr[], args: string[], forcePushed = false) {
@@ -29,22 +39,24 @@ function run(prs: Pr[], args: string[], forcePushed = false) {
   writeFileSync(join(dir, 'gh'), FAKE_GH, { mode: 0o755 });
   const log = join(dir, 'calls.log');
   writeFileSync(log, '');
-  const tsv = prs.map(([n, s, b, h, t, a = 'me', d = false]) => [n, s, b, h, `oid${n}`, t, a, d].join('\t') + '\n')
+  const tsv = prs
+    .map(([n, s, b, h, t, a = 'me', d = false]) => [n, s, b, h, `oid${n}`, t, a, d].join('\t') + '\n')
     .join('');
   const r = spawnSync('bash', [SCRIPT, '--single-release', '--dry-run', ...args], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAKE_PRS: tsv, FAKE_LOG: log,
-      FAKE_FORCE_PUSHED: String(forcePushed) },
+    env: {
+      ...process.env,
+      PATH: `${dir}:${process.env.PATH}`,
+      FAKE_PRS: tsv,
+      FAKE_LOG: log,
+      FAKE_FORCE_PUSHED: String(forcePushed),
+    },
   });
   return { status: r.status, out: r.stdout + r.stderr, calls: readFileSync(log, 'utf8').trim().split('\n') };
 }
 
 const FIRST: Pr = [1, 'OPEN', 'main', 'a', 'ci: one'];
-const STACK: Pr[] = [
-  FIRST,
-  [2, 'OPEN', 'a', 'b', 'feat(x): two'],
-  [3, 'OPEN', 'b', 'c', 'fix: three'],
-];
+const STACK: Pr[] = [FIRST, [2, 'OPEN', 'a', 'b', 'feat(x): two'], [3, 'OPEN', 'b', 'c', 'fix: three']];
 
 describe('merge-stack.sh validation', () => {
   it('reads every PR with a single gh call', () => {
@@ -90,8 +102,15 @@ describe('merge-stack.sh with no PR numbers', () => {
     expect(r.out).toContain('Done (single-release).');
   });
   it('leaves out PRs that are merged, assigned to someone else, or off the chain', () => {
-    const r = run([...STACK, [4, 'MERGED', 'main', 'd', 'fix: four'], [5, 'OPEN', 'elsewhere', 'e', 'fix: five', 'other'],
-      [6, 'OPEN', 'gone', 'f', 'fix: six']], []);
+    const r = run(
+      [
+        ...STACK,
+        [4, 'MERGED', 'main', 'd', 'fix: four'],
+        [5, 'OPEN', 'elsewhere', 'e', 'fix: five', 'other'],
+        [6, 'OPEN', 'gone', 'f', 'fix: six'],
+      ],
+      [],
+    );
     expect(r.status).toBe(0);
     expect(r.out).toContain('Stack from main: #1 #2 #3');
     expect(r.out).toContain('1 of your open PRs are not in the chain from main');
@@ -103,15 +122,22 @@ describe('merge-stack.sh with no PR numbers', () => {
     expect(r.out).not.toContain('Done');
   });
   it('starts from your PR on main that another PR is stacked on, ignoring other PRs on main', () => {
-    const r = run([...STACK, [8, 'OPEN', 'main', 'renovate/x', 'chore(deps): bump', ''],
-      [9, 'OPEN', 'main', 'lone', 'fix: nine']], []);
+    const r = run(
+      [...STACK, [8, 'OPEN', 'main', 'renovate/x', 'chore(deps): bump', ''], [9, 'OPEN', 'main', 'lone', 'fix: nine']],
+      [],
+    );
     expect(r.status).toBe(0);
     expect(r.out).toContain('Stack from main: #1 #2 #3');
     expect(r.out).toContain('Done (single-release).');
   });
   it('lands your only PR on main, ignoring PRs on main that are not yours', () => {
-    const r = run([[9, 'OPEN', 'main', 'lone', 'fix: nine'], [8, 'OPEN', 'main', 'renovate/x', 'chore(deps): bump', '']],
-      []);
+    const r = run(
+      [
+        [9, 'OPEN', 'main', 'lone', 'fix: nine'],
+        [8, 'OPEN', 'main', 'renovate/x', 'chore(deps): bump', ''],
+      ],
+      [],
+    );
     expect(r.status).toBe(0);
     expect(r.out).toContain('Stack from main: #9');
   });
@@ -126,7 +152,13 @@ describe('merge-stack.sh with no PR numbers', () => {
     expect(r.out).toContain('more than one of your open PRs on main could start the stack (#1 #5)');
   });
   it('compares branch names as text, not numbers', () => {
-    const r = run([[1, 'OPEN', 'main', '1.0', 'fix: one'], [2, 'OPEN', '1', 'b', 'fix: two']], []);
+    const r = run(
+      [
+        [1, 'OPEN', 'main', '1.0', 'fix: one'],
+        [2, 'OPEN', '1', 'b', 'fix: two'],
+      ],
+      [],
+    );
     expect(r.status).toBe(0);
     expect(r.out).toContain('Stack from main: #1\n');
   });
@@ -136,7 +168,7 @@ describe('merge-stack.sh with no PR numbers', () => {
     expect(r.out).toContain("#2 (a -> b) isn't assigned to you");
     expect(r.out).not.toContain('Done');
   });
-  it('refuses when someone else\'s PR is stacked on top of yours', () => {
+  it("refuses when someone else's PR is stacked on top of yours", () => {
     const r = run([...STACK, [4, 'OPEN', 'c', 'd', 'fix: four', 'other']], []);
     expect(r.status).toBe(1);
     expect(r.out).toContain("#4 (c -> d) isn't assigned to you");
@@ -195,8 +227,14 @@ function land(gone: string[], pushFails = '') {
   const tsv = STACK.map(([n, s, b, h, t]) => [n, s, b, h, `oid${n}`, t].join('\t') + '\n').join('');
   const r = spawnSync('bash', [SCRIPT, '--fast-forward', '1', '2', '3'], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAKE_PRS: tsv, FAKE_LOG: log, FAKE_GONE: gone.join(' '),
-      FAKE_PUSH_FAILS: pushFails },
+    env: {
+      ...process.env,
+      PATH: `${dir}:${process.env.PATH}`,
+      FAKE_PRS: tsv,
+      FAKE_LOG: log,
+      FAKE_GONE: gone.join(' '),
+      FAKE_PUSH_FAILS: pushFails,
+    },
   });
   return { status: r.status, out: r.stdout + r.stderr, calls: readFileSync(log, 'utf8').trim().split('\n') };
 }
@@ -205,7 +243,11 @@ describe('merge-stack.sh --fast-forward branch cleanup', () => {
   it('deletes every branch of the stack after the push', () => {
     const r = land([]);
     expect(r.status).toBe(0);
-    expect(r.calls.filter((c) => c.includes('--delete'))).toEqual(['git push origin --delete a', 'git push origin --delete b', 'git push origin --delete c']);
+    expect(r.calls.filter((c) => c.includes('--delete'))).toEqual([
+      'git push origin --delete a',
+      'git push origin --delete b',
+      'git push origin --delete c',
+    ]);
     expect(r.out).toContain('Done (fast-forward).');
   });
 
@@ -218,7 +260,7 @@ describe('merge-stack.sh --fast-forward branch cleanup', () => {
     expect(r.out).toContain('Done (fast-forward).');
   });
 
-  it('any other delete failure still fails, with git\'s error', () => {
+  it("any other delete failure still fails, with git's error", () => {
     const r = land([], 'b');
     expect(r.status).not.toBe(0);
     expect(r.out).toContain('permission denied');

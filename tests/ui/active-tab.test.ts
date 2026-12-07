@@ -4,12 +4,17 @@ import { browser } from 'wxt/browser';
 import { currentTab, followActiveTab } from '../../src/ui/active-tab';
 
 type Query = {
-  mockResolvedValue: (v: unknown) => void; mockRejectedValue: (e: unknown) => void;
-  mockImplementation: (f: () => Promise<unknown>) => void; mock: { calls: unknown[][] };
+  mockResolvedValue: (v: unknown) => void;
+  mockRejectedValue: (e: unknown) => void;
+  mockImplementation: (f: () => Promise<unknown>) => void;
+  mock: { calls: unknown[][] };
 };
 const query = () => vi.spyOn(browser.tabs, 'query') as unknown as Query;
 const activate = (tabId: number, windowId: number) =>
-  (fakeBrowser.tabs.onActivated as unknown as { trigger: (i: unknown) => Promise<unknown> }).trigger({ tabId, windowId });
+  (fakeBrowser.tabs.onActivated as unknown as { trigger: (i: unknown) => Promise<unknown> }).trigger({
+    tabId,
+    windowId,
+  });
 const listening = () => (fakeBrowser.tabs.onActivated as unknown as { hasListeners: () => boolean }).hasListeners();
 /** tabs.query answers only when `answer` is called, with the tabs given then: the oldest waiting query, or the `i`th. */
 function heldQuery(): { answer: (tabs: unknown[], i?: number) => void } {
@@ -19,8 +24,12 @@ function heldQuery(): { answer: (tabs: unknown[], i?: number) => void } {
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-beforeEach(() => { fakeBrowser.reset(); });
-afterEach(() => { vi.restoreAllMocks(); });
+beforeEach(() => {
+  fakeBrowser.reset();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('currentTab', () => {
   it('the active tab of the current window', async () => {
@@ -78,7 +87,7 @@ describe('followActiveTab', () => {
     expect(seen).toEqual([]);
   });
 
-  it('a switch in the window while the first query runs wins over its answer; another window\'s does not', async () => {
+  it("a switch in the window while the first query runs wins over its answer; another window's does not", async () => {
     const q = heldQuery();
     const seen: number[] = [];
     const f = followActiveTab((id) => seen.push(id));
@@ -127,19 +136,25 @@ describe('followActiveTab', () => {
     f.stop();
   });
 
-  it.each([['first query', 0], ['sync()', 1]])('a switch while the first query and a sync() both run wins over both answers (%s answers first)', async (_, first) => {
-    const q = heldQuery();
-    const seen: number[] = [];
-    const f = followActiveTab((id) => seen.push(id));
-    const done = f.sync(); // the side panel's first load
-    await activate(6, 3);
-    q.answer([{ id: 5, windowId: 3 }], first); // both read before the switch
-    q.answer([{ id: 5, windowId: 3 }]);
-    await done;
-    await flush();
-    expect(seen).toEqual([6]);
-    f.stop();
-  });
+  it.each([
+    ['first query', 0],
+    ['sync()', 1],
+  ])(
+    'a switch while the first query and a sync() both run wins over both answers (%s answers first)',
+    async (_, first) => {
+      const q = heldQuery();
+      const seen: number[] = [];
+      const f = followActiveTab((id) => seen.push(id));
+      const done = f.sync(); // the side panel's first load
+      await activate(6, 3);
+      q.answer([{ id: 5, windowId: 3 }], first); // both read before the switch
+      q.answer([{ id: 5, windowId: 3 }]);
+      await done;
+      await flush();
+      expect(seen).toEqual([6]);
+      f.stop();
+    },
+  );
 
   it('a switch before the window is known loses to a query started after it', async () => {
     const q = heldQuery();

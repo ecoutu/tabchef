@@ -21,38 +21,78 @@ const B = 'https://b.example/';
 const DOCS = 'https://docs.example/page';
 
 const recipe: Recipe = {
-  recipe: RID, version: 1, name: 'Jira ticket (title)', description: 'x',
+  recipe: RID,
+  version: 1,
+  name: 'Jira ticket (title)',
+  description: 'x',
   params: {},
   project: { key: '{key}', title: '{key}', color: 'blue', container: 'group', join: ['rules', 'manual'] },
-  rules: [{
-    id: 'ticket', name: 'Jira ticket (title)', enabled: true, match: { url: '*.atlassian.net/browse/*' },
-    extract: { key: { from: 'url', jiraKey: {} } },
-    actions: [{ assignProject: { key: '{key}', create: true } }],
-  }],
+  rules: [
+    {
+      id: 'ticket',
+      name: 'Jira ticket (title)',
+      enabled: true,
+      match: { url: '*.atlassian.net/browse/*' },
+      extract: { key: { from: 'url', jiraKey: {} } },
+      actions: [{ assignProject: { key: '{key}', create: true } }],
+    },
+  ],
 };
-const docsRule = { id: 'docs', name: 'docs', enabled: true, match: { url: 'docs.example/*' }, actions: [{ group: { title: 'Docs', color: 'green' as const } }] };
+const docsRule = {
+  id: 'docs',
+  name: 'docs',
+  enabled: true,
+  match: { url: 'docs.example/*' },
+  actions: [{ group: { title: 'Docs', color: 'green' as const } }],
+};
 function program(over: Partial<Config> = {}): Program {
   const base = defaultConfig();
-  const c: Config = { ...base, rules: [docsRule], recipes: [...base.recipes, { id: RID, enabled: true, params: {}, source: 'builtin' }], ...over };
+  const c: Config = {
+    ...base,
+    rules: [docsRule],
+    recipes: [...base.recipes, { id: RID, enabled: true, params: {}, source: 'builtin' }],
+    ...over,
+  };
   const { program: p, errors } = compileProgram(c, { ...builtinRecipes(), [RID]: recipe });
   expect(errors).toEqual([]);
   return p;
 }
 const tab = (id: number, url: string, o: Partial<TabSnap> = {}) => ({
-  id, windowId: 1, url, title: `T ${url}`, pinned: false, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `T ${url}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 const memoryArea = () => {
   const data = new Map<string, unknown>();
   return {
     data,
-    get: vi.fn(async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]))),
-    set: vi.fn(async (items: Record<string, unknown>) => { for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v)); }),
+    get: vi.fn(async (k: string | string[]) =>
+      Object.fromEntries(
+        (Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]),
+      ),
+    ),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v));
+    }),
   };
 };
 
 function harness(o: { program?: Program; local?: ReturnType<typeof memoryArea>; port?: FakeBrowserPort } = {}) {
   const p = o.program ?? program();
-  const f = o.port ?? (() => { const x = new FakeBrowserPort(); x.addWindow(1, { focused: true }); return x; })();
+  const f =
+    o.port ??
+    (() => {
+      const x = new FakeBrowserPort();
+      x.addWindow(1, { focused: true });
+      return x;
+    })();
   const local = o.local ?? memoryArea();
   const clock = { now: NOW };
   const closed: { url: string; reason: string }[] = [];
@@ -61,20 +101,40 @@ function harness(o: { program?: Program; local?: ReturnType<typeof memoryArea>; 
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
   let r: Reconciler;
   const svc = new ProjectService({
-    store, port: f, getProgram: async () => p,
-    sources: { factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(), hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }), queueHierarchy: async () => true },
-    facts: { get: () => undefined }, log: { add: () => {} },
-    recentlyClosed: { add: (e) => { closed.push(e); return `rc${closed.length}`; } },
-    safety: { isProtected: (t) => t.pinned }, state: () => r.liveState(), schedule: vi.fn(), now: () => clock.now,
-    onProjectsChanged: (ps) => menus.push(ps), recipeName: async (id) => builtinRecipes()[id]?.name ?? (id === RID ? recipe.name : undefined),
+    store,
+    port: f,
+    getProgram: async () => p,
+    sources: {
+      factsFor: () => undefined,
+      issues: async () => new Map(),
+      linkedFor: async () => new Map(),
+      jiraSite: async () => undefined,
+      githubIssues: async () => new Map(),
+      hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }),
+      queueHierarchy: async () => true,
+    },
+    facts: { get: () => undefined },
+    log: { add: () => {} },
+    recentlyClosed: {
+      add: (e) => {
+        closed.push(e);
+        return `rc${closed.length}`;
+      },
+    },
+    safety: { isProtected: (t) => t.pinned },
+    state: () => r.liveState(),
+    schedule: vi.fn(),
+    now: () => clock.now,
+    onProjectsChanged: (ps) => menus.push(ps),
+    recipeName: async (id) => builtinRecipes()[id]?.name ?? (id === RID ? recipe.name : undefined),
   });
   r = new Reconciler(f, async () => p, { projects: svc, now: () => clock.now, log: { add: () => {} } });
-  const groupOf = (id: number) => f.state.groups.find((g) => g.id === f.state.tabs.find((t) => t.id === id)?.groupId)?.title;
+  const groupOf = (id: number) =>
+    f.state.groups.find((g) => g.id === f.state.tabs.find((t) => t.id === id)?.groupId)?.title;
   const stored = async (id: string) => (await store.list()).find((x) => x.id === id);
   return { f, local, clock, closed, menus, store, svc, r, groupOf, stored };
 }
 type H = ReturnType<typeof harness>;
-
 
 // #150 (M4-R53): a manual entry outlives its tab. It used to take any open tab at its URL once its own tab was gone, and
 // manual beats rules, so a project that came back (Reopen, Add to project, a rule revive) pulled a tab the user opened
@@ -108,7 +168,9 @@ async function userOpensTicket(h: H): Promise<void> {
 }
 
 describe('#150: a project that comes back takes only its own tabs', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('Reopen: the ticket tab the user opened from Jira stays in ABC-1', async () => {
     const h = harness();
@@ -117,8 +179,10 @@ describe('#150: a project that comes back takes only its own tabs', () => {
     await h.svc.reopen(id);
     await h.r.flush();
     expect(h.groupOf(10)).toBe('ABC-1');
-    expect((await h.svc.cards()).map((c) => [c.key, c.tabs.map((t) => t.url)]).sort())
-      .toEqual([['ABC-1', [TICKET]], ['taxes', [A]]]);
+    expect((await h.svc.cards()).map((c) => [c.key, c.tabs.map((t) => t.url)]).sort()).toEqual([
+      ['ABC-1', [TICKET]],
+      ['taxes', [A]],
+    ]);
   });
 
   it('Add to project: adding another tab to the saved project leaves the ticket tab in ABC-1', async () => {
@@ -196,7 +260,7 @@ describe('#150: a project that comes back takes only its own tabs', () => {
     expect((await h.svc.cards()).map((c) => [c.key, c.tabs.map((t) => t.tabId)])).toEqual([['taxes', [101, 102]]]);
   });
 
-  it('after a browser restart, tabs that come back outside the project\'s group are not taken', async () => {
+  it("after a browser restart, tabs that come back outside the project's group are not taken", async () => {
     const local = memoryArea();
     const before = harness({ local });
     before.f.addTab(tab(1, A));
@@ -253,7 +317,7 @@ describe('#150: a project that comes back takes only its own tabs', () => {
     expect(p.saved?.closed).toBe(true);
   });
 
-  it('Reopen leaves a saved tab in a rule\'s group where it is, and counts it', async () => {
+  it("Reopen leaves a saved tab in a rule's group where it is, and counts it", async () => {
     const h = harness();
     h.f.addTab(tab(1, DOCS));
     h.f.addTab(tab(2, A));
@@ -303,13 +367,28 @@ describe('#150: a project that comes back takes only its own tabs', () => {
     expect(h.groupOf(10)).toBeUndefined();
   });
 
-  it('a backup import (no tab ids) takes only the tabs in the project\'s titled group', async () => {
+  it("a backup import (no tab ids) takes only the tabs in the project's titled group", async () => {
     const h = harness();
     h.f.addGroup({ id: 50, windowId: 1, title: 'Taxes', color: 'grey', collapsed: false });
     h.f.addTab(tab(1, A, { groupId: 50 }));
     h.f.addTab(tab(2, B));
-    const raw = [{ id: `${MANUAL}:taxes`, recipeId: MANUAL, key: 'taxes', name: 'Taxes', createdAt: NOW, updatedAt: NOW,
-      manual: [{ url: A, windowId: 1 }, { url: B, windowId: 1 }], excluded: [], linked: [], keep: true }];
+    const raw = [
+      {
+        id: `${MANUAL}:taxes`,
+        recipeId: MANUAL,
+        key: 'taxes',
+        name: 'Taxes',
+        createdAt: NOW,
+        updatedAt: NOW,
+        manual: [
+          { url: A, windowId: 1 },
+          { url: B, windowId: 1 },
+        ],
+        excluded: [],
+        linked: [],
+        keep: true,
+      },
+    ];
     await h.svc.importProjects(raw, { overwrite: [] });
     await h.r.flush();
     expect((await h.svc.cards()).map((c) => [c.key, c.tabs.map((t) => t.tabId)])).toEqual([['taxes', [1]]]);
@@ -323,10 +402,13 @@ describe('#150: a project that comes back takes only its own tabs', () => {
 const OTHER_URL = 'https://unrelated.example/';
 const C = 'https://c.example/';
 const D = 'https://d.example/';
-const nav = (h: H, id: number, url: string): void => { h.f.state.tabs.find((t) => t.id === id)!.url = url; };
+const nav = (h: H, id: number, url: string): void => {
+  h.f.state.tabs.find((t) => t.id === id)!.url = url;
+};
 const groupIdOf = (h: H, title: string): number => h.f.state.groups.find((g) => g.title === title)!.id;
 /** Every manual tab id across all stored projects, with duplicates. */
-const allIds = async (h: H): Promise<number[]> => (await h.store.list()).flatMap((p) => p.manual.flatMap((m) => (m.tabId === undefined ? [] : [m.tabId])));
+const allIds = async (h: H): Promise<number[]> =>
+  (await h.store.list()).flatMap((p) => p.manual.flatMap((m) => (m.tabId === undefined ? [] : [m.tabId])));
 const dupes = (ids: number[]): number[] => ids.filter((x, i) => ids.indexOf(x) !== i);
 
 /** Taxes = A (tab 1), B (tab 2); tab 1 closed by hand; tab 2 (B's own, in Taxes) shows A for a pass, then B again. */
@@ -341,17 +423,25 @@ async function x1(o: { back?: boolean; keep?: boolean } = {}): Promise<{ h: H; i
   await h.r.flush();
   nav(h, 2, A);
   await h.r.flush();
-  if (o.back !== false) { nav(h, 2, B); await h.r.flush(); }
+  if (o.back !== false) {
+    nav(h, 2, B);
+    await h.r.flush();
+  }
   return { h, id };
 }
 
 describe('#150: a tab id names one manual entry', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
-  it('V0 an entry whose tab is gone does not take another entry\'s own tab at its URL; that tab stays a member', async () => {
+  it("V0 an entry whose tab is gone does not take another entry's own tab at its URL; that tab stays a member", async () => {
     const { h, id } = await x1({ back: false });
-    expect({ ids: (await h.stored(id))!.manual.map((m) => m.tabId), g: h.groupOf(2), dupes: dupes(await allIds(h)) })
-      .toEqual({ ids: [1, 2], g: 'Taxes', dupes: [] });
+    expect({
+      ids: (await h.stored(id))!.manual.map((m) => m.tabId),
+      g: h.groupOf(2),
+      dupes: dupes(await allIds(h)),
+    }).toEqual({ ids: [1, 2], g: 'Taxes', dupes: [] });
   });
 
   it('V1 adding that tab to another project afterwards keeps the other Taxes entry', async () => {
@@ -369,9 +459,12 @@ describe('#150: a tab id names one manual entry', () => {
     expect((await h.stored(id))?.manual.map((m) => m.url)).toEqual([A]);
   });
 
-  it('V3 another project\'s own tab dragged into Taxes and shown at A stays that project\'s', async () => {
+  it("V3 another project's own tab dragged into Taxes and shown at A stays that project's", async () => {
     const h = harness();
-    h.f.addTab(tab(1, A)); h.f.addTab(tab(2, B)); h.f.addTab(tab(3, C)); h.f.addTab(tab(4, D));
+    h.f.addTab(tab(1, A));
+    h.f.addTab(tab(2, B));
+    h.f.addTab(tab(3, C));
+    h.f.addTab(tab(4, D));
     const taxes = await h.svc.create(MANUAL, 'Taxes', [1, 2]);
     const other = await h.svc.create(MANUAL, 'Other', [3, 4]);
     await h.r.flush();
@@ -401,15 +494,20 @@ describe('#150: a tab id names one manual entry', () => {
     expect(h.groupOf(7)).toBe('Taxes');
   });
 
-  it('V6 the saved list (kept project) is as before while B\'s tab shows A', async () => {
+  it("V6 the saved list (kept project) is as before while B's tab shows A", async () => {
     const { h, id } = await x1({ back: false, keep: true });
     // A was closed by hand (left the list), B's tab left B (left the list), tab 2 at A is a member (added).
-    expect({ saved: (await h.stored(id))!.saved?.tabs.map((t) => t.url), dupes: dupes(await allIds(h)) }).toEqual({ saved: [A], dupes: [] });
+    expect({ saved: (await h.stored(id))!.saved?.tabs.map((t) => t.url), dupes: dupes(await allIds(h)) }).toEqual({
+      saved: [A],
+      dupes: [],
+    });
   });
 
-  it('an archived project\'s entry holding a tab keeps it from being rebound into another project', async () => {
+  it("an archived project's entry holding a tab keeps it from being rebound into another project", async () => {
     const h = harness();
-    h.f.addTab(tab(1, A)); h.f.addTab(tab(2, B)); h.f.addTab(tab(3, C));
+    h.f.addTab(tab(1, A));
+    h.f.addTab(tab(2, B));
+    h.f.addTab(tab(3, C));
     const taxes = await h.svc.create(MANUAL, 'Taxes', [1, 2]);
     const other = await h.svc.create(MANUAL, 'Other', [3]);
     await h.r.flush();
@@ -421,7 +519,10 @@ describe('#150: a tab id names one manual entry', () => {
     await h.f.group([3], { groupId: groupIdOf(h, 'Taxes'), windowId: 1 });
     nav(h, 3, A);
     await h.r.flush();
-    expect({ taxes: (await h.stored(taxes))!.manual.map((m) => m.tabId), dupes: dupes(await allIds(h)) }).toEqual({ taxes: [1, 2], dupes: [] });
+    expect({ taxes: (await h.stored(taxes))!.manual.map((m) => m.tabId), dupes: dupes(await allIds(h)) }).toEqual({
+      taxes: [1, 2],
+      dupes: [],
+    });
   });
 });
 
@@ -454,7 +555,9 @@ async function notesTabAwayAtA(h: H): Promise<string> {
 }
 
 describe('#150: Reopen leaves a tab another project holds by id where it is', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('an ungrouped tab no project holds at a saved URL joins', async () => {
     const h = harness();
@@ -463,10 +566,17 @@ describe('#150: Reopen leaves a tab another project holds by id where it is', ()
     await h.r.flush();
     const r = await h.svc.reopen(taxes);
     await h.r.flush();
-    expect({ r, g: h.groupOf(9), m: await manualOf(h, taxes) }).toEqual({ r: { opened: 0 }, g: 'Taxes', m: [[A, 3], [A, 9]] });
+    expect({ r, g: h.groupOf(9), m: await manualOf(h, taxes) }).toEqual({
+      r: { opened: 0 },
+      g: 'Taxes',
+      m: [
+        [A, 3],
+        [A, 9],
+      ],
+    });
   });
 
-  it('a Jira project\'s hand-added tab showing a saved page keeps its entry, unchanged, and rejoins on Back', async () => {
+  it("a Jira project's hand-added tab showing a saved page keeps its entry, unchanged, and rejoins on Back", async () => {
     const h = harness();
     await ticket(h, 1);
     const abc = (await h.store.list()).find((p) => p.key === 'ABC-1')!.id;
@@ -480,24 +590,40 @@ describe('#150: Reopen leaves a tab another project holds by id where it is', ()
     h.clock.now += 60_000;
     const r = await h.svc.reopen(taxes);
     await h.r.flush();
-    const mid = { r, g7: h.groupOf(7), abc: await manualOf(h, abc), bumped: (await h.stored(abc))!.updatedAt !== before };
+    const mid = {
+      r,
+      g7: h.groupOf(7),
+      abc: await manualOf(h, abc),
+      bumped: (await h.stored(abc))!.updatedAt !== before,
+    };
     nav(h, 7, XN);
     await h.r.flush();
-    expect({ ...mid, back: h.groupOf(7) })
-      .toEqual({ r: { opened: 0, elsewhere: 1 }, g7: undefined, abc: [[XN, 7]], bumped: false, back: 'ABC-1' });
+    expect({ ...mid, back: h.groupOf(7) }).toEqual({
+      r: { opened: 0, elsewhere: 1 },
+      g7: undefined,
+      abc: [[XN, 7]],
+      bumped: false,
+      back: 'ABC-1',
+    });
   });
 
-  it('a Manual project\'s own tab, dragged out and showing a saved page, keeps its entry', async () => {
+  it("a Manual project's own tab, dragged out and showing a saved page, keeps its entry", async () => {
     const h = harness();
     const taxes = await savedTaxes(h);
     const notes = await notesTabAwayAtA(h);
     const r = await h.svc.reopen(taxes);
     await h.r.flush();
-    expect({ r, g7: h.groupOf(7), notes: await manualOf(h, notes) })
-      .toEqual({ r: { opened: 0, elsewhere: 1 }, g7: undefined, notes: [[XN, 7], [B, 8]] });
+    expect({ r, g7: h.groupOf(7), notes: await manualOf(h, notes) }).toEqual({
+      r: { opened: 0, elsewhere: 1 },
+      g7: undefined,
+      notes: [
+        [XN, 7],
+        [B, 8],
+      ],
+    });
   });
 
-  it('an archived project\'s entry keeps its tab', async () => {
+  it("an archived project's entry keeps its tab", async () => {
     const h = harness();
     const taxes = await savedTaxes(h);
     const notes = await notesTabAwayAtA(h);
@@ -507,8 +633,16 @@ describe('#150: Reopen leaves a tab another project holds by id where it is', ()
     await h.r.flush();
     const r = await h.svc.reopen(taxes);
     await h.r.flush();
-    expect({ r, notes: await manualOf(h, notes), archived: (await h.stored(notes))!.archivedAt !== undefined })
-      .toEqual({ r: { opened: 0, elsewhere: 1 }, notes: [[XN, 7], [B, 8]], archived: true });
+    expect({ r, notes: await manualOf(h, notes), archived: (await h.stored(notes))!.archivedAt !== undefined }).toEqual(
+      {
+        r: { opened: 0, elsewhere: 1 },
+        notes: [
+          [XN, 7],
+          [B, 8],
+        ],
+        archived: true,
+      },
+    );
   });
 
   it('a project closed by Close group (its away tab left open) keeps its entry for undo', async () => {
@@ -520,7 +654,13 @@ describe('#150: Reopen leaves a tab another project holds by id where it is', ()
     expect((await h.stored(notes))!.closedAt).toBeDefined();
     const r = await h.svc.reopen(taxes);
     await h.r.flush();
-    expect({ r, notes: await manualOf(h, notes) }).toEqual({ r: { opened: 0, elsewhere: 1 }, notes: [[XN, 7], [B, 8]] });
+    expect({ r, notes: await manualOf(h, notes) }).toEqual({
+      r: { opened: 0, elsewhere: 1 },
+      notes: [
+        [XN, 7],
+        [B, 8],
+      ],
+    });
   });
 
   it('Save group as project still moves a tab another project holds into the new project', async () => {
@@ -536,8 +676,10 @@ describe('#150: Reopen leaves a tab another project holds by id where it is', ()
 
 // R4 I-1: an entry is a saved page. A project's own tab that moved to another of its pages joins as that page (Reopen,
 // Add to project) and its old entry keeps its URL, without the id: join never deletes the project's own entries.
-describe('#150: a project\'s own tab on another of its pages keeps its old entry when it joins', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+describe("#150: a project's own tab on another of its pages keeps its old entry when it joins", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   /** Manual "Taxes": tab 1 at A, tab 2 at B; tab 1 goes to B, is dragged out, tab 2 is closed: Taxes is Saved with [B]. */
   async function ownTabAtB(h: H): Promise<string> {
@@ -551,8 +693,18 @@ describe('#150: a project\'s own tab on another of its pages keeps its old entry
     await h.r.flush();
     await h.f.closeTab(2);
     await h.r.flush();
-    expect({ g1: h.groupOf(1), saved: (await h.stored(taxes))!.saved?.tabs.map((t) => t.url), m: await manualOf(h, taxes) })
-      .toEqual({ g1: undefined, saved: [B], m: [[A, 1], [B, 2]] });
+    expect({
+      g1: h.groupOf(1),
+      saved: (await h.stored(taxes))!.saved?.tabs.map((t) => t.url),
+      m: await manualOf(h, taxes),
+    }).toEqual({
+      g1: undefined,
+      saved: [B],
+      m: [
+        [A, 1],
+        [B, 2],
+      ],
+    });
     return taxes;
   }
 
@@ -561,8 +713,15 @@ describe('#150: a project\'s own tab on another of its pages keeps its old entry
     const taxes = await ownTabAtB(h);
     const r = await h.svc.reopen(taxes);
     await h.r.flush();
-    expect({ r, g1: h.groupOf(1), m: await manualOf(h, taxes) })
-      .toEqual({ r: { opened: 0 }, g1: 'Taxes', m: [[A, undefined], [B, 2], [B, 1]] });
+    expect({ r, g1: h.groupOf(1), m: await manualOf(h, taxes) }).toEqual({
+      r: { opened: 0 },
+      g1: 'Taxes',
+      m: [
+        [A, undefined],
+        [B, 2],
+        [B, 1],
+      ],
+    });
     // Back to A inside the group: still a Taxes tab (entry A takes it in the project's group).
     nav(h, 1, A);
     await h.r.flush();
@@ -582,7 +741,11 @@ describe('#150: a project\'s own tab on another of its pages keeps its old entry
     await h.svc.reopen(taxes);
     await h.r.flush();
     // Close group closed tab 2, whose entry keeps its id for undo; the pinned tab joins as B and A keeps no id.
-    expect(await manualOf(h, taxes)).toEqual([[A, undefined], [B, 2], [B, 1]]);
+    expect(await manualOf(h, taxes)).toEqual([
+      [A, undefined],
+      [B, 2],
+      [B, 1],
+    ]);
   });
 
   it('Add to project of the own tab on another page keeps its old entry', async () => {
@@ -595,7 +758,14 @@ describe('#150: a project\'s own tab on another of its pages keeps its old entry
     await h.r.flush();
     await h.svc.addTab(1, taxes);
     await h.r.flush();
-    expect({ g1: h.groupOf(1), m: await manualOf(h, taxes) }).toEqual({ g1: 'Taxes', m: [[A, undefined], [B, 2], [DOCS, 1]] });
+    expect({ g1: h.groupOf(1), m: await manualOf(h, taxes) }).toEqual({
+      g1: 'Taxes',
+      m: [
+        [A, undefined],
+        [B, 2],
+        [DOCS, 1],
+      ],
+    });
   });
 
   it('the kept old-page entry does not take a tab the user opens at that page outside the group', async () => {
@@ -610,7 +780,13 @@ describe('#150: a project\'s own tab on another of its pages keeps its old entry
     await h.r.flush();
     h.f.addTab(tab(5, A));
     await h.r.flush();
-    expect({ g5: h.groupOf(5), m: await manualOf(h, taxes) }).toEqual({ g5: undefined, m: [[A, undefined], [DOCS, 1]] });
+    expect({ g5: h.groupOf(5), m: await manualOf(h, taxes) }).toEqual({
+      g5: undefined,
+      m: [
+        [A, undefined],
+        [DOCS, 1],
+      ],
+    });
   });
 
   it('removing the tab after such a join removes its current-page entry and keeps the old-page one', async () => {
@@ -627,7 +803,13 @@ describe('#150: a project\'s own tab on another of its pages keeps its old entry
     await h.r.flush();
     // Current behaviour: remove takes the tab's own entry (and any at its current URL), not the page it came from.
     // Whether Remove should also drop the kept old-page entry is #168 (page-scoped remove).
-    expect({ g1: h.groupOf(1), m: await manualOf(h, taxes) }).toEqual({ g1: 'Docs', m: [[A, undefined], [B, 2]] });
+    expect({ g1: h.groupOf(1), m: await manualOf(h, taxes) }).toEqual({
+      g1: 'Docs',
+      m: [
+        [A, undefined],
+        [B, 2],
+      ],
+    });
   });
 
   it('Add to project of the own tab at its own page leaves one entry', async () => {
@@ -643,15 +825,21 @@ describe('#150: a project\'s own tab on another of its pages keeps its old entry
 // #150 with two GitHub issue projects of the same number: a `#12` group may be either repo's. Reopen of acme/web#12
 // names its group as the next pass will (web#12, other/api#12 being open), so a copy of a saved page sitting in
 // other/api#12's "#12 · B" group is not its own group's tab: it stays there and counts as elsewhere.
-describe('#150: Reopen of an issue project leaves a copy in another repo\'s #N group', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+describe("#150: Reopen of an issue project leaves a copy in another repo's #N group", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   const GH = 'github-issue';
   const ISSUE_A = 'https://github.com/acme/web/issues/12';
   const ISSUE_B = 'https://github.com/other/api/issues/12';
   const NOTES = 'https://notes.example/design';
   const ghProgram = (): Program => {
     const base = defaultConfig();
-    return program({ recipes: base.recipes.map((r) => (r.id === GH ? { ...r, enabled: true, params: { titleFormat: '#{num} · {summary}' } } : r)) });
+    return program({
+      recipes: base.recipes.map((r) =>
+        r.id === GH ? { ...r, enabled: true, params: { titleFormat: '#{num} · {summary}' } } : r,
+      ),
+    });
   };
 
   it('Reopen of acme/web#12 leaves the copy in other/api#12\'s "#12 · B" group where it is and counts it', async () => {

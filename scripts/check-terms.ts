@@ -13,21 +13,33 @@ import { join, relative } from 'node:path';
 import { parse } from 'yaml';
 import { OPTIONS_ROUTES } from '../src/ui/routes';
 
-interface Terms { name: string; banned: { pattern: string; flags?: string; use: string; why?: string; where: 'store' | 'ui' | 'all' }[] }
-interface Source { f: string; kind: 'store' | 'ui'; text: string }
+interface Terms {
+  name: string;
+  banned: { pattern: string; flags?: string; use: string; why?: string; where: 'store' | 'ui' | 'all' }[];
+}
+interface Source {
+  f: string;
+  kind: 'store' | 'ui';
+  text: string;
+}
 
 /** Public guides for users: every tracked Markdown file under docs/ outside docs/store, checked like the store listing
  * apart from their code. Tracked only, so local notes (docs/superpowers/**, never committed) are skipped. */
-const guides = (): string[] => execFileSync('git', ['ls-files', '-z', '--', 'docs/*.md', 'docs/**/*.md'], { encoding: 'utf8' })
-  .split('\0').filter((f) => f !== '' && !f.startsWith('docs/store/'));
+const guides = (): string[] =>
+  execFileSync('git', ['ls-files', '-z', '--', 'docs/*.md', 'docs/**/*.md'], { encoding: 'utf8' })
+    .split('\0')
+    .filter((f) => f !== '' && !f.startsWith('docs/store/'));
 /** Blank out fenced code blocks and inline code spans, keeping line breaks so reported lines stay right. */
 const withoutCode = (md: string): string =>
-  md.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, (s) => s.replace(/[^\n]/g, ' ')).replace(/`[^`\n]+`/g, (s) => ' '.repeat(s.length));
+  md
+    .replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, (s) => s.replace(/[^\n]/g, ' '))
+    .replace(/`[^`\n]+`/g, (s) => ' '.repeat(s.length));
 
-const walk = (d: string, ext: string): string[] => readdirSync(d).flatMap((n) => {
-  const p = join(d, n);
-  return statSync(p).isDirectory() ? walk(p, ext) : p.endsWith(ext) ? [p] : [];
-});
+const walk = (d: string, ext: string): string[] =>
+  readdirSync(d).flatMap((n) => {
+    const p = join(d, n);
+    return statSync(p).isDirectory() ? walk(p, ext) : p.endsWith(ext) ? [p] : [];
+  });
 
 const blank = (s: string): string => s.replace(/[^\n]/g, ' ');
 
@@ -45,7 +57,10 @@ function markup(src: string): string {
       if (c === '{') depth = 1;
       out += c === '{' ? ' ' : c;
     } else if (quote) {
-      if (c !== quote) { lit += c; continue; }
+      if (c !== quote) {
+        lit += c;
+        continue;
+      }
       out += ' ' + (/\s/.test(lit) ? lit : blank(lit)) + ' ';
       quote = '';
     } else if (c === "'" || c === '"' || c === '`') {
@@ -69,9 +84,17 @@ export default function main(): number {
   }
 
   const sources: Source[] = [
-    ...[...walk('docs/store', '.md'), 'store/captions.json'].map((f) => ({ f, kind: 'store' as const, text: readFileSync(f, 'utf8') })),
+    ...[...walk('docs/store', '.md'), 'store/captions.json'].map((f) => ({
+      f,
+      kind: 'store' as const,
+      text: readFileSync(f, 'utf8'),
+    })),
     ...guides().map((f) => ({ f, kind: 'store' as const, text: withoutCode(readFileSync(f, 'utf8')) })),
-    ...walk('src/entrypoints', '.svelte').map((f) => ({ f, kind: 'ui' as const, text: markup(readFileSync(f, 'utf8')) })),
+    ...walk('src/entrypoints', '.svelte').map((f) => ({
+      f,
+      kind: 'ui' as const,
+      text: markup(readFileSync(f, 'utf8')),
+    })),
   ];
 
   const problems: string[] = [];
@@ -84,11 +107,13 @@ export default function main(): number {
   const PAGE_REF = /\b(?:on|under|in|from|to) the ([A-Z][\w ]*?) (?:page|view|tab)\b|\bunder ([A-Z]\w*)\b/g;
   for (const src of sources) {
     for (const m of src.text.matchAll(loose)) {
-      if (m[0] !== terms.name && !/^[a-z]+$/.test(m[0])) report(src, m.index, `"${m[0]}": the name is spelled ${terms.name}`);
+      if (m[0] !== terms.name && !/^[a-z]+$/.test(m[0]))
+        report(src, m.index, `"${m[0]}": the name is spelled ${terms.name}`);
     }
     for (const m of src.text.matchAll(PAGE_REF)) {
       const name = m[1] ?? m[2] ?? '';
-      if (!pages.has(name)) report(src, m.index, `"${m[0]}": no page or view is called ${name} (have: ${[...pages].join(', ')})`);
+      if (!pages.has(name))
+        report(src, m.index, `"${m[0]}": no page or view is called ${name} (have: ${[...pages].join(', ')})`);
     }
     for (const b of terms.banned) {
       if (b.where !== 'all' && b.where !== src.kind) continue;

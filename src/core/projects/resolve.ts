@@ -37,7 +37,10 @@ export { projectKeyFor, type KeyFor } from './roll-up';
  * `ownKey`: the tab's own key that rolled it up into the project (the assignment's ownKey), so a later pass whose walk
  * is pending or unknown keeps it by that key only (EG-R61).
  */
-export type StickyMap = Map<number, { projectId: string; url: string; ruleKey?: string; index?: number; sig?: string; ownKey?: string }>;
+export type StickyMap = Map<
+  number,
+  { projectId: string; url: string; ruleKey?: string; index?: number; sig?: string; ownKey?: string }
+>;
 
 export interface ResolveInput {
   snap: Snapshot;
@@ -115,7 +118,10 @@ const urlOf = (t: TabSnap): string => (t.pendingUrl ? t.pendingUrl : t.url);
 function ruleSig(r: Program['rules'][number]): string {
   const j = JSON.stringify([r.rule.match, r.rule.extract, r.rule.actions]);
   let h = 0x811c9dc5;
-  for (let i = 0; i < j.length; i++) { h ^= j.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  for (let i = 0; i < j.length; i++) {
+    h ^= j.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
   return `${h.toString(16)}-${j.length}`;
 }
 
@@ -147,16 +153,22 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
   const live = new Set(snap.tabs.map((t) => t.id));
   const defOf = new Map((program.projects ?? []).map((d) => [d.recipeId, d]));
   // The own-group test of each project with manual entries, built once per pass (its title is rendered once, not per tab).
-  const ownGroupOf = new Map(input.projects.filter((p) => p.manual.length > 0).map((p) => [p, manualOwnGroup(defOf, p, input.projects)]));
-  const entries = input.projects.flatMap((p) => p.manual.flatMap((m, index) => {
-    const url = norm(m.url);
-    return url === undefined ? [] : [{ p, index, tabId: m.tabId, url }];
-  }));
+  const ownGroupOf = new Map(
+    input.projects.filter((p) => p.manual.length > 0).map((p) => [p, manualOwnGroup(defOf, p, input.projects)]),
+  );
+  const entries = input.projects.flatMap((p) =>
+    p.manual.flatMap((m, index) => {
+      const url = norm(m.url);
+      return url === undefined ? [] : [{ p, index, tabId: m.tabId, url }];
+    }),
+  );
   const groupTitle = new Map(snap.groups.map((g) => [g.id, g.title]));
   const inOwnGroup = (p: Project, t: TabSnap): boolean => ownGroupOf.get(p)!(groupTitle.get(t.groupId));
   const tabById = new Map(tabs.map((x) => [x.t.id, x]));
   const rebound: ResolveResult['rebound'] = [];
-  const claim = (p: Project, t: TabSnap): void => { assignments.set(t.id, { projectId: p.id, key: p.key, via: 'manual', index: -1 }); };
+  const claim = (p: Project, t: TabSnap): void => {
+    assignments.set(t.id, { projectId: p.id, key: p.key, via: 'manual', index: -1 });
+  };
   // Own tabs first; then each entry whose own tab is gone takes one tab in its group (so two entries at one URL take
   // two restored tabs); then every further copy in the group.
   for (const { p, tabId, url } of entries) {
@@ -167,7 +179,9 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
   for (const { p, index, tabId, url } of entries) {
     if (hasOwnTab(tabId, live)) continue;
     // A held tab (another entry's own tab, on another page for now) stays a member through the next loop.
-    const next = tabs.find(({ t, url: u }) => u === url && !assignments.has(t.id) && !held.has(t.id) && inOwnGroup(p, t));
+    const next = tabs.find(
+      ({ t, url: u }) => u === url && !assignments.has(t.id) && !held.has(t.id) && inOwnGroup(p, t),
+    );
     if (!next) continue;
     claim(p, next.t);
     rebound.push({ projectId: p.id, index, tabId: next.t.id });
@@ -190,11 +204,30 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
     return p;
   };
   const sigs = new Map(program.rules.map((r) => [r.key, ruleSig(r)]));
-  const join = (tabId: number, url: string, p: Project, c: Pick<Cand, 'ruleKey' | 'index'> & { own?: string }): void => {
+  const join = (
+    tabId: number,
+    url: string,
+    p: Project,
+    c: Pick<Cand, 'ruleKey' | 'index'> & { own?: string },
+  ): void => {
     const ownKey = c.own !== undefined && c.own !== p.key ? c.own : undefined;
-    assignments.set(tabId, { projectId: p.id, key: p.key, via: 'rule', ruleKey: c.ruleKey, index: c.index, ...(ownKey !== undefined && { ownKey }) });
+    assignments.set(tabId, {
+      projectId: p.id,
+      key: p.key,
+      via: 'rule',
+      ruleKey: c.ruleKey,
+      index: c.index,
+      ...(ownKey !== undefined && { ownKey }),
+    });
     const sig = sigs.get(c.ruleKey);
-    sticky.set(tabId, { projectId: p.id, url, ruleKey: c.ruleKey, index: c.index, ...(sig !== undefined && { sig }), ...(ownKey !== undefined && { ownKey }) });
+    sticky.set(tabId, {
+      projectId: p.id,
+      url,
+      ruleKey: c.ruleKey,
+      index: c.index,
+      ...(sig !== undefined && { sig }),
+      ...(ownKey !== undefined && { ownKey }),
+    });
   };
 
   /**
@@ -213,8 +246,17 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
   const rollUpHeld = new Map<number, number>();
   const roll = (t: TabSnap, c: ProjectCandidate, recipeId: string): Cand => {
     const w = input.rollUp?.walk;
-    const k = projectKeyFor(c, recipeId, { ...(w && { walk: (ref, via) => w(ref, via, t) }), ...(input.archived && { archived: input.archived }) });
-    const x: Cand = { ...c, key: k.key, own: c.key, roll: k.state, ...(k.summary !== undefined && { rootSummary: k.summary }) };
+    const k = projectKeyFor(c, recipeId, {
+      ...(w && { walk: (ref, via) => w(ref, via, t) }),
+      ...(input.archived && { archived: input.archived }),
+    });
+    const x: Cand = {
+      ...c,
+      key: k.key,
+      own: c.key,
+      roll: k.state,
+      ...(k.summary !== undefined && { rootSummary: k.summary }),
+    };
     if (waits(x)) for (const n of k.need ?? []) rollUpPending.add(n);
     return x;
   };
@@ -241,23 +283,49 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
       // from the project's key to an archived root (R47: it stays until the root is unarchived), or one of the
       // assigning rule whose root is pending or unknown when its own key is the one that rolled the tab in (the sticky
       // ownKey: R22, R36, R61); never another key of that rule. The fallback keeps that ownKey (R62).
-      const rolledToArchived = (c: Cand): boolean => c.roll === 'rolled' && (input.archived?.has(projectId(recipeOf.get(c.ruleKey)!, c.key)) ?? false);
-      const own = cands.find((c) => recipeOf.get(c.ruleKey) === sp.recipeId
-        && (c.key === sp.key || (c.own === sp.key && rolledToArchived(c))
-          || ((c.roll === 'pending' || c.roll === 'unknown') && c.ruleKey === s?.ruleKey && s.ownKey !== undefined && c.own === s.ownKey)));
-      const assigned = s?.ruleKey !== undefined ? program.rules.find((r) => r.key === s.ruleKey && r.recipeId === sp.recipeId) : undefined;
+      const rolledToArchived = (c: Cand): boolean =>
+        c.roll === 'rolled' && (input.archived?.has(projectId(recipeOf.get(c.ruleKey)!, c.key)) ?? false);
+      const own = cands.find(
+        (c) =>
+          recipeOf.get(c.ruleKey) === sp.recipeId &&
+          (c.key === sp.key ||
+            (c.own === sp.key && rolledToArchived(c)) ||
+            ((c.roll === 'pending' || c.roll === 'unknown') &&
+              c.ruleKey === s?.ruleKey &&
+              s.ownKey !== undefined &&
+              c.own === s.ownKey)),
+      );
+      const assigned =
+        s?.ruleKey !== undefined
+          ? program.rules.find((r) => r.key === s.ruleKey && r.recipeId === sp.recipeId)
+          : undefined;
       const changed = s?.sig !== undefined && (!assigned || s.sig !== sigs.get(assigned.key));
-      const fallback = assigned ?? program.rules.filter((r) => r.recipeId === sp.recipeId && r.rule.actions.some((a) => 'assignProject' in a)).at(-1);
-      const c = own ?? (!changed && fallback ? { ruleKey: fallback.key, index: fallback.index, ...(s?.ownKey !== undefined && { own: s.ownKey }) } : undefined);
+      const fallback =
+        assigned ??
+        program.rules
+          .filter((r) => r.recipeId === sp.recipeId && r.rule.actions.some((a) => 'assignProject' in a))
+          .at(-1);
+      const c =
+        own ??
+        (!changed && fallback
+          ? { ruleKey: fallback.key, index: fallback.index, ...(s?.ownKey !== undefined && { own: s.ownKey }) }
+          : undefined);
       if (c) {
         // Ranked before it: the candidates listed before its own, else those of its rule (other keys) and earlier
         // ones (the two agree because candidates come in rule-priority order and `index` is that priority). Cut at
         // the first one naming an archived project that would resolve (`archived`); pass over the others.
-        const ranked = (own ? cands.slice(0, cands.indexOf(own)) : cands.filter((x) => x.index <= c.index))
-          .filter((x) => recipeOf.get(x.ruleKey) !== undefined);
-        const isArchived = (x: Cand): boolean => input.archived?.has(projectId(recipeOf.get(x.ruleKey)!, x.key)) ?? false;
+        const ranked = (own ? cands.slice(0, cands.indexOf(own)) : cands.filter((x) => x.index <= c.index)).filter(
+          (x) => recipeOf.get(x.ruleKey) !== undefined,
+        );
+        const isArchived = (x: Cand): boolean =>
+          input.archived?.has(projectId(recipeOf.get(x.ruleKey)!, x.key)) ?? false;
         const cut = ranked.findIndex((x) => isArchived(x) && resolvable(x, url));
-        pending.push({ t, url, cands: (cut < 0 ? ranked : ranked.slice(0, cut)).filter((x) => !isArchived(x)), keep: { p: sp, c } });
+        pending.push({
+          t,
+          url,
+          cands: (cut < 0 ? ranked : ranked.slice(0, cut)).filter((x) => !isArchived(x)),
+          keep: { p: sp, c },
+        });
         continue;
       }
     }
@@ -313,7 +381,10 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
   /** Joins the first of `cands` that resolves (creates, exists, or has a confirmed own prefix); false when none does. */
   const settle = (t: TabSnap, url: string, cands: Cand[]): boolean => {
     for (const c of cands) {
-      if (c.create) { if (create(t, url, c)) return true; continue; }
+      if (c.create) {
+        if (create(t, url, c)) return true;
+        continue;
+      }
       const recipeId = recipeOf.get(c.ruleKey)!;
       const id = projectId(recipeId, c.key);
       if (excluded(id, url)) continue;
@@ -337,13 +408,18 @@ export function resolveProjects(input: ResolveInput): ResolveResult {
 }
 
 /** An issue's title forms, least to most specific: `#N`, `repo#N`, `owner/repo#N`. */
-const issueForms = (r: IssueRef): string[] => [`#${r.number}`, `${r.repo}#${r.number}`, `${r.owner}/${r.repo}#${r.number}`];
+const issueForms = (r: IssueRef): string[] => [
+  `#${r.number}`,
+  `${r.repo}#${r.number}`,
+  `${r.owner}/${r.repo}#${r.number}`,
+];
 
 /**
  * The base form of an issue title template (an index into issueForms): `owner/repo#N` (the key, so never escalated)
  * when it starts with `{owner}/{repo}#{num}`, `repo#N` when it starts with `{repo}#{num}`, else `#N`.
  */
-const baseForm = (template: string): number => (template.startsWith('{owner}/{repo}#{num}') ? 2 : template.startsWith('{repo}#{num}') ? 1 : 0);
+const baseForm = (template: string): number =>
+  template.startsWith('{owner}/{repo}#{num}') ? 2 : template.startsWith('{repo}#{num}') ? 1 : 0;
 
 /**
  * An issue project's title prefix: the base form of `def.title`, or the more specific `prefix` (issueTitlePrefixes)
@@ -400,7 +476,12 @@ export function issueTitlePrefixes(projects: Iterable<Project>): Map<string, str
 /** A project's values for its recipe's title and color templates: `{key}`, `{summary}`, (M4 T6) `{name}`, and an issue key's `{owner}`, `{repo}`, `{num}`. */
 function templateVars(p: Project): Record<string, string> {
   const r = parseIssueKey(p.key);
-  return { key: p.key, summary: p.summary ?? '', name: p.name ?? '', ...(r && { owner: r.owner, repo: r.repo, num: String(r.number) }) };
+  return {
+    key: p.key,
+    summary: p.summary ?? '',
+    name: p.name ?? '',
+    ...(r && { owner: r.owner, repo: r.repo, num: String(r.number) }),
+  };
 }
 
 /**
@@ -421,7 +502,11 @@ export function titleBelongsToProject(title: string, key: string, prefix?: strin
  * picks a GitHub issue project's title head, so it never takes a less specific `#N` group that may be another repo's.
  * Build it once per project and pass: the title is rendered here, not per call.
  */
-export function isOwnGroup(def: ProjectDef | undefined, p: Project, prefixes?: ReadonlyMap<string, string>): (title: string | undefined) => boolean {
+export function isOwnGroup(
+  def: ProjectDef | undefined,
+  p: Project,
+  prefixes?: ReadonlyMap<string, string>,
+): (title: string | undefined) => boolean {
   const own = def && projectGroupTitle(def, p, prefixes);
   const issue = parseIssueKey(p.key);
   const prefix = def && issue && prefixes ? issueHead(def, issue, prefixes.get(p.id)) : undefined;
@@ -435,14 +520,21 @@ export function isOwnGroup(def: ProjectDef | undefined, p: Project, prefixes?: R
  * project's group. It then takes its own title rendered with its summary or name (`#12 · A`: its group while it was the
  * only #12 open, unless another of them renders the same) or its `repo#N` / `owner/repo#N` forms.
  */
-function manualOwnGroup(defOf: ReadonlyMap<string, ProjectDef>, p: Project, projects: readonly Project[]): (title: string | undefined) => boolean {
+function manualOwnGroup(
+  defOf: ReadonlyMap<string, ProjectDef>,
+  p: Project,
+  projects: readonly Project[],
+): (title: string | undefined) => boolean {
   const def = defOf.get(p.recipeId);
   const r = parseIssueKey(p.key);
   const twins = r ? projects.filter((q) => q.id !== p.id && parseIssueKey(q.key)?.number === r.number) : [];
   if (twins.length === 0) return isOwnGroup(def, p);
   const strict = isOwnGroup(def, p, issueTitlePrefixes([p, ...twins]));
   const own = def && (p.summary || p.name) ? projectGroupTitle(def, p) : undefined;
-  const shared = twins.some((q) => { const d = defOf.get(q.recipeId); return d !== undefined && projectGroupTitle(d, q) === own; });
+  const shared = twins.some((q) => {
+    const d = defOf.get(q.recipeId);
+    return d !== undefined && projectGroupTitle(d, q) === own;
+  });
   return (title) => strict(title) || (own !== undefined && !shared && title === own);
 }
 
@@ -460,7 +552,11 @@ export function hasOwnTab(tabId: number | undefined, live: ReadonlySet<number>):
  * The planner override (PlanContext.overrides, M3-R39) for each assigned tab: its project's group. A project with no
  * def (its recipe is gone) or an assignment to an unknown project gets no target.
  */
-export function projectTargets(assignments: Map<number, ProjectAssignment>, projects: Project[], defs: ProjectDef[]): Map<number, GroupTarget> {
+export function projectTargets(
+  assignments: Map<number, ProjectAssignment>,
+  projects: Project[],
+  defs: ProjectDef[],
+): Map<number, GroupTarget> {
   const byId = new Map(projects.map((p) => [p.id, p]));
   const defOf = new Map(defs.map((d) => [d.recipeId, d]));
   const out = new Map<number, GroupTarget>();
@@ -473,7 +569,11 @@ export function projectTargets(assignments: Map<number, ProjectAssignment>, proj
     const def = p && defOf.get(p.recipeId);
     if (!p || !def) continue;
     let named = titles.get(p);
-    if (!named) titles.set(p, (named = { title: projectGroupTitle(def, p, prefixes), titleMatches: isOwnGroup(def, p, prefixes) }));
+    if (!named)
+      titles.set(
+        p,
+        (named = { title: projectGroupTitle(def, p, prefixes), titleMatches: isOwnGroup(def, p, prefixes) }),
+      );
     const rendered = p.color ?? renderTemplate(def.color, templateVars(p));
     const valid = COLORS.has(rendered);
     const ruleId = a.ruleKey ?? `${p.recipeId}/project`;
@@ -481,9 +581,19 @@ export function projectTargets(assignments: Map<number, ProjectAssignment>, proj
     // stays) and has no place in the order pass (M4-R16).
     const manualOnly = def.join.length === 1 && def.join[0] === 'manual';
     out.set(tabId, {
-      key: ruleId, ruleId, index: a.index, ruleIndex: a.index, title: named.title,
-      color: (valid ? rendered : 'grey') as GroupColor, collapsed: false, sortGroups: 'creation', strict: !manualOnly, merge: false,
-      dryRun: false, anchors: [], titleMatches: named.titleMatches,
+      key: ruleId,
+      ruleId,
+      index: a.index,
+      ruleIndex: a.index,
+      title: named.title,
+      color: (valid ? rendered : 'grey') as GroupColor,
+      collapsed: false,
+      sortGroups: 'creation',
+      strict: !manualOnly,
+      merge: false,
+      dryRun: false,
+      anchors: [],
+      titleMatches: named.titleMatches,
       ...(manualOnly ? { unordered: true as const } : {}),
       ...(valid ? {} : { invalidColor: true as const }),
     });

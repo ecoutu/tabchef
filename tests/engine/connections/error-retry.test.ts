@@ -31,13 +31,28 @@ function rig(o: { period?: number } = {}) {
     clock = a.scheduledTime;
     const all = Object.keys(states).map(status);
     if (reemit === 'before') for (const s of all) await w.statusChanged(s);
-    if (reemit === 'during') refresh.mockImplementationOnce(async () => { for (const s of all) void w.statusChanged(s); });
+    if (reemit === 'during')
+      refresh.mockImplementationOnce(async () => {
+        for (const s of all) void w.statusChanged(s);
+      });
     await w.onAlarm(a.scheduledTime);
     return pending();
   };
   return {
-    worker, fire, status, pending, states, refresh, statesFn, periodMinutes,
-    alarms: alarms.alarms, create: alarms.create, clear: alarms.clear, get: alarms.get, session: session.data, sessionGet: session.get,
+    worker,
+    fire,
+    status,
+    pending,
+    states,
+    refresh,
+    statesFn,
+    periodMinutes,
+    alarms: alarms.alarms,
+    create: alarms.create,
+    clear: alarms.clear,
+    get: alarms.get,
+    session: session.data,
+    sessionGet: session.get,
   };
 }
 
@@ -48,17 +63,20 @@ describe('ErrorRetry', () => {
     expect(r.pending()).toBe(0.5);
   });
 
-  it.each(['before', 'during'] as const)('across worker restarts (statuses re-emitted %s the retry) it backs off 1, 2, 4 min, then stops: 4 retries per outage', async (reemit) => {
-    const r = rig();
-    await r.worker().statusChanged(r.status('github'));
-    const delays: (number | undefined)[] = [];
-    for (let i = 0; i < 4; i++) delays.push(await r.fire(r.worker(), reemit));
-    expect(delays).toEqual([1, 2, 4, undefined]);
-    const armed = r.create.mock.calls.length; // 'before': each start also re-arms the step whose event is on its way
-    for (const s of ['github', 'jira']) await r.worker().statusChanged(r.status(s)); // later wakes
-    expect(r.create).toHaveBeenCalledTimes(armed);
-    expect(r.refresh).toHaveBeenCalledTimes(4);
-  });
+  it.each(['before', 'during'] as const)(
+    'across worker restarts (statuses re-emitted %s the retry) it backs off 1, 2, 4 min, then stops: 4 retries per outage',
+    async (reemit) => {
+      const r = rig();
+      await r.worker().statusChanged(r.status('github'));
+      const delays: (number | undefined)[] = [];
+      for (let i = 0; i < 4; i++) delays.push(await r.fire(r.worker(), reemit));
+      expect(delays).toEqual([1, 2, 4, undefined]);
+      const armed = r.create.mock.calls.length; // 'before': each start also re-arms the step whose event is on its way
+      for (const s of ['github', 'jira']) await r.worker().statusChanged(r.status(s)); // later wakes
+      expect(r.create).toHaveBeenCalledTimes(armed);
+      expect(r.refresh).toHaveBeenCalledTimes(4);
+    },
+  );
 
   it('once the retries are used up, the same connection erring again (a new message) arms nothing until it recovers', async () => {
     const r = rig();
@@ -74,7 +92,9 @@ describe('ErrorRetry', () => {
     r.states.jira = 'error'; // e.g. failed in a listing; no tab asks it again
     await r.worker().statusChanged(r.status('github'));
     await r.worker().statusChanged(r.status('jira'));
-    r.refresh.mockImplementationOnce(async () => { r.states.github = 'ok'; });
+    r.refresh.mockImplementationOnce(async () => {
+      r.states.github = 'ok';
+    });
     for (let i = 0; i < 4; i++) await r.fire();
     expect(r.pending()).toBeUndefined(); // jira's retries are used up
     await r.worker().statusChanged(r.status('github')); // github ok: leaves the outage
@@ -107,7 +127,9 @@ describe('ErrorRetry', () => {
     const r = rig();
     await r.worker().statusChanged(r.status('github'));
     await r.fire();
-    r.refresh.mockImplementationOnce(async () => { r.states.github = 'ok'; });
+    r.refresh.mockImplementationOnce(async () => {
+      r.states.github = 'ok';
+    });
     expect(await r.fire(r.worker(), 'none')).toBeUndefined();
     expect(r.session).toEqual({});
     r.states.github = 'error';
@@ -272,7 +294,8 @@ describe('ErrorRetry', () => {
   it('other states (needs-reauth, rate-limited, not-configured) arm nothing: they wait for the user or their retryAt', async () => {
     const r = rig();
     const w = r.worker();
-    for (const state of ['needs-reauth', 'rate-limited', 'not-configured'] as const) await w.statusChanged({ id: 'github', state });
+    for (const state of ['needs-reauth', 'rate-limited', 'not-configured'] as const)
+      await w.statusChanged({ id: 'github', state });
     expect(r.create).not.toHaveBeenCalled();
   });
 });

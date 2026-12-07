@@ -21,10 +21,13 @@ async function reported(body: string): Promise<string[]> {
   document.body.innerHTML = body;
   const sent: PageFactsMessage[] = [];
   const w = startPageWatch({
-    doc: document, win: window,
+    doc: document,
+    win: window,
     send: async (m) => {
       if (m.type === 'page.facts') sent.push(structuredClone(m));
-      return m.type === 'watch.hello' ? ({ type: 'watch.config', needles, selectors: [] } satisfies WatchConfigMessage) : undefined;
+      return m.type === 'watch.hello'
+        ? ({ type: 'watch.config', needles, selectors: [] } satisfies WatchConfigMessage)
+        : undefined;
     },
   });
   await vi.advanceTimersByTimeAsync(0);
@@ -37,13 +40,32 @@ function meetClose(texts: string[]) {
   const c = defaultConfig();
   const cfg: Config = { ...c, recipes: c.recipes.map((r) => (r.id === 'finished' ? { ...r, enabled: true } : r)) };
   const tab: TabSnap = {
-    id: 1, windowId: 1, index: 0, url: MEET_URL, title: 'Meet', pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false,
+    id: 1,
+    windowId: 1,
+    index: 0,
+    url: MEET_URL,
+    title: 'Meet',
+    pinned: false,
+    groupId: -1,
+    incognito: false,
+    discarded: false,
+    active: false,
+    audible: false,
   };
-  return evaluateTab(compileProgram(cfg, builtinRecipes()).program, { tab, page: { texts, extracts: {}, formEdited: false } }, 0).close;
+  return evaluateTab(
+    compileProgram(cfg, builtinRecipes()).program,
+    { tab, page: { texts, extracts: {}, formEdited: false } },
+    0,
+  ).close;
 }
 
-beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; });
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.innerHTML = '';
+});
 
 describe('finished recipe: Meet "left the call" apostrophes', () => {
   it('straight apostrophe on the page: the default needle matches and meet-ended closes', async () => {

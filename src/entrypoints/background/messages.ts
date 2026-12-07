@@ -21,8 +21,24 @@ import type { TabEvents } from './tab-events';
  * The toolbar badge, the UI request handler, the watch script's channel and the message listener. It builds the last
  * two entries of `late` (late.ts): `scheduleBadge` and `contentDeps`.
  */
-export function setupMessages(late: LateServices, deps: Core & SafetyAndCloses & Menu & Connections & Projects & TabEvents) {
-  const { store, getProgram, port, whyLog, recentlyClosed, session, warn, permissions, connectionInfo, pageFacts, reconciler, anchors } = deps;
+export function setupMessages(
+  late: LateServices,
+  deps: Core & SafetyAndCloses & Menu & Connections & Projects & TabEvents,
+) {
+  const {
+    store,
+    getProgram,
+    port,
+    whyLog,
+    recentlyClosed,
+    session,
+    warn,
+    permissions,
+    connectionInfo,
+    pageFacts,
+    reconciler,
+    anchors,
+  } = deps;
   const { askController, safety, closeExecutor, refreshActiveMenu } = deps;
   const { connectionRequests, sources } = deps;
   const { refreshProjectMenu, openProjectCount, projects, projectSync, scheduleSources } = deps;
@@ -55,7 +71,9 @@ export function setupMessages(late: LateServices, deps: Core & SafetyAndCloses &
       projectCount: () => openProjectCount(),
       // #195: the done projects the Finished view lists, as of the last listing; the popup opening starts a new one.
       doneProjects: () => projects.doneProjects(),
-      refreshDone: () => { projects.cards().catch(warn('done projects')); },
+      refreshDone: () => {
+        projects.cards().catch(warn('done projects'));
+      },
       closes: {
         ready: closeExecutor.ready,
         suggestions: () => closeExecutor.suggestions(),
@@ -67,9 +85,21 @@ export function setupMessages(late: LateServices, deps: Core & SafetyAndCloses &
       resolvePending: (n: number, e: number, c: 'switch' | 'keep') => askController.resolvePending(n, e, c),
     },
   };
-  const scheduleBadge = createDebounce(() => { refreshBadge(badgeDeps).catch(warn('badge refresh')); }, 500, 2000);
+  const scheduleBadge = createDebounce(
+    () => {
+      refreshBadge(badgeDeps).catch(warn('badge refresh'));
+    },
+    500,
+    2000,
+  );
   late.scheduleBadge = scheduleBadge;
-  for (const ev of [browser.tabs.onCreated, browser.tabs.onRemoved, browser.tabs.onUpdated, browser.tabs.onReplaced, browser.tabs.onAttached]) {
+  for (const ev of [
+    browser.tabs.onCreated,
+    browser.tabs.onRemoved,
+    browser.tabs.onUpdated,
+    browser.tabs.onReplaced,
+    browser.tabs.onAttached,
+  ]) {
     ev.addListener(scheduleBadge);
   }
   // Finished suggestions and done projects (#195) are counted in the badge: recount when CloseExecutor or ProjectService
@@ -77,7 +107,10 @@ export function setupMessages(late: LateServices, deps: Core & SafetyAndCloses &
   // stored projects schedules a project sync (a no-op while it is off) and refreshes the "Add to project" submenu.
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === 'session' && (CLOSE_SUGGESTIONS_KEY in changes || DONE_PROJECTS_KEY in changes)) scheduleBadge();
-    if (area === 'local' && PROJECTS_KEY in changes) { projectSync.schedule(); refreshProjectMenu(); }
+    if (area === 'local' && PROJECTS_KEY in changes) {
+      projectSync.schedule();
+      refreshProjectMenu();
+    }
   });
   scheduleBadge();
   const handleRequest = createHandler({
@@ -87,10 +120,20 @@ export function setupMessages(late: LateServices, deps: Core & SafetyAndCloses &
     store,
     // Lock changes from the popup also update the menu's Lock / Unlock title.
     safety: {
-      pause: (d) => safety.pause(d), resume: () => safety.resume(), isPaused: () => safety.isPaused(),
-      isLocked: (id) => safety.isLocked(id), lockedTabIds: () => safety.lockedTabIds(), undo: (id) => safety.undo(id),
-      lock: (id) => { safety.lock(id); refreshActiveMenu(); },
-      unlock: (id) => { safety.unlock(id); refreshActiveMenu(); },
+      pause: (d) => safety.pause(d),
+      resume: () => safety.resume(),
+      isPaused: () => safety.isPaused(),
+      isLocked: (id) => safety.isLocked(id),
+      lockedTabIds: () => safety.lockedTabIds(),
+      undo: (id) => safety.undo(id),
+      lock: (id) => {
+        safety.lock(id);
+        refreshActiveMenu();
+      },
+      unlock: (id) => {
+        safety.unlock(id);
+        refreshActiveMenu();
+      },
     },
     recentlyClosed,
     whyLog,
@@ -99,7 +142,9 @@ export function setupMessages(late: LateServices, deps: Core & SafetyAndCloses &
     // view.close's fire-time protection (M3-R76 / M3-R78): unsaved form edits, besides pinned / locked / anchor.
     isFormEdited: (id) => safety.isFormEdited(id),
     // M3: dupes.close* / view.close decide on loaded locks, anchors and page facts (form edits), never on empty sets.
-    beforeClose: async () => { await Promise.all([safety.ready, anchors.ready, pageFacts.ready]); },
+    beforeClose: async () => {
+      await Promise.all([safety.ready, anchors.ready, pageFacts.ready]);
+    },
     // preview.change (M2 T13): read-only views of the engine (Program, planner state, page facts); nothing is applied.
     preview: {
       builtins: builtinRecipes(),
@@ -132,26 +177,34 @@ export function setupMessages(late: LateServices, deps: Core & SafetyAndCloses &
     schedule: (r) => reconciler.schedule(r),
     // New page facts can change list views (pageText showInView), hence the badge (R60).
     // New page facts can also be a source's page fallback (M3 T11).
-    onFacts: (id) => { void closeExecutor.onFacts(id); scheduleBadge(); scheduleSources(); },
-    onCloseChoice: (id, choice) => { void closeExecutor.onCloseChoice(id, choice); },
+    onFacts: (id) => {
+      void closeExecutor.onFacts(id);
+      scheduleBadge();
+      scheduleSources();
+    },
+    onCloseChoice: (id, choice) => {
+      void closeExecutor.onCloseChoice(id, choice);
+    },
   };
   late.contentDeps = contentDeps;
   const handleContent = createContentHandler(contentDeps);
   // UI requests (popup / options), banner choices (content script in the duplicate tab) and the watch script.
-  browser.runtime.onMessage.addListener(createOnMessage({
-    runtimeId: browser.runtime.id,
-    handleRequest,
-    handleContent,
-    handleBanner: (msg, sender) => {
-      if (!isBannerChoiceMessage(msg) && !isUndoChoiceMessage(msg)) return false;
-      const tabId = sender.tab?.id;
-      if (tabId === undefined) return true;
-      if (isBannerChoiceMessage(msg)) {
-        askController.handleChoice(tabId, msg.existingTabId, msg.choice).catch(warn('banner choice'));
-      } else {
-        safety.undo(msg.entryId).catch(warn('undo'));
-      }
-      return true;
-    },
-  }));
+  browser.runtime.onMessage.addListener(
+    createOnMessage({
+      runtimeId: browser.runtime.id,
+      handleRequest,
+      handleContent,
+      handleBanner: (msg, sender) => {
+        if (!isBannerChoiceMessage(msg) && !isUndoChoiceMessage(msg)) return false;
+        const tabId = sender.tab?.id;
+        if (tabId === undefined) return true;
+        if (isBannerChoiceMessage(msg)) {
+          askController.handleChoice(tabId, msg.existingTabId, msg.choice).catch(warn('banner choice'));
+        } else {
+          safety.undo(msg.entryId).catch(warn('undo'));
+        }
+        return true;
+      },
+    }),
+  );
 }

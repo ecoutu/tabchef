@@ -11,16 +11,19 @@ const IMAGES = 'docs/store/images';
 const TILES = ['promo-small-440x280.png', 'promo-marquee-1400x560.png'];
 const captions = JSON.parse(readFileSync(join(ROOT, 'store/captions.json'), 'utf8')) as Captions;
 const rendered = [...captions.screenshots.map((s) => s.file), ...TILES];
-const docs = execFileSync('git', ['ls-files', '-z', '--', '*.md'], { cwd: ROOT, encoding: 'utf8' }).split('\0')
+const docs = execFileSync('git', ['ls-files', '-z', '--', '*.md'], { cwd: ROOT, encoding: 'utf8' })
+  .split('\0')
   .filter((f) => f !== '' && !f.startsWith('docs/superpowers/') && f !== 'CHANGELOG.md');
 
 describe('store images', () => {
   it('holds exactly the images store:assets renders', () => {
-    const onDisk = readdirSync(join(ROOT, IMAGES)).filter((f) => f.endsWith('.png')).sort();
+    const onDisk = readdirSync(join(ROOT, IMAGES))
+      .filter((f) => f.endsWith('.png'))
+      .sort();
     expect(onDisk).toEqual([...rendered].sort());
   });
 
-  it('are all in the listing\'s Graphic assets table, screenshots in caption order', () => {
+  it("are all in the listing's Graphic assets table, screenshots in caption order", () => {
     const listing = readFileSync(join(ROOT, 'docs/store/listing.md'), 'utf8');
     const named = [...listing.matchAll(new RegExp(`\`${IMAGES}/([\\w.-]+\\.png)\``, 'g'))].map((m) => m[1]);
     expect(named).toEqual(rendered);

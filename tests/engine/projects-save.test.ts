@@ -25,24 +25,59 @@ function program(over: Partial<Config> = {}): Program {
   return p;
 }
 const tab = (id: number, url: string, o: Partial<TabSnap> = {}) => ({
-  id, windowId: 1, url, title: `T ${url}`, pinned: false, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: `T ${url}`,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 const memoryArea = () => {
   const data = new Map<string, unknown>();
   return {
     data,
-    get: vi.fn(async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]))),
-    set: vi.fn(async (items: Record<string, unknown>) => { for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v)); }),
+    get: vi.fn(async (k: string | string[]) =>
+      Object.fromEntries(
+        (Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]),
+      ),
+    ),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v));
+    }),
   };
 };
 const memorySession = () => {
   const data = new Map<string, unknown>();
-  return { data, get: async (k: string) => structuredClone(data.get(k)), set: async (k: string, v: unknown) => { data.set(k, structuredClone(v)); } };
+  return {
+    data,
+    get: async (k: string) => structuredClone(data.get(k)),
+    set: async (k: string, v: unknown) => {
+      data.set(k, structuredClone(v));
+    },
+  };
 };
 
-function harness(o: { program?: Program; port?: FakeBrowserPort; local?: ReturnType<typeof memoryArea>; session?: ReturnType<typeof memorySession>; clock?: { now: number } } = {}) {
+function harness(
+  o: {
+    program?: Program;
+    port?: FakeBrowserPort;
+    local?: ReturnType<typeof memoryArea>;
+    session?: ReturnType<typeof memorySession>;
+    clock?: { now: number };
+  } = {},
+) {
   const p = o.program ?? program();
-  const f = o.port ?? (() => { const x = new FakeBrowserPort(); x.addWindow(1, { focused: true }); return x; })();
+  const f =
+    o.port ??
+    (() => {
+      const x = new FakeBrowserPort();
+      x.addWindow(1, { focused: true });
+      return x;
+    })();
   const local = o.local ?? memoryArea();
   const clock = o.clock ?? { now: NOW };
   const formEdited = new Set<number>();
@@ -52,20 +87,40 @@ function harness(o: { program?: Program; port?: FakeBrowserPort; local?: ReturnT
   const schedule = vi.fn();
   const toast = vi.fn();
   const sources = {
-    factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(),
-    hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }), queueHierarchy: async () => true,
+    factsFor: () => undefined,
+    issues: async () => new Map(),
+    linkedFor: async () => new Map(),
+    jiraSite: async () => undefined,
+    githubIssues: async () => new Map(),
+    hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }),
+    queueHierarchy: async () => true,
   };
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
   let r: Reconciler;
   const svc = new ProjectService({
-    store, port: f, getProgram: async () => p, sources, facts: { get: () => undefined }, log: { add: (e) => logs.push(e) },
-    recentlyClosed: { add: (e) => { closed.push(e); return `rc${closed.length}`; } },
+    store,
+    port: f,
+    getProgram: async () => p,
+    sources,
+    facts: { get: () => undefined },
+    log: { add: (e) => logs.push(e) },
+    recentlyClosed: {
+      add: (e) => {
+        closed.push(e);
+        return `rc${closed.length}`;
+      },
+    },
     safety: { isProtected: (t) => t.pinned || formEdited.has(t.id) },
-    state: () => r.liveState(), schedule, toast, now: () => clock.now, ...(o.session && { session: o.session }),
+    state: () => r.liveState(),
+    schedule,
+    toast,
+    now: () => clock.now,
+    ...(o.session && { session: o.session }),
     recipeName: async (id) => builtinRecipes()[id]?.name,
   });
   r = new Reconciler(f, async () => p, { projects: svc, now: () => clock.now, log: { add: (e) => logs.push(e) } });
-  const groupOf = (id: number) => f.state.groups.find((g) => g.id === f.state.tabs.find((t) => t.id === id)?.groupId)?.title;
+  const groupOf = (id: number) =>
+    f.state.groups.find((g) => g.id === f.state.tabs.find((t) => t.id === id)?.groupId)?.title;
   const stored = async (id: string) => (await store.list()).find((x) => x.id === id);
   return { f, local, clock, formEdited, closed, logs, store, schedule, toast, svc, r, groupOf, stored };
 }
@@ -73,13 +128,19 @@ function harness(o: { program?: Program; port?: FakeBrowserPort; local?: ReturnT
 /** A Manual project "Taxes" holding tabs 1 (A), 2 (B), 3 (C) of window 1, grouped. */
 async function taxes(h: ReturnType<typeof harness>, urls = [A, B, C], windowId = 1): Promise<string> {
   urls.forEach((u, i) => h.f.addTab(tab(i + 1, u, { windowId })));
-  const id = await h.svc.create(MANUAL, 'Taxes', urls.map((_, i) => i + 1));
+  const id = await h.svc.create(
+    MANUAL,
+    'Taxes',
+    urls.map((_, i) => i + 1),
+  );
   await h.r.flush();
   return id;
 }
 
 describe('ProjectService.closeAndSave', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('of 3 tabs, one form-edited: closes 2, saves all 3 in tab-bar order with their group, keeps the project', async () => {
     const h = harness();
@@ -91,12 +152,20 @@ describe('ProjectService.closeAndSave', () => {
     expect(h.f.state.tabs.map((t) => t.id)).toEqual([2]); // the protected tab stays open…
     const p = await h.stored(id);
     expect(p?.saved).toEqual({
-      at: NOW + 5, closed: true,
-      tabs: [{ url: A, title: `T ${A}`, group: 'Taxes' }, { url: B, title: `T ${B}`, group: 'Taxes' }, { url: C, title: `T ${C}`, group: 'Taxes' }],
+      at: NOW + 5,
+      closed: true,
+      tabs: [
+        { url: A, title: `T ${A}`, group: 'Taxes' },
+        { url: B, title: `T ${B}`, group: 'Taxes' },
+        { url: C, title: `T ${C}`, group: 'Taxes' },
+      ],
     }); // …and stays in `saved`
     expect(p).toMatchObject({ keep: true, updatedAt: NOW + 5 });
     expect(p).not.toHaveProperty('closedAt'); // a tab remains: still open
-    expect(h.closed.map((c) => [c.url, c.reason])).toEqual([[A, 'project-closed'], [C, 'project-closed']]);
+    expect(h.closed.map((c) => [c.url, c.reason])).toEqual([
+      [A, 'project-closed'],
+      [C, 'project-closed'],
+    ]);
   });
 
   it('the protected tab it left open, later closed by hand, never shrinks the saved list (until reopen)', async () => {
@@ -142,10 +211,13 @@ describe('ProjectService.closeAndSave', () => {
       return close(tabId);
     });
     await h.svc.closeAndSave(id);
-    expect(atFirstClose[0]).toMatchObject({ keep: true, saved: { closed: true, tabs: [{ url: A }, { url: B }, { url: C }] } });
+    expect(atFirstClose[0]).toMatchObject({
+      keep: true,
+      saved: { closed: true, tabs: [{ url: A }, { url: B }, { url: C }] },
+    });
   });
 
-  it("its undo toast names a Manual project by its name, not its key", async () => {
+  it('its undo toast names a Manual project by its name, not its key', async () => {
     const h = harness();
     const id = await taxes(h, [A, B]);
     h.f.addTab(tab(9, 'https://other.example/'));
@@ -159,7 +231,12 @@ describe('ProjectService.closeAndSave', () => {
     await h.svc.setKeep(id, false);
     expect((await h.stored(id))?.keep).toBeUndefined();
     await h.svc.closeAndSave(id);
-    expect(await h.stored(id)).toMatchObject({ keep: true, closedAt: NOW, closedIds: ['rc1'], saved: { tabs: [{ url: A }] } });
+    expect(await h.stored(id)).toMatchObject({
+      keep: true,
+      closedAt: NOW,
+      closedIds: ['rc1'],
+      saved: { tabs: [{ url: A }] },
+    });
   });
 
   it('an unknown project throws and closes nothing', async () => {
@@ -174,7 +251,12 @@ describe('ProjectService.closeAndSave', () => {
     const id = await taxes(h, [A, B]);
     h.f.addTab(tab(9, 'https://other.example/'));
     expect(await h.svc.closeAndSave(id)).toEqual({ closed: 2, skipped: 0, ids: ['rc1', 'rc2'] });
-    expect(await h.stored(id)).toMatchObject({ keep: true, closedAt: NOW, closedIds: ['rc1', 'rc2'], saved: { tabs: [{ url: A }, { url: B }] } });
+    expect(await h.stored(id)).toMatchObject({
+      keep: true,
+      closedAt: NOW,
+      closedIds: ['rc1', 'rc2'],
+      saved: { tabs: [{ url: A }, { url: B }] },
+    });
     expect(await h.svc.cards()).toEqual([]);
     for (const rc of ['rc1', 'rc2']) await h.svc.onUndo(rc);
     expect(await h.stored(id)).not.toHaveProperty('closedAt');
@@ -292,7 +374,9 @@ describe('ProjectService.closeAndSave', () => {
 });
 
 describe('ProjectService.reopen', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('opens the 2 closed tabs and adopts the one still open (no duplicate); all three are in the project again', async () => {
     const h = harness();
@@ -302,7 +386,10 @@ describe('ProjectService.reopen', () => {
     h.clock.now = NOW + 9;
     const create = vi.spyOn(h.f, 'createTab');
     expect(await h.svc.reopen(id)).toEqual({ opened: 2 });
-    expect(create.mock.calls.map(([c]) => c)).toEqual([{ url: A, windowId: 1, active: false }, { url: C, windowId: 1, active: false }]);
+    expect(create.mock.calls.map(([c]) => c)).toEqual([
+      { url: A, windowId: 1, active: false },
+      { url: C, windowId: 1, active: false },
+    ]);
     expect(h.f.state.tabs.map((t) => t.url)).toEqual([B, A, C]);
     await h.r.flush();
     expect(h.f.state.tabs.map((t) => h.groupOf(t.id))).toEqual(['Taxes', 'Taxes', 'Taxes']);
@@ -396,9 +483,16 @@ describe('ProjectService.reopen', () => {
     });
     expect(await h.svc.reopen(id)).toEqual({ opened: 3 });
     expect(calls).toEqual([1, undefined, 1, undefined, 1, undefined]);
-    expect(h.f.state.tabs.filter((t) => t.windowId === 2).map((t) => t.url)).toEqual(['https://other.example/', A, B, C]);
+    expect(h.f.state.tabs.filter((t) => t.windowId === 2).map((t) => t.url)).toEqual([
+      'https://other.example/',
+      A,
+      B,
+      C,
+    ]);
     const reopened = new Set(h.f.state.tabs.filter((t) => t.id !== 9).map((t) => t.id));
-    expect((await h.stored(id))?.manual.filter((m) => reopened.has(m.tabId!)).map((m) => m.windowId)).toEqual([2, 2, 2]);
+    expect((await h.stored(id))?.manual.filter((m) => reopened.has(m.tabId!)).map((m) => m.windowId)).toEqual([
+      2, 2, 2,
+    ]);
   });
 
   it('every saved tab refused: nothing opens and each one is counted once', async () => {
@@ -420,7 +514,8 @@ describe('ProjectService.reopen', () => {
     await h.store.put(p);
     const create = h.f.createTab.bind(h.f);
     vi.spyOn(h.f, 'createTab').mockImplementation(async (o) => {
-      if (o.url.startsWith('javascript:')) throw new Error('JavaScript URLs are not allowed in API based extension navigations.');
+      if (o.url.startsWith('javascript:'))
+        throw new Error('JavaScript URLs are not allowed in API based extension navigations.');
       return create(o);
     });
     expect(await h.svc.reopen(id)).toEqual({ opened: 3, failed: 1 });
@@ -429,7 +524,9 @@ describe('ProjectService.reopen', () => {
 });
 
 describe('kept projects (Review Focus 5)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it("a Manual project's tabs closed one by one by the user: never pruned, listed as saved with its last tab list", async () => {
     const local = memoryArea();
@@ -447,7 +544,14 @@ describe('kept projects (Review Focus 5)', () => {
     expect(p).toMatchObject({ keep: true, saved: { tabs: [{ url: A, title: `T ${A}`, group: 'Taxes' }] } }); // the last pass that saw tabs
     expect(p).not.toHaveProperty('closedAt');
     // The Project home still has it: no open tabs, its saved list.
-    expect(await h.svc.home(id)).toMatchObject({ id, title: 'Taxes', tabs: [], groups: [], keep: true, saved: { tabs: [{ url: A }] } });
+    expect(await h.svc.home(id)).toMatchObject({
+      id,
+      title: 'Taxes',
+      tabs: [],
+      groups: [],
+      keep: true,
+      saved: { tabs: [{ url: A }] },
+    });
     // More than PRUNE_AFTER_MS of browser running time, then a new worker's first pass (the prune).
     for (let t = 0; t <= PRUNE_AFTER_MS / (15 * MIN) + 8; t++) {
       clock.now += 15 * MIN;
@@ -460,8 +564,19 @@ describe('kept projects (Review Focus 5)', () => {
 
   it('a stored kept project closed for longer than PRUNE_AFTER_MS survives the startup prune; an unkept one does not', async () => {
     const local = memoryArea();
-    const base = { recipeId: MANUAL, createdAt: NOW, updatedAt: NOW, manual: [], excluded: [], linked: [], closedFor: PRUNE_AFTER_MS + MIN };
-    local.data.set(PROJECTS_KEY, [{ ...base, id: `${MANUAL}:kept`, key: 'kept', name: 'Kept', keep: true }, { ...base, id: `${MANUAL}:old`, key: 'old', name: 'Old' }]);
+    const base = {
+      recipeId: MANUAL,
+      createdAt: NOW,
+      updatedAt: NOW,
+      manual: [],
+      excluded: [],
+      linked: [],
+      closedFor: PRUNE_AFTER_MS + MIN,
+    };
+    local.data.set(PROJECTS_KEY, [
+      { ...base, id: `${MANUAL}:kept`, key: 'kept', name: 'Kept', keep: true },
+      { ...base, id: `${MANUAL}:old`, key: 'old', name: 'Old' },
+    ]);
     const h = harness({ local });
     h.f.addTab(tab(9, 'https://other.example/'));
     await h.r.flush();
@@ -479,7 +594,10 @@ describe('kept projects (Review Focus 5)', () => {
   it('the Project home of an open kept project carries keep and its saved list', async () => {
     const h = harness();
     const id = await taxes(h, [A]);
-    expect(await h.svc.home(id)).toMatchObject({ keep: true, saved: { at: NOW, tabs: [{ url: A, title: `T ${A}`, group: 'Taxes' }] } });
+    expect(await h.svc.home(id)).toMatchObject({
+      keep: true,
+      saved: { at: NOW, tabs: [{ url: A, title: `T ${A}`, group: 'Taxes' }] },
+    });
   });
 
   it('setKeep sets and clears keep and bumps updatedAt; an unknown project throws', async () => {
@@ -523,7 +641,9 @@ describe('kept projects (Review Focus 5)', () => {
 describe('updatedAt', () => {
   it('a stored project without updatedAt reads as its createdAt, with no write', async () => {
     const local = memoryArea();
-    local.data.set(PROJECTS_KEY, [{ id: `${MANUAL}:x`, recipeId: MANUAL, key: 'x', createdAt: 42, manual: [], excluded: [], linked: [] }]);
+    local.data.set(PROJECTS_KEY, [
+      { id: `${MANUAL}:x`, recipeId: MANUAL, key: 'x', createdAt: 42, manual: [], excluded: [], linked: [] },
+    ]);
     const store = new ProjectStore(local);
     expect((await store.list())[0]?.updatedAt).toBe(42);
     expect(local.set).not.toHaveBeenCalled();
@@ -541,14 +661,24 @@ describe('updatedAt', () => {
 });
 
 describe('global dry run (R48/R50): close-and-save and reopen are user actions, like closeGroup', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('they still save, close and reopen', async () => {
     const h = harness({ program: program({ dryRun: true }) });
     const id = await taxes(h, [A, B]);
     h.f.addTab(tab(9, 'https://other.example/'));
     expect(await h.svc.closeAndSave(id)).toEqual({ closed: 2, skipped: 0, ids: ['rc1', 'rc2'] });
-    expect(await h.stored(id)).toMatchObject({ keep: true, saved: { tabs: [{ url: A, title: `T ${A}` }, { url: B, title: `T ${B}` }] } });
+    expect(await h.stored(id)).toMatchObject({
+      keep: true,
+      saved: {
+        tabs: [
+          { url: A, title: `T ${A}` },
+          { url: B, title: `T ${B}` },
+        ],
+      },
+    });
     expect(await h.svc.reopen(id)).toEqual({ opened: 2 });
     expect(h.f.state.tabs.map((t) => t.url)).toEqual(['https://other.example/', A, B]);
     expect(h.f.state.groups).toEqual([]); // the dry-run reconciler groups nothing
@@ -557,7 +687,9 @@ describe('global dry run (R48/R50): close-and-save and reopen are user actions, 
 
 // M4 T8: save an existing Chrome group as a kept Manual project, without regrouping, retitling or recoloring it.
 describe('ProjectService.saveGroup / unmanagedGroups (M4 T8)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   /** Window 1: group 5 "Taxes" (blue) with tabs 1-2, one ungrouped tab 3. */
   function grouped(h: ReturnType<typeof harness>, title = 'Taxes', color: 'blue' | 'red' = 'blue') {
@@ -567,7 +699,8 @@ describe('ProjectService.saveGroup / unmanagedGroups (M4 T8)', () => {
     h.f.addTab(tab(3, C));
   }
   const groupsOf = (h: ReturnType<typeof harness>) => h.f.state.groups.map((g) => [g.id, g.title, g.color]);
-  const mutations = (h: ReturnType<typeof harness>) => h.f.calls.filter((c) => !['snapshot'].includes(c.method)).map((c) => c.method);
+  const mutations = (h: ReturnType<typeof harness>) =>
+    h.f.calls.filter((c) => !['snapshot'].includes(c.method)).map((c) => c.method);
 
   it('makes a kept Manual project of the group: its name, color and tabs; the group is left exactly as it was', async () => {
     const h = harness();
@@ -628,7 +761,12 @@ describe('ProjectService.saveGroup / unmanagedGroups (M4 T8)', () => {
     await h.r.flush();
     await h.r.flush();
     expect(groupsOf(h)).toEqual([[5, 'Taxes', 'blue']]);
-    expect(h.f.state.tabs.filter((t) => t.groupId === 5).map((t) => t.id).sort()).toEqual([1, 2, 4]);
+    expect(
+      h.f.state.tabs
+        .filter((t) => t.groupId === 5)
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual([1, 2, 4]);
   });
 
   it('a new tab Chrome puts into the saved group (a link opened from it, a tab dragged in) stays grouped across passes', async () => {
@@ -639,7 +777,12 @@ describe('ProjectService.saveGroup / unmanagedGroups (M4 T8)', () => {
     h.f.addTab(tab(4, 'https://d.example/', { groupId: 5, index: 2 }));
     await h.r.flush();
     await h.r.flush();
-    expect(h.f.state.tabs.filter((t) => t.groupId === 5).map((t) => t.id).sort()).toEqual([1, 2, 4]);
+    expect(
+      h.f.state.tabs
+        .filter((t) => t.groupId === 5)
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual([1, 2, 4]);
     expect(groupsOf(h)).toEqual([[5, 'Taxes', 'blue']]);
     expect((await h.stored(id))?.manual.map((m) => m.url).sort()).toEqual([A, B]); // not joined (that is slice 4.4)
   });
@@ -656,8 +799,16 @@ describe('ProjectService.saveGroup / unmanagedGroups (M4 T8)', () => {
   });
 
   it("a rule's group is Tabchef's: not offered by unmanagedGroups, and saveGroup refuses it in plain words", async () => {
-    const rules = [{ id: 'gh', name: 'GitHub', enabled: true, match: { url: 'gh.example/*' }, actions: [{ group: { title: 'GitHub', color: 'green' } }] }];
-    const h = harness({ program: program({ rules: (rules as unknown) as Config['rules'] }) });
+    const rules = [
+      {
+        id: 'gh',
+        name: 'GitHub',
+        enabled: true,
+        match: { url: 'gh.example/*' },
+        actions: [{ group: { title: 'GitHub', color: 'green' } }],
+      },
+    ];
+    const h = harness({ program: program({ rules: rules as unknown as Config['rules'] }) });
     grouped(h);
     h.f.addTab(tab(7, 'https://gh.example/a'));
     h.f.addTab(tab(8, 'https://gh.example/b'));
@@ -665,13 +816,17 @@ describe('ProjectService.saveGroup / unmanagedGroups (M4 T8)', () => {
     const gh = h.f.state.groups.find((g) => g.title === 'GitHub')!;
     expect(gh).toBeTruthy();
     expect((await h.svc.unmanagedGroups()).map((g) => g.title)).toEqual(['Taxes']);
-    await expect(h.svc.saveGroup(gh.id)).rejects.toThrow('This group is managed by a rule. Save one of your own groups.');
+    await expect(h.svc.saveGroup(gh.id)).rejects.toThrow(
+      'This group is managed by a rule. Save one of your own groups.',
+    );
     expect(await h.store.list()).toEqual([]);
   });
 
   it('refuses when the Manual recipe is off (M4-R10)', async () => {
     const base = defaultConfig();
-    const h = harness({ program: program({ recipes: base.recipes.map((r) => (r.id === MANUAL ? { ...r, enabled: false } : r)) }) });
+    const h = harness({
+      program: program({ recipes: base.recipes.map((r) => (r.id === MANUAL ? { ...r, enabled: false } : r)) }),
+    });
     grouped(h);
     await expect(h.svc.saveGroup(5)).rejects.toThrow(/turn on the recipe/);
     expect(await h.svc.unmanagedGroups()).toEqual([]);
@@ -703,15 +858,24 @@ describe('ProjectService.saveGroup / unmanagedGroups (M4 T8)', () => {
 
 // M4-R16: a Manual project's group has no position in the order pass; it stays where the user put it.
 describe('saved group order (M4-R16)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
-  const rule = (id: string, title: string, host: string) => ({
-    id, name: title, enabled: true, match: { url: `${host}.example/*` }, actions: [{ group: { title, color: 'green' as const } }],
+  beforeEach(() => {
+    fakeBrowser.reset();
   });
-  const cfg = () => program({ rules: ([rule('a', 'Alpha', 'alpha'), rule('b', 'Beta', 'beta')] as unknown) as Config['rules'] });
+  const rule = (id: string, title: string, host: string) => ({
+    id,
+    name: title,
+    enabled: true,
+    match: { url: `${host}.example/*` },
+    actions: [{ group: { title, color: 'green' as const } }],
+  });
+  const cfg = () =>
+    program({ rules: [rule('a', 'Alpha', 'alpha'), rule('b', 'Beta', 'beta')] as unknown as Config['rules'] });
   const ids = (h: ReturnType<typeof harness>) => h.f.state.tabs.sort((x, y) => x.index - y.index).map((t) => t.id);
   const savedUntouched = (h: ReturnType<typeof harness>, gid = 5) => {
     expect(h.f.calls.filter((c) => c.method === 'moveGroup' && c.args[0] === gid)).toEqual([]);
-    expect(h.f.calls.filter((c) => c.method === 'moveTabs' && (c.args[0] as number[]).some((t) => t === 1 || t === 2))).toEqual([]);
+    expect(
+      h.f.calls.filter((c) => c.method === 'moveTabs' && (c.args[0] as number[]).some((t) => t === 1 || t === 2)),
+    ).toEqual([]);
     expect(h.f.state.groups.find((g) => g.id === gid)).toMatchObject({ title: 'Taxes', color: 'blue' });
   };
 
@@ -723,7 +887,8 @@ describe('saved group order (M4-R16)', () => {
     h.f.addTab(tab(2, B, { groupId: 5 }));
     await h.svc.saveGroup(5);
     h.f.calls.length = 0;
-    await h.r.flush(); await h.r.flush();
+    await h.r.flush();
+    await h.r.flush();
     savedUntouched(h);
     expect(ids(h)).toEqual([9, 1, 2]);
   });
@@ -739,7 +904,8 @@ describe('saved group order (M4-R16)', () => {
     h.f.addTab(tab(8, 'https://beta.example/x', { groupId: 4 }));
     await h.svc.saveGroup(5);
     h.f.calls.length = 0;
-    await h.r.flush(); await h.r.flush();
+    await h.r.flush();
+    await h.r.flush();
     savedUntouched(h);
     expect(ids(h)).toEqual([7, 1, 2, 8]);
     expect(h.f.calls.filter((c) => c.method === 'moveGroup')).toEqual([]);
@@ -756,7 +922,8 @@ describe('saved group order (M4-R16)', () => {
     h.f.addTab(tab(7, 'https://alpha.example/x', { groupId: 3 }));
     await h.svc.saveGroup(5);
     h.f.calls.length = 0;
-    await h.r.flush(); await h.r.flush();
+    await h.r.flush();
+    await h.r.flush();
     savedUntouched(h);
     // Alpha has to pass the saved group to get ahead of Beta; the saved group is never named by an op.
     expect(ids(h)).toEqual([7, 8, 1, 2]);
@@ -773,7 +940,8 @@ describe('saved group order (M4-R16)', () => {
     h.f.addTab(tab(7, 'https://alpha.example/x', { groupId: 3 }));
     await h.svc.saveGroup(5);
     h.f.calls.length = 0;
-    await h.r.flush(); await h.r.flush();
+    await h.r.flush();
+    await h.r.flush();
     savedUntouched(h);
     expect(ids(h)).toEqual([1, 2, 7, 8]);
   });
@@ -790,14 +958,17 @@ describe('saved group order (M4-R16)', () => {
     h.f.addTab(tab(2, B, { groupId: 5 }));
     await h.svc.saveGroup(5);
     h.f.calls.length = 0;
-    await h.r.flush(); await h.r.flush();
+    await h.r.flush();
+    await h.r.flush();
     savedUntouched(h);
     expect(ids(h)).toEqual([7, 8, 9, 1, 2]);
   });
 });
 
 describe('M4-R21: the saved list of an open kept project', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   const X = 'https://x.example/';
   /** Puts `urls` as the stored saved list of `id` (as a synced copy from another device would). */
   async function setSaved(h: ReturnType<typeof harness>, id: string, urls: string[]): Promise<void> {
@@ -820,7 +991,7 @@ describe('M4-R21: the saved list of an open kept project', () => {
     expect((await h.stored(id))?.saved?.tabs.map((t) => t.url)).toEqual([A, X]);
   });
 
-  it("without storage.session, the first pass after a worker start only adds: a saved URL whose tab closed while the worker was down stays", async () => {
+  it('without storage.session, the first pass after a worker start only adds: a saved URL whose tab closed while the worker was down stays', async () => {
     const local = memoryArea();
     const h = harness({ local });
     const id = await taxes(h, [A, B]);
@@ -877,7 +1048,9 @@ describe('M4-R21: the saved list of an open kept project', () => {
 // synced URL never open here is dropped when an open tab shares its key. Once sync keeps such URLs (the I-1 fix), this
 // device's drop syncs back as a removal, and the device that has both open re-adds it: a sync loop.
 describe('M4-R21 refresh with saved URLs that share a dedupe key (M4-R41)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   const G1 = 'https://mail.google.com/mail/u/0/#inbox/AAA';
   const G2 = 'https://mail.google.com/mail/u/0/#inbox/BBB';
   async function setSaved(h: ReturnType<typeof harness>, id: string, urls: string[]): Promise<void> {
@@ -911,17 +1084,25 @@ describe('M4-R21 refresh with saved URLs that share a dedupe key (M4-R41)', () =
 // M4-R43: the M4-R21 dedupe-key claim takes the first unclaimed saved entry with the tab's dedupe key,
 // not one whose own URL was a member at the previous pass, so a synced URL never open here is replaced and lost.
 describe('M4-R43: the M4-R21 dedupe-key claim takes only an entry that was a member at the previous pass', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   const G1 = 'https://mail.google.com/mail/u/0/#inbox/AAA';
   const G2 = 'https://mail.google.com/mail/u/0/#inbox/BBB';
   const G3 = 'https://mail.google.com/mail/u/0/#inbox/CCC';
   const urls = async (h: ReturnType<typeof harness>, id: string) => (await h.stored(id))?.saved?.tabs.map((t) => t.url);
   async function setSaved(h: ReturnType<typeof harness>, id: string, list: string[], closed = false): Promise<void> {
     const p = (await h.stored(id))!;
-    p.saved = { tabs: list.map((url) => ({ url, title: `T ${url}`, group: 'Taxes' })), at: NOW, ...(closed && { closed: true }) };
+    p.saved = {
+      tabs: list.map((url) => ({ url, title: `T ${url}`, group: 'Taxes' })),
+      at: NOW,
+      ...(closed && { closed: true }),
+    };
     await h.store.put(p);
   }
-  const navigate = (h: ReturnType<typeof harness>, tabId: number, url: string) => { h.f.state.tabs.find((t) => t.id === tabId)!.url = url; };
+  const navigate = (h: ReturnType<typeof harness>, tabId: number, url: string) => {
+    h.f.state.tabs.find((t) => t.id === tabId)!.url = url;
+  };
 
   it("a navigation in a tab replaces that tab's own saved URL, never a synced thread of the same page not open here", async () => {
     const h = harness();
@@ -947,7 +1128,11 @@ describe('M4-R43: the M4-R21 dedupe-key claim takes only an entry that was a mem
     navigate(h, 2, G3);
     h.clock.now += MIN;
     await h.r.flush();
-    expect((await h.stored(id))?.saved?.tabs.map((t) => [t.url, t.group])).toEqual([[A, 'Taxes'], [G3, 'Taxes'], [G1, 'Taxes']]);
+    expect((await h.stored(id))?.saved?.tabs.map((t) => [t.url, t.group])).toEqual([
+      [A, 'Taxes'],
+      [G3, 'Taxes'],
+      [G1, 'Taxes'],
+    ]);
   });
 
   it('two open tabs at the same exact URL never replace a synced thread of the same page (no navigation at all)', async () => {
@@ -1023,14 +1208,20 @@ describe('M4-R43: the M4-R21 dedupe-key claim takes only an entry that was a mem
 // device, so a saved URL never open here (synced from another device, M4-R21; a fragment variant reopen skips,
 // M4-R43) left the list, and sync then removed it on every device.
 describe('M4-R44: Close and save keeps the saved URLs this device never had open', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   const X = 'https://x.example/';
   const G1 = 'https://mail.google.com/mail/u/0/#inbox/AAA';
   const G2 = 'https://mail.google.com/mail/u/0/#inbox/BBB';
   const urls = async (h: ReturnType<typeof harness>, id: string) => (await h.stored(id))?.saved?.tabs.map((t) => t.url);
   async function setSaved(h: ReturnType<typeof harness>, id: string, list: string[], closed = false): Promise<void> {
     const p = (await h.stored(id))!;
-    p.saved = { tabs: list.map((url) => ({ url, title: `T ${url}`, group: 'Taxes' })), at: NOW, ...(closed && { closed: true }) };
+    p.saved = {
+      tabs: list.map((url) => ({ url, title: `T ${url}`, group: 'Taxes' })),
+      at: NOW,
+      ...(closed && { closed: true }),
+    };
     await h.store.put(p);
   }
 
@@ -1098,8 +1289,13 @@ describe('M4-R44: Close and save keeps the saved URLs this device never had open
     h.clock.now += MIN;
     await h.svc.closeAndSave(id);
     expect((await h.stored(id))?.saved).toEqual({
-      at: NOW + MIN, closed: true,
-      tabs: [{ url: A, title: `T ${A}`, group: 'Taxes' }, { url: B, title: `T ${B}`, group: 'Taxes' }, { url: C, title: `T ${C}`, group: 'Taxes' }],
+      at: NOW + MIN,
+      closed: true,
+      tabs: [
+        { url: A, title: `T ${A}`, group: 'Taxes' },
+        { url: B, title: `T ${B}`, group: 'Taxes' },
+        { url: C, title: `T ${C}`, group: 'Taxes' },
+      ],
     });
   });
 
@@ -1144,12 +1340,15 @@ describe('M4-R44: Close and save keeps the saved URLs this device never had open
 
 /** Chrome restores `url` under a new id into the group it was in, titled Taxes (made on first use). */
 function restoreInto(h: ReturnType<typeof harness>, tabId: number, url: string): void {
-  if (!h.f.state.groups.some((g) => g.id === 70)) h.f.addGroup({ id: 70, windowId: 1, title: 'Taxes', color: 'grey', collapsed: false });
+  if (!h.f.state.groups.some((g) => g.id === 70))
+    h.f.addGroup({ id: 70, windowId: 1, title: 'Taxes', color: 'grey', collapsed: false });
   h.f.addTab(tab(tabId, url, { groupId: 70 }));
 }
 
 describe('M4-R21 with sync off: a kept project across a browser restart', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   const urls = async (h: ReturnType<typeof harness>, id: string) => (await h.stored(id))?.saved?.tabs.map((t) => t.url);
 
   /**
@@ -1211,7 +1410,9 @@ describe('M4-R21 with sync off: a kept project across a browser restart', () => 
 
 // M4-R51: Keep off → on must not cut a saved list to the open tabs.
 describe('M4-R51: keeping a project again keeps the saved tabs this device did not see close', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
   const urls = async (h: ReturnType<typeof harness>, id: string) => (await h.stored(id))?.saved?.tabs.map((t) => t.url);
   /** Taxes [A, B, C] kept and open; Chrome quits (no pass sees the tabs go), and only A comes back (restored into its group). */
   async function restartOneBack() {

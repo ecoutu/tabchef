@@ -7,8 +7,18 @@ import { builtinRecipes } from '../../../src/recipes/load';
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
 const tab = (over: Partial<TabSnap> = {}): TabSnap => ({
-  id: 1, windowId: 1, index: 0, url: 'https://github.com/acme/api/pull/7', title: 'Fix it by acme · Pull Request #7',
-  pinned: false, groupId: -1, incognito: false, discarded: false, active: false, audible: false, ...over,
+  id: 1,
+  windowId: 1,
+  index: 0,
+  url: 'https://github.com/acme/api/pull/7',
+  title: 'Fix it by acme · Pull Request #7',
+  pinned: false,
+  groupId: -1,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...over,
 });
 const facts = (over: Partial<TabFacts> = {}, t: Partial<TabSnap> = {}): TabFacts => ({ tab: tab(t), ...over });
 const ev = (c: Cond, f: TabFacts = facts(), now = NOW) => evalCond(c, f, now);
@@ -49,12 +59,21 @@ describe('evalCond: all / any / not truth tables', () => {
 
 describe('evalCond: captures', () => {
   it('merges url captures across all', () => {
-    expect(ev({ all: [{ url: 'github.com/:owner/:repo*' }, { title: '*Pull*' }] })).toEqual({ ok: true, captures: { owner: 'acme', repo: 'api' }, needsPage: false });
+    expect(ev({ all: [{ url: 'github.com/:owner/:repo*' }, { title: '*Pull*' }] })).toEqual({
+      ok: true,
+      captures: { owner: 'acme', repo: 'api' },
+      needsPage: false,
+    });
   });
   it('first match wins for any, and for url arrays', () => {
     const f = facts({}, { url: 'https://github.com/acme/api/issues/1' });
-    expect(ev({ any: [{ url: 'github.com/:org/*' }, { url: 'github.com/:owner/:repo/*' }] }, f).captures).toEqual({ org: 'acme' });
-    expect(ev({ url: ['gitlab.com/:x/*', 'github.com/:org/:repo/*', 'github.com/:owner/*'] }, f).captures).toEqual({ org: 'acme', repo: 'api' });
+    expect(ev({ any: [{ url: 'github.com/:org/*' }, { url: 'github.com/:owner/:repo/*' }] }, f).captures).toEqual({
+      org: 'acme',
+    });
+    expect(ev({ url: ['gitlab.com/:x/*', 'github.com/:org/:repo/*', 'github.com/:owner/*'] }, f).captures).toEqual({
+      org: 'acme',
+      repo: 'api',
+    });
   });
   it('a false all or a not yields no captures', () => {
     expect(ev({ all: [{ url: 'github.com/:owner/*' }, F] }).captures).toEqual({});
@@ -178,13 +197,17 @@ describe('evalCond: leaf conditions', () => {
   it('pageText: needs the page when absent; case-insensitive substring; any needle, any text', () => {
     expect(ev({ pageText: 'you left the meeting' })).toEqual({ ok: false, captures: {}, needsPage: true });
     const page = { texts: ['Header', 'You left the meeting'], extracts: {}, formEdited: false };
-    expect(ev({ pageText: 'you left the meeting' }, facts({ page }))).toEqual({ ok: true, captures: {}, needsPage: false });
+    expect(ev({ pageText: 'you left the meeting' }, facts({ page }))).toEqual({
+      ok: true,
+      captures: {},
+      needsPage: false,
+    });
     expect(ev({ pageText: ['nope', 'LEFT THE'] }, facts({ page })).ok).toBe(true);
     expect(ev({ pageText: ['nope', 'zzz'] }, facts({ page }))).toEqual({ ok: false, captures: {}, needsPage: false });
   });
   it('pageText: folds typographic quotes on both needle and text (R65)', () => {
     const curly = { texts: ['You’ve left the “call”'], extracts: {}, formEdited: false };
-    expect(ev({ pageText: "you've left the \"call\"" }, facts({ page: curly })).ok).toBe(true);
+    expect(ev({ pageText: 'you\'ve left the "call"' }, facts({ page: curly })).ok).toBe(true);
     const straight = { texts: ["You've left the call"], extracts: {}, formEdited: false };
     expect(ev({ pageText: 'you‘ve left the call' }, facts({ page: straight })).ok).toBe(true);
   });
@@ -235,14 +258,25 @@ describe('usesAge (M3-R5: gates the age.tick alarm)', () => {
   });
   it('false without one', () => {
     expect(usesAge(rule({ url: 'a.com/*' }))).toBe(false);
-    expect(usesAge(rule({ all: [{ title: 'age' }, { not: { pageText: 'age' } }, { opener: { group: 'G' } }] }))).toBe(false);
+    expect(usesAge(rule({ all: [{ title: 'age' }, { not: { pageText: 'age' } }, { opener: { group: 'G' } }] }))).toBe(
+      false,
+    );
     expect(usesAge(rule({ any: [] }))).toBe(false);
     expect(usesAge(rule({ field: { field: 'source.mergedAt', op: '<', value: '2026-01-01T00:00:00Z' } }))).toBe(false);
     expect(usesAge(rule({ field: { field: 'source.state', op: '==', value: 'merged' } }))).toBe(false);
   });
   it('true for a field comparison against {ago} (M3-R92: mergedAt crossing autoCloseAfter)', () => {
     expect(usesAge(rule({ field: { field: 'source.mergedAt', op: '<', value: { ago: '24h' } } }))).toBe(true);
-    expect(usesAge(rule({ all: [{ url: 'github.com/*' }, { not: { field: { field: 'source.mergedAt', op: '>', value: { ago: '{params.x}' } } } }] }))).toBe(true);
+    expect(
+      usesAge(
+        rule({
+          all: [
+            { url: 'github.com/*' },
+            { not: { field: { field: 'source.mergedAt', op: '>', value: { ago: '{params.x}' } } } },
+          ],
+        }),
+      ),
+    ).toBe(true);
   });
   it('the shipped merged-prs auto-close rule counts, so the age tick runs for it', () => {
     const merged = builtinRecipes()['merged-prs']!;
@@ -255,9 +289,11 @@ describe('usesAge (M3-R5: gates the age.tick alarm)', () => {
 describe('evalCond: field conditions (M3 T1, M3-R8/R9/R10)', () => {
   const HOUR = 60 * MIN;
   const KEY = 'gh/merged';
-  const withSource = (data: Record<string, unknown> | undefined): TabFacts => facts({ source: { [KEY]: data === undefined ? {} : { data } } });
-  const fld = (field: string, op: string, value: unknown): Cond => ({ field: { field, op, value } } as Cond);
-  const evs = (c: Cond, f: TabFacts, scope: Parameters<typeof evalCond>[3] = { ruleKey: KEY }) => evalCond(c, f, NOW, scope);
+  const withSource = (data: Record<string, unknown> | undefined): TabFacts =>
+    facts({ source: { [KEY]: data === undefined ? {} : { data } } });
+  const fld = (field: string, op: string, value: unknown): Cond => ({ field: { field, op, value } }) as Cond;
+  const evs = (c: Cond, f: TabFacts, scope: Parameters<typeof evalCond>[3] = { ruleKey: KEY }) =>
+    evalCond(c, f, NOW, scope);
   const iso = (ms: number) => new Date(ms).toISOString();
 
   it('{ago} compares numerically: mergedAt 25h ago is < 24h ago, 23h ago is not', () => {
@@ -266,25 +302,33 @@ describe('evalCond: field conditions (M3 T1, M3-R8/R9/R10)', () => {
     const r = evs(c, withSource({ mergedAt: iso(NOW - 23 * HOUR) }));
     expect(r.ok).toBe(false);
     expect(r.unknown).toBeUndefined();
-    expect(evs(fld('source.mergedAt', '>', { ago: '24h' }), withSource({ mergedAt: iso(NOW - 23 * HOUR) })).ok).toBe(true);
+    expect(evs(fld('source.mergedAt', '>', { ago: '24h' }), withSource({ mergedAt: iso(NOW - 23 * HOUR) })).ok).toBe(
+      true,
+    );
   });
   it('compares ISO strings with and without milliseconds correctly (M3-R9)', () => {
     // GitHub sends `…:00Z`; the threshold now-24h is `…:00.500Z` here. As strings `Z` > `.`, so a string compare
     // would call the earlier time later.
     const noMs = new Date(NOW - 24 * HOUR).toISOString().replace(/\.\d{3}Z$/, 'Z');
-    expect(evalCond(fld('source.mergedAt', '<', { ago: '24h' }), withSource({ mergedAt: noMs }), NOW + 500, { ruleKey: KEY }).ok).toBe(true);
+    expect(
+      evalCond(fld('source.mergedAt', '<', { ago: '24h' }), withSource({ mergedAt: noMs }), NOW + 500, { ruleKey: KEY })
+        .ok,
+    ).toBe(true);
   });
   it('a non-date value under {ago} is unknown', () => {
     const r = evs(fld('source.mergedAt', '<', { ago: '24h' }), withSource({ mergedAt: 'yesterday' }));
     expect(r).toMatchObject({ ok: false, unknown: true });
   });
-  it.each(['1', 'open 2', 'May 12', '2024', 'Release 2'])('a string Date.parse accepts but that is not an ISO date-time is unknown, also under not: %s', (v) => {
-    for (const op of ['<', '>']) {
-      const c = fld('source.title', op, { ago: '24h' });
-      expect(evs(c, withSource({ title: v }))).toMatchObject({ ok: false, unknown: true });
-      expect(evs({ not: c }, withSource({ title: v }))).toMatchObject({ ok: false, unknown: true });
-    }
-  });
+  it.each(['1', 'open 2', 'May 12', '2024', 'Release 2'])(
+    'a string Date.parse accepts but that is not an ISO date-time is unknown, also under not: %s',
+    (v) => {
+      for (const op of ['<', '>']) {
+        const c = fld('source.title', op, { ago: '24h' });
+        expect(evs(c, withSource({ title: v }))).toMatchObject({ ok: false, unknown: true });
+        expect(evs({ not: c }, withSource({ title: v }))).toMatchObject({ ok: false, unknown: true });
+      }
+    },
+  );
   it('ISO date-times with an offset or without seconds are dates', () => {
     expect(evs(fld('source.at', '<', { ago: '24h' }), withSource({ at: '2020-01-01T10:00+02:00' })).ok).toBe(true);
     expect(evs(fld('source.at', '<', { ago: '24h' }), withSource({ at: '2020-01-01T10:00:00.123456Z' })).ok).toBe(true);
@@ -293,12 +337,19 @@ describe('evalCond: field conditions (M3 T1, M3-R8/R9/R10)', () => {
     ['2024-05-01T12:00:00.000+0000', Date.UTC(2024, 4, 1, 12)],
     ['2024-05-01T12:00:00+0530', Date.UTC(2024, 4, 1, 6, 30)],
   ])('Jira-style offsets without a colon are dates: %s', (v, at) => {
-    const near = (ms: number) => evalCond(fld('source.at', ms > 0 ? '<' : '>', { ago: '1h' }), withSource({ at: v }), at + Math.abs(ms), { ruleKey: KEY });
+    const near = (ms: number) =>
+      evalCond(fld('source.at', ms > 0 ? '<' : '>', { ago: '1h' }), withSource({ at: v }), at + Math.abs(ms), {
+        ruleKey: KEY,
+      });
     // 61 min after `at`, the value is more than 1h ago (<); 59 min after, it is within the hour (>).
     expect(near(61 * MIN).ok).toBe(true);
     expect(near(-59 * MIN).ok).toBe(true);
-    expect(evalCond(fld('source.at', '<', { ago: '1h' }), withSource({ at: v }), at + 59 * MIN, { ruleKey: KEY })).toMatchObject({ ok: false });
-    expect(evalCond(fld('source.at', '<', { ago: '1h' }), withSource({ at: v }), at + 59 * MIN, { ruleKey: KEY }).unknown).toBeUndefined();
+    expect(
+      evalCond(fld('source.at', '<', { ago: '1h' }), withSource({ at: v }), at + 59 * MIN, { ruleKey: KEY }),
+    ).toMatchObject({ ok: false });
+    expect(
+      evalCond(fld('source.at', '<', { ago: '1h' }), withSource({ at: v }), at + 59 * MIN, { ruleKey: KEY }).unknown,
+    ).toBeUndefined();
   });
   it('a missing field, a missing source entry or no data is unknown, not false — and never negated', () => {
     for (const f of [withSource({ other: 1 }), withSource(undefined), facts()]) {
@@ -326,10 +377,15 @@ describe('evalCond: field conditions (M3 T1, M3-R8/R9/R10)', () => {
     expect(evs({ not: fld('source.n', '<', 2) }, f)).toMatchObject({ ok: false, unknown: true });
   });
   it('reads the source of its own rule key only', () => {
-    expect(evs(fld('source.state', '==', 'open'), withSource({ state: 'open' }), { ruleKey: 'other/rule' })).toMatchObject({ ok: false, unknown: true });
+    expect(
+      evs(fld('source.state', '==', 'open'), withSource({ state: 'open' }), { ruleKey: 'other/rule' }),
+    ).toMatchObject({ ok: false, unknown: true });
   });
   it('without a scope (or under opener) a field is unknown', () => {
-    expect(evalCond(fld('source.state', '==', 'open'), withSource({ state: 'open' }), NOW)).toMatchObject({ ok: false, unknown: true });
+    expect(evalCond(fld('source.state', '==', 'open'), withSource({ state: 'open' }), NOW)).toMatchObject({
+      ok: false,
+      unknown: true,
+    });
     const f: TabFacts = { ...withSource({ state: 'open' }), opener: tab({ id: 2 }) };
     expect(evs({ opener: fld('source.state', '==', 'open') }, f)).toMatchObject({ ok: false, unknown: true });
   });
@@ -339,7 +395,9 @@ describe('evalCond: field conditions (M3 T1, M3-R8/R9/R10)', () => {
     expect(evs(fld('extract.k', '==', '7'), f, { ruleKey: KEY, vars: {} })).toMatchObject({ ok: false, unknown: true });
     const r = evs(fld('extract.sel', '==', 'x'), f, { ruleKey: KEY, vars: {}, pageVars: new Set(['sel']) });
     expect(r).toMatchObject({ ok: false, needsPage: true });
-    expect(evs({ not: fld('extract.sel', '==', 'x') }, f, { ruleKey: KEY, vars: {}, pageVars: new Set(['sel']) })).toMatchObject({ ok: false, needsPage: true });
+    expect(
+      evs({ not: fld('extract.sel', '==', 'x') }, f, { ruleKey: KEY, vars: {}, pageVars: new Set(['sel']) }),
+    ).toMatchObject({ ok: false, needsPage: true });
   });
   it('project.<n> fields are unknown (no producer yet, M3-R11)', () => {
     expect(evs(fld('project.key', '==', 'ABC-1'), facts())).toMatchObject({ ok: false, unknown: true });

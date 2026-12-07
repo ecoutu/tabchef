@@ -8,12 +8,22 @@ const send = vi.fn();
 vi.mock('../../src/ui/send', () => ({ send: (r: unknown) => send(r) }));
 import PreviewDialog from '../../src/entrypoints/options/PreviewDialog.svelte';
 
-afterEach(() => { cleanup(); send.mockReset(); });
+afterEach(() => {
+  cleanup();
+  send.mockReset();
+});
 
 const result = (o: Partial<PreviewResult> = {}): PreviewResult => ({
-  moves: [{ tabId: 1, title: 'Example A', to: 'ex', ruleKey: 'user/ex' }, { tabId: 2, title: 'Example B', from: 'old', to: 'ex' }],
+  moves: [
+    { tabId: 1, title: 'Example A', to: 'ex', ruleKey: 'user/ex' },
+    { tabId: 2, title: 'Example B', from: 'old', to: 'ex' },
+  ],
   closes: [{ tabId: 3, title: 'Callback', ruleKey: 'finished/oauth-callback', afterMs: 3000 }],
-  groupsCreated: ['ex'], unchanged: 4, anchorsOpened: 0, dryRun: false, ...o,
+  groupsCreated: ['ex'],
+  unchanged: 4,
+  anchorsOpened: 0,
+  dryRun: false,
+  ...o,
 });
 const props = (r: PreviewResult) => ({ result: r, onApply: vi.fn(), onCancel: vi.fn() });
 
@@ -47,10 +57,15 @@ describe('PreviewDialog', () => {
   });
 
   it('labels dry-run entries "(dry run: logged only)" and leaves them out of the count (R30)', () => {
-    render(PreviewDialog, props(result({
-      moves: [{ tabId: 1, title: 'Trial', to: 'ex', dryRun: true }],
-      closes: [{ tabId: 3, title: 'Cb', ruleKey: 'user/cb', afterMs: 500, dryRun: true }],
-    })));
+    render(
+      PreviewDialog,
+      props(
+        result({
+          moves: [{ tabId: 1, title: 'Trial', to: 'ex', dryRun: true }],
+          closes: [{ tabId: 3, title: 'Cb', ruleKey: 'user/cb', afterMs: 500, dryRun: true }],
+        }),
+      ),
+    );
     expect(screen.getByText('0 tabs would move, 0 would close.')).toBeTruthy();
     expect(screen.getByText(/Trial/).textContent).toMatch(/\(dry run: logged only\)/);
     expect(screen.getByText(/Cb/).textContent).toMatch(/\(dry run: logged only\)/);

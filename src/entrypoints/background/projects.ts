@@ -17,16 +17,24 @@ export type Projects = ReturnType<typeof setupProjects>;
 export function setupMenu(deps: Core & SafetyAndCloses) {
   const { warn, safety } = deps;
   /** Runs a contextMenus call in its callback form: resolves, or rejects with runtime.lastError (a missing item). */
-  const menuCall = (call: (cb: () => void) => void) => new Promise<void>((resolve, reject) => {
-    call(() => { const e = browser.runtime.lastError; if (e) reject(new Error(e.message)); else resolve(); });
-  });
+  const menuCall = (call: (cb: () => void) => void) =>
+    new Promise<void>((resolve, reject) => {
+      call(() => {
+        const e = browser.runtime.lastError;
+        if (e) reject(new Error(e.message));
+        else resolve();
+      });
+    });
   const menuApi: MenuApi = {
     // Callbacks, not promises: before Chrome 123 (the manifest allows 116) update / remove / removeAll return none,
     // and ProjectMenu.repair's probe needs update to reject for a missing item.
     removeAll: () => menuCall((cb) => browser.contextMenus.removeAll(cb)),
     // Reading runtime.lastError marks it handled; log it (a duplicate id, an unknown parent) instead of dropping it.
     create: (p) => {
-      browser.contextMenus.create(p, () => { const e = browser.runtime.lastError; if (e) warn('menu item create')(e); });
+      browser.contextMenus.create(p, () => {
+        const e = browser.runtime.lastError;
+        if (e) warn('menu item create')(e);
+      });
     },
     update: (id, p) => menuCall((cb) => browser.contextMenus.update(id, p, cb)),
     remove: (id) => menuCall((cb) => browser.contextMenus.remove(id, cb)),
@@ -57,21 +65,45 @@ export function setupProjects(late: LateServices, deps: Core & SafetyAndCloses &
   // A sync or repair that re-creates items leaves them with the default titles and enabled state: refresh them for the
   // active tab. An unchanged list re-creates nothing.
   const refreshProjectMenu = () => {
-    late.projects.menuItems().then((ps) => projectMenu.sync(ps)).then((recreated) => { if (recreated) refreshActiveMenu(); }).catch(warn('project menu'));
+    late.projects
+      .menuItems()
+      .then((ps) => projectMenu.sync(ps))
+      .then((recreated) => {
+        if (recreated) refreshActiveMenu();
+      })
+      .catch(warn('project menu'));
   };
   // #220/#223: Chrome's stored copy of the menu can lose items. Every worker start probes them, whatever woke it (a tab
   // switch, a Lock click and a popup message run no pass), and re-creates them only if one is missing; a failed
   // rebuild is retried by the next sync. Not refreshProjectMenu: before this worker's first pass, menuItems lists only
   // kept projects.
-  projectMenu.repair().then((recreated) => { if (recreated) refreshActiveMenu(); }).catch(warn('context menu repair'));
+  projectMenu
+    .repair()
+    .then((recreated) => {
+      if (recreated) refreshActiveMenu();
+    })
+    .catch(warn('context menu repair'));
   /** Open projects as of the last pass: the Projects tab's count. */
   let openProjects = 0;
   const projects: ProjectService = new ProjectService({
-    store: new ProjectStore(localArea), port, getProgram, sources, facts: pageFacts, log: whyLog, recentlyClosed, safety, session,
+    store: new ProjectStore(localArea),
+    port,
+    getProgram,
+    sources,
+    facts: pageFacts,
+    log: whyLog,
+    recentlyClosed,
+    safety,
+    session,
     state: () => reconciler.liveState(),
     schedule: (r) => reconciler.schedule(r),
-    onProjectsChanged: (ps) => { openProjects = ps.length; refreshProjectMenu(); },
-    toast: (ids, text, focused) => { safety.toastGroup(ids, text, focused).catch(warn('undo toast')); },
+    onProjectsChanged: (ps) => {
+      openProjects = ps.length;
+      refreshProjectMenu();
+    },
+    toast: (ids, text, focused) => {
+      safety.toastGroup(ids, text, focused).catch(warn('undo toast'));
+    },
     // The Project home names the recipe a project comes from: a built-in's name, else a user recipe body's.
     recipeName: async (id) => {
       const r = (await store.get()).recipes.find((x) => x.id === id);
@@ -83,7 +115,9 @@ export function setupProjects(late: LateServices, deps: Core & SafetyAndCloses &
   // optional bookmarks permission granted (refresh: syncPermissions, in registerWorkerEvents). Stored-project changes
   // (storage.onChanged, in setupMessages) and bookmark changes are debounced into one sync.
   const projectSync = new ProjectSync({
-    projects, bookmarks: new ChromeBookmarkPort(), local: localArea,
+    projects,
+    bookmarks: new ChromeBookmarkPort(),
+    local: localArea,
     granted: () => port.hasPermission({ permissions: ['bookmarks'] }),
     warn: warn('project sync'),
   });

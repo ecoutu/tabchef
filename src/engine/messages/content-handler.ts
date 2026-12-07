@@ -1,7 +1,14 @@
 import type { Program } from '../../core/lang/types';
 import type { EarlyReport, PageFacts } from '../page-facts';
 import type { SafetyService } from '../safety';
-import { isCloseChoiceMessage, isWatchHello, pageFactsOf, type CloseChoiceMessage, type WatchConfigMessage, type WatchHelloMessage } from './content';
+import {
+  isCloseChoiceMessage,
+  isWatchHello,
+  pageFactsOf,
+  type CloseChoiceMessage,
+  type WatchConfigMessage,
+  type WatchHelloMessage,
+} from './content';
 import { isExtensionPage, type MessageSender } from './router';
 
 export interface ContentDeps {
@@ -9,7 +16,10 @@ export interface ContentDeps {
   /** e.g. `chrome-extension://<id>` */
   extensionOrigin: string;
   getProgram: () => Promise<Program>;
-  pageFacts: Pick<PageFacts, 'set' | 'onHello' | 'watchConfigFor' | 'isCurrentDocument' | 'isRetiredDocument' | 'buffer'>;
+  pageFacts: Pick<
+    PageFacts,
+    'set' | 'onHello' | 'watchConfigFor' | 'isCurrentDocument' | 'isRetiredDocument' | 'buffer'
+  >;
   safety: Pick<SafetyService, 'markFormEdited' | 'clearFormEdited'>;
   /** Reconciler.schedule. */
   schedule: (reason: string) => void;
@@ -32,12 +42,19 @@ function applyReport(d: Pick<ContentDeps, 'safety' | 'schedule' | 'onFacts'>, ta
  * PageFactsDeps.onAdopt: a document's early report (its hello or page.facts arrived before its commit) adopted by
  * that commit is applied as if it had been accepted then. PageFacts has already stored its facts.
  */
-export function adoptReport(d: Pick<ContentDeps, 'safety' | 'schedule' | 'onFacts'>, tabId: number, r: EarlyReport): void {
+export function adoptReport(
+  d: Pick<ContentDeps, 'safety' | 'schedule' | 'onFacts'>,
+  tabId: number,
+  r: EarlyReport,
+): void {
   applyReport(d, tabId, r);
 }
 
 /** A content script in a real tab's top frame: never an extension page (those use createHandler). */
-export function isTabContentScript(sender: MessageSender, d: Pick<ContentDeps, 'runtimeId' | 'extensionOrigin'>): boolean {
+export function isTabContentScript(
+  sender: MessageSender,
+  d: Pick<ContentDeps, 'runtimeId' | 'extensionOrigin'>,
+): boolean {
   if (sender.id !== d.runtimeId || typeof sender.tab?.id !== 'number') return false;
   if (sender.frameId !== undefined && sender.frameId !== 0) return false;
   return !isExtensionPage(sender, d);
@@ -48,7 +65,9 @@ export function isTabContentScript(sender: MessageSender, d: Pick<ContentDeps, '
  * `page.facts` stores the facts and re-plans. Also the protected-close banner's `banner.closeChoice` (D22). Returns
  * undefined for any other message.
  */
-export function createContentHandler(d: ContentDeps): (msg: unknown, sender: MessageSender) => Promise<unknown> | undefined {
+export function createContentHandler(
+  d: ContentDeps,
+): (msg: unknown, sender: MessageSender) => Promise<unknown> | undefined {
   const forbidden = { ok: false, error: 'forbidden' };
   /** The tab's current document (or none is known), and not one a commit retired. */
   const isCurrent = (tabId: number, documentId: string | undefined): boolean =>
@@ -81,7 +100,9 @@ export function createContentHandler(d: ContentDeps): (msg: unknown, sender: Mes
       } else {
         d.pageFacts.buffer(tabId, sender.documentId!, { formEdited: m.formEdited, url });
       }
-      return d.getProgram().then((p): WatchConfigMessage => ({ type: 'watch.config', ...d.pageFacts.watchConfigFor(url, p, sender.tab) }));
+      return d
+        .getProgram()
+        .then((p): WatchConfigMessage => ({ type: 'watch.config', ...d.pageFacts.watchConfigFor(url, p, sender.tab) }));
     }
     const m = pf!;
     const pageFacts = { texts: [...m.texts], extracts: { ...m.extracts }, formEdited: m.formEdited };

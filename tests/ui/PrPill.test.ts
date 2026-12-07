@@ -7,8 +7,12 @@ import PrPill from '../../src/ui/PrPill.svelte';
 afterEach(cleanup);
 
 describe('PrPill', () => {
-  it('a state pill, and a stale marker labelled with the caller\'s copy', () => {
-    const { container } = render(PrPill, { state: 'merged', stale: true, staleLabel: 'Last known state; GitHub unavailable' });
+  it("a state pill, and a stale marker labelled with the caller's copy", () => {
+    const { container } = render(PrPill, {
+      state: 'merged',
+      stale: true,
+      staleLabel: 'Last known state; GitHub unavailable',
+    });
     expect(screen.getByText('merged').className).toContain('pill-merged');
     const marker = screen.getByTitle('Last known state; GitHub unavailable');
     expect(marker.getAttribute('aria-label')).toBe('Last known state; GitHub unavailable');

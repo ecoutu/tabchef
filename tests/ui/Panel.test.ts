@@ -19,30 +19,51 @@ beforeEach(() => {
   send.mockReset();
   send.mockImplementation(async (req: { type: string }) => {
     switch (req.type) {
-      case 'projects.list': return { ok: true, data: [] };
+      case 'projects.list':
+        return { ok: true, data: [] };
       case 'projects.home': {
         const id = (req as unknown as { id: string }).id;
-        return { ok: true, data: { id, key: id.slice(5), title: id.slice(5), done: false, tabs: [], linked: [], groups: [] } };
+        return {
+          ok: true,
+          data: { id, key: id.slice(5), title: id.slice(5), done: false, tabs: [], linked: [], groups: [] },
+        };
       }
-      case 'views.list': return { ok: true, data: views };
-      case 'view.data': return { ok: true, data: { kind: 'list', rows: [] } };
-      case 'safety.status': return { ok: true, data: { paused: false, locked: [] } };
-      case 'recent.list': return { ok: true, data: [] };
-      case 'config.get': return { ok: true, data: { config: { dryRun: false }, rev: 'r' } };
-      case 'config.status': return { ok: true, data: { syncing: false } };
-      default: return { ok: true, data: null };
+      case 'views.list':
+        return { ok: true, data: views };
+      case 'view.data':
+        return { ok: true, data: { kind: 'list', rows: [] } };
+      case 'safety.status':
+        return { ok: true, data: { paused: false, locked: [] } };
+      case 'recent.list':
+        return { ok: true, data: [] };
+      case 'config.get':
+        return { ok: true, data: { config: { dryRun: false }, rev: 'r' } };
+      case 'config.status':
+        return { ok: true, data: { syncing: false } };
+      default:
+        return { ok: true, data: null };
     }
   });
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); window.location.hash = ''; });
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  window.location.hash = '';
+});
 
 const lists = () => send.mock.calls.filter((c) => (c[0] as { type: string }).type === 'projects.list').length;
-const trigger = (m: unknown) => (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger(m);
+const trigger = (m: unknown) =>
+  (fakeBrowser.runtime.onMessage as unknown as { trigger: (m: unknown) => Promise<unknown> }).trigger(m);
 
 describe('side panel page (M3 T17)', () => {
   it('renders the Projects view', async () => {
     render(Panel);
-    expect(await screen.findByText('No projects yet. Turn on a Jira ticket or GitHub issue recipe, then open a ticket or issue.')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        'No projects yet. Turn on a Jira ticket or GitHub issue recipe, then open a ticket or issue.',
+      ),
+    ).toBeTruthy();
   });
 
   it('re-fetches projects.list on config.changed', async () => {
@@ -98,16 +119,33 @@ describe('side panel breadcrumbs (#180)', () => {
 
 describe('side panel card order (#217)', () => {
   const at = (n: number, lastAccessed: number) => ({
-    id: `jira:ABC-${n}`, key: `ABC-${n}`, title: `ABC-${n}`, done: false, linked: [],
-    tabs: [{ tabId: n, windowId: 1, title: `ABC-${n} ticket`, url: `https://acme.atlassian.net/browse/ABC-${n}`, lastAccessed }],
+    id: `jira:ABC-${n}`,
+    key: `ABC-${n}`,
+    title: `ABC-${n}`,
+    done: false,
+    linked: [],
+    tabs: [
+      {
+        tabId: n,
+        windowId: 1,
+        title: `ABC-${n} ticket`,
+        url: `https://acme.atlassian.net/browse/ABC-${n}`,
+        lastAccessed,
+      },
+    ],
   });
   const order = () => [...document.querySelectorAll('article h2')].map((h) => h.textContent!.trim());
-  const go = (hash: string) => { window.location.hash = hash; window.dispatchEvent(new HashChangeEvent('hashchange')); };
+  const go = (hash: string) => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
 
   it('a project home and back keeps the order, though activity changed meanwhile', async () => {
     let cards = [at(1, 10), at(2, 30), at(3, 20)];
     const base = send.getMockImplementation()!;
-    send.mockImplementation(async (req: { type: string }) => (req.type === 'projects.list' ? { ok: true, data: cards } : base(req)));
+    send.mockImplementation(async (req: { type: string }) =>
+      req.type === 'projects.list' ? { ok: true, data: cards } : base(req),
+    );
     render(Panel);
     await waitFor(() => expect(lists()).toBe(2));
     await waitFor(() => expect(order()).toEqual(['ABC-2', 'ABC-3', 'ABC-1']));
@@ -131,19 +169,28 @@ describe('side panel breadcrumbs, switching projects (#180)', () => {
     await waitFor(() => expect(crumbs.querySelector('[aria-current="page"]')!.textContent).toBe('acme/web'));
     window.location.hash = '#/project/repo%3Aacme%2Fapi';
     window.dispatchEvent(new HashChangeEvent('hashchange'));
-    await waitFor(() => expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).querySelector('[aria-current="page"]')!.textContent).toBe('acme/api'));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('navigation', { name: 'Breadcrumb' }).querySelector('[aria-current="page"]')!.textContent,
+      ).toBe('acme/api'),
+    );
     expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).toBeTruthy();
   });
 });
 
 describe('popup "Open in side panel" (M3-R82)', () => {
   const setup = (opened: () => Promise<void> = () => Promise.resolve()) => {
-    (vi.spyOn(browser.tabs, 'query') as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue([{ id: 5, windowId: 3 }]);
+    (vi.spyOn(browser.tabs, 'query') as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue([
+      { id: 5, windowId: 3 },
+    ]);
     // The promise overload (the callback one confuses vi.spyOn's types).
     const perms = browser.permissions as unknown as Record<'request', (p: unknown) => Promise<boolean>>;
     const request = vi.spyOn(perms, 'request').mockResolvedValue(true);
     const setOptions = vi.spyOn(browser.sidePanel, 'setOptions').mockResolvedValue(undefined);
-    const open = vi.fn((o: unknown) => { void o; return opened(); });
+    const open = vi.fn((o: unknown) => {
+      void o;
+      return opened();
+    });
     (browser.sidePanel as unknown as { open: typeof open }).open = open;
     return { request, setOptions, open };
   };
@@ -169,11 +216,17 @@ describe('popup "Open in side panel" (M3-R82)', () => {
   it('no button without a projects view; the projects view renders the Projects tab', async () => {
     setup();
     render(Popup);
-    expect(await screen.findByText('No projects yet. Turn on a Jira ticket or GitHub issue recipe, then open a ticket or issue.')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        'No projects yet. Turn on a Jira ticket or GitHub issue recipe, then open a ticket or issue.',
+      ),
+    ).toBeTruthy();
     cleanup();
     views = [{ id: 'finished', tab: 'Finished', kind: 'list', actions: ['focus'], count: 0 }];
     render(Popup);
-    await waitFor(() => expect(send.mock.calls.some((c) => (c[0] as { type: string }).type === 'views.list')).toBe(true));
+    await waitFor(() =>
+      expect(send.mock.calls.some((c) => (c[0] as { type: string }).type === 'views.list')).toBe(true),
+    );
     await Promise.resolve();
     expect(screen.queryByRole('button', { name: /side panel/ })).toBeNull();
   });

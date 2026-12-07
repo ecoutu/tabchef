@@ -2,14 +2,35 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import main, { COGNITIVE_FLAG, measure, report, THRESHOLD, violations, yamlMetrics, type Fns, type Metrics } from '../../scripts/complexity-delta';
+import main, {
+  COGNITIVE_FLAG,
+  measure,
+  report,
+  THRESHOLD,
+  violations,
+  yamlMetrics,
+  type Fns,
+  type Metrics,
+} from '../../scripts/complexity-delta';
 
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
-const fns = (...cognitive: number[]): Fns => ({ cyclomatic: cognitive.map(() => 1), cognitive: cognitive.map((score, i) => ({ file: 'src/a.ts', line: i + 1, score })) });
+const fns = (...cognitive: number[]): Fns => ({
+  cyclomatic: cognitive.map(() => 1),
+  cognitive: cognitive.map((score, i) => ({ file: 'src/a.ts', line: i + 1, score })),
+});
 const YAML = { recipes: 1, rules: 1, params: 0, nodes: 3, maxDepth: 1, maxKeysPerRule: 2, lines: 5 };
-const metrics = (over: Partial<Metrics> = {}): Metrics => ({ fns: fns(2), violations: [], files: 1, lines: 10, yaml: YAML, ...over });
+const metrics = (over: Partial<Metrics> = {}): Metrics => ({
+  fns: fns(2),
+  violations: [],
+  files: 1,
+  lines: 10,
+  yaml: YAML,
+  ...over,
+});
 
 describe('complexity delta report', () => {
   it('has no flags and zero deltas for an unchanged tree', () => {
@@ -40,31 +61,58 @@ describe('recipe YAML metrics', () => {
   it('counts recipes, rules, params, nodes, depth, keys per rule and lines', () => {
     const dir = mkdtempSync(join(tmpdir(), 'yaml-metrics-'));
     dirs.push(dir);
-    writeFileSync(join(dir, 'a.yaml'), 'recipe: a\nparams:\n  p: 1\n  q: 2\nrules:\n  - when: { url: x }\n    group: y\n');
+    writeFileSync(
+      join(dir, 'a.yaml'),
+      'recipe: a\nparams:\n  p: 1\n  q: 2\nrules:\n  - when: { url: x }\n    group: y\n',
+    );
     writeFileSync(join(dir, 'b.yaml'), 'recipe: b\nrules: []\n');
     writeFileSync(join(dir, 'notes.md'), 'not a recipe\n');
     // a's rules: the list, the rule, when, url and group are 5 nodes, b's empty list 1; the rule nests when > url: depth 2.
-    expect(yamlMetrics(dir)).toEqual({ recipes: 2, rules: 1, params: 2, nodes: 6, maxDepth: 2, maxKeysPerRule: 2, lines: 9 });
+    expect(yamlMetrics(dir)).toEqual({
+      recipes: 2,
+      rules: 1,
+      params: 2,
+      nodes: 6,
+      maxDepth: 2,
+      maxKeysPerRule: 2,
+      lines: 9,
+    });
   });
 });
 
 describe('complexity delta inputs', () => {
-  it('measures every function in .ts and .svelte, and each cognitive score above 0 where its function is', { timeout: 30_000 }, async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'delta-'));
-    dirs.push(dir);
-    mkdirSync(join(dir, 'src'));
-    writeFileSync(join(dir, 'src/a.ts'), [
-      'export function outer(x: number) { if (x) { if (x) { return 1; } } return 0; }',
-      'export const t = { run: (x: number, done = (q: number) => (q ? 1 : 2)) => (x ? done(x) : 0) };',
-      'export class K { on = (a: number) => (a ? 1 : 2); }',
-      '',
-    ].join('\n'));
-    writeFileSync(join(dir, 'src/C.svelte'), '<script lang="ts">\n  const f = (x: number) => (x > 1 ? 1 : 2);\n</script>\n');
-    const m = await measure(dir);
-    // f, outer, run and its default `done`, on and its class field initializer: one cyclomatic number each.
-    expect(m.cyclomatic).toEqual([2, 3, 3, 2, 2, 1]);
-    expect(m.cognitive.map((c) => `${c.file}:${c.line}:${c.score}`)).toEqual(['src/C.svelte:2:1', 'src/a.ts:1:3', 'src/a.ts:2:1', 'src/a.ts:2:1', 'src/a.ts:3:1']);
-  });
+  it(
+    'measures every function in .ts and .svelte, and each cognitive score above 0 where its function is',
+    { timeout: 30_000 },
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'delta-'));
+      dirs.push(dir);
+      mkdirSync(join(dir, 'src'));
+      writeFileSync(
+        join(dir, 'src/a.ts'),
+        [
+          'export function outer(x: number) { if (x) { if (x) { return 1; } } return 0; }',
+          'export const t = { run: (x: number, done = (q: number) => (q ? 1 : 2)) => (x ? done(x) : 0) };',
+          'export class K { on = (a: number) => (a ? 1 : 2); }',
+          '',
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(dir, 'src/C.svelte'),
+        '<script lang="ts">\n  const f = (x: number) => (x > 1 ? 1 : 2);\n</script>\n',
+      );
+      const m = await measure(dir);
+      // f, outer, run and its default `done`, on and its class field initializer: one cyclomatic number each.
+      expect(m.cyclomatic).toEqual([2, 3, 3, 2, 2, 1]);
+      expect(m.cognitive.map((c) => `${c.file}:${c.line}:${c.score}`)).toEqual([
+        'src/C.svelte:2:1',
+        'src/a.ts:1:3',
+        'src/a.ts:2:1',
+        'src/a.ts:2:1',
+        'src/a.ts:3:1',
+      ]);
+    },
+  );
   it('reads boundary violations from dependency-cruiser as rule: from → to', { timeout: 30_000 }, () => {
     const dir = mkdtempSync(join(tmpdir(), 'delta-'));
     dirs.push(dir);

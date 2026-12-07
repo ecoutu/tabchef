@@ -26,29 +26,65 @@
 
   /** The open preview dialog (M1/R68: an import with real effects is confirmed in it first, as Save is). */
   let dialog = $state<{ result: PreviewResult; answer: (apply: boolean) => void } | null>(null);
-  const confirmPreview = (result: PreviewResult): Promise<boolean> => new Promise((resolve) => {
-    dialog = { result, answer: (ok) => { dialog = null; resolve(ok); } };
-  });
+  const confirmPreview = (result: PreviewResult): Promise<boolean> =>
+    new Promise((resolve) => {
+      dialog = {
+        result,
+        answer: (ok) => {
+          dialog = null;
+          resolve(ok);
+        },
+      };
+    });
 
-  function reset(): void { preview = null; data = undefined; error = ''; notice = ''; choice = {}; }
+  function reset(): void {
+    preview = null;
+    data = undefined;
+    error = '';
+    notice = '';
+    choice = {};
+  }
 
   async function load(text: string): Promise<void> {
     reset();
-    if (new Blob([text]).size > MAX_IMPORT_BYTES) { error = 'Input too large (max 5 MB).'; return; }
+    if (new Blob([text]).size > MAX_IMPORT_BYTES) {
+      error = 'Input too large (max 5 MB).';
+      return;
+    }
     let parsed: unknown;
-    try { parsed = JSON.parse(text); } catch { error = 'Not valid JSON.'; return; }
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      error = 'Not valid JSON.';
+      return;
+    }
     busy = true;
-    const [p, c] = await Promise.all([send({ type: 'import.preview', source, data: parsed }), send({ type: 'config.get' })]);
+    const [p, c] = await Promise.all([
+      send({ type: 'import.preview', source, data: parsed }),
+      send({ type: 'config.get' }),
+    ]);
     busy = false;
-    if (!p.ok) { error = p.error; return; }
-    if (!c.ok) { error = c.error; return; }
-    data = parsed; rev = c.data.rev; preview = p.data;
+    if (!p.ok) {
+      error = p.error;
+      return;
+    }
+    if (!c.ok) {
+      error = c.error;
+      return;
+    }
+    data = parsed;
+    rev = c.data.rev;
+    preview = p.data;
   }
 
   async function pickFile(e: Event & { currentTarget: HTMLInputElement }): Promise<void> {
     const file = e.currentTarget.files?.[0];
     if (!file) return;
-    if (file.size > MAX_IMPORT_BYTES) { reset(); error = 'File too large (max 5 MB).'; return; }
+    if (file.size > MAX_IMPORT_BYTES) {
+      reset();
+      error = 'File too large (max 5 MB).';
+      return;
+    }
     await load(await file.text());
   }
 
@@ -64,22 +100,40 @@
     const count = preview.rules.length - chosen.reduce((n, i) => n + (suggestions[i]?.replaces.length ?? 0) - 1, 0);
     const what = `${plural(count, 'rule', 'rules')}${dedupeKeys.length ? ` and ${dedupeKeys.length} duplicate ${dedupeKeys.length === 1 ? 'setting' : 'settings'}` : ''}`;
     const changes = preview.changes;
-    const collapsed = chosen.map((i) => `1 templated rule replaces ${suggestions[i]?.replaces.length ?? 0} similar rules.`).join(' ');
-    const body = (collapsed ? `${collapsed}\n` : '') + (changes.length
-      ? `Add ${what}? Imported rules go after your existing rules. These duplicate settings change:\n- ${changes.join('\n- ')}\nYour current config is backed up first.`
-      : `Add ${what}? Imported rules go after your existing rules; nothing is overwritten. Your current config is backed up first.`);
+    const collapsed = chosen
+      .map((i) => `1 templated rule replaces ${suggestions[i]?.replaces.length ?? 0} similar rules.`)
+      .join(' ');
+    const body =
+      (collapsed ? `${collapsed}\n` : '') +
+      (changes.length
+        ? `Add ${what}? Imported rules go after your existing rules. These duplicate settings change:\n- ${changes.join('\n- ')}\nYour current config is backed up first.`
+        : `Add ${what}? Imported rules go after your existing rules; nothing is overwritten. Your current config is backed up first.`);
     if (!window.confirm(warn(body))) return;
     const collapse = chosen.length > 0 ? { collapse: chosen } : {};
     // The config import.apply would store (server-derived, same collapse), previewed like a Save (M1/R68).
     error = '';
     const next = await send({ type: 'import.preview', source, data, ...collapse });
-    if (!next.ok) { error = `Could not preview: ${next.error}`; return; }
-    const out = await previewThenApply(next.data.config, confirmPreview, () => send({ type: 'import.apply', source, data, baseRev: rev, ...collapse }));
+    if (!next.ok) {
+      error = `Could not preview: ${next.error}`;
+      return;
+    }
+    const out = await previewThenApply(next.data.config, confirmPreview, () =>
+      send({ type: 'import.apply', source, data, baseRev: rev, ...collapse }),
+    );
     if (out.status === 'cancelled') return;
-    if (out.status === 'failed') { error = `Could not preview: ${out.error}`; return; }
+    if (out.status === 'failed') {
+      error = `Could not preview: ${out.error}`;
+      return;
+    }
     const r = out.value;
-    if (r.ok) { notice = `Imported ${r.data.rules} ${r.data.rules === 1 ? 'rule' : 'rules'}.`; preview = null; data = undefined; pasted = ''; error = ''; onApplied(); }
-    else if (r.error === 'conflict') error = 'Settings changed elsewhere. Choose the file again to re-preview.';
+    if (r.ok) {
+      notice = `Imported ${r.data.rules} ${r.data.rules === 1 ? 'rule' : 'rules'}.`;
+      preview = null;
+      data = undefined;
+      pasted = '';
+      error = '';
+      onApplied();
+    } else if (r.error === 'conflict') error = 'Settings changed elsewhere. Choose the file again to re-preview.';
     else error = r.errors?.length ? `${r.error}: ${r.errors.join('; ')}` : r.error;
   }
 </script>
@@ -92,7 +146,8 @@
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if notice}<p class="ok" role="status">{notice}</p>{/if}
 
-  <label>Source
+  <label>
+    Source
     <select bind:value={source} onchange={reset}>
       <option value="auto-group-tabs">Auto-Group Tabs</option>
       <option value="tab-deduper">Tab Deduper</option>
@@ -100,17 +155,21 @@
   </label>
   <p class="hint">
     Paste or choose the extension's storage dump: <code>{'{"sync": {...}, "local": {...}}'}</code>
-    (from its service-worker console: <code>chrome.storage.sync.get(null)</code> and <code>chrome.storage.local.get(null)</code>).
-    Auto-Group Tabs' compressed rule list is decoded for you.
+    (from its service-worker console: <code>chrome.storage.sync.get(null)</code> and
+    <code>chrome.storage.local.get(null)</code>). Auto-Group Tabs' compressed rule list is decoded for you.
   </p>
   {#if source === 'tab-deduper'}
-    <p class="hint">Tab Deduper never closed tabs automatically; Tabchef defaults to switching to the existing tab (always-switch). You can choose ask or off on the Duplicates page.</p>
+    <p class="hint">
+      Tab Deduper never closed tabs automatically; Tabchef defaults to switching to the existing tab (always-switch).
+      You can choose ask or off on the Duplicates page.
+    </p>
   {/if}
 
   <div class="row">
     <label class="file">Choose file <input type="file" accept="application/json,.json" onchange={pickFile} /></label>
   </div>
-  <label class="paste">Or paste JSON
+  <label class="paste">
+    Or paste JSON
     <textarea rows="5" bind:value={pasted} spellcheck="false"></textarea>
   </label>
   <div class="row">
@@ -119,8 +178,11 @@
 
   {#if preview}
     {#if preview.warnings.length}
-      <div class="warn" role="status"><strong>Warnings</strong>
-        <ul>{#each preview.warnings as w, i (i)}<li>{w}</li>{/each}</ul>
+      <div class="warn" role="status">
+        <strong>Warnings</strong>
+        <ul>
+          {#each preview.warnings as w, i (i)}<li>{w}</li>{/each}
+        </ul>
       </div>
     {/if}
     {#if preview.rules.length}
@@ -147,18 +209,29 @@
             <p><strong>Replace {s.replaces.length} similar rules with 1 templated rule?</strong></p>
           {/if}
           <dl>
-            <dt>Pattern</dt><dd class="pat">{[s.rule.match && 'url' in s.rule.match ? s.rule.match.url : []].flat().join(', ')}</dd>
-            <dt>Title</dt><dd class="pat">{g?.title}</dd>
-            <dt>Color</dt><dd class="pat">{g?.color}</dd>
+            <dt>Pattern</dt>
+            <dd class="pat">{[s.rule.match && 'url' in s.rule.match ? s.rule.match.url : []].flat().join(', ')}</dd>
+            <dt>Title</dt>
+            <dd class="pat">{g?.title}</dd>
+            <dt>Color</dt>
+            <dd class="pat">{g?.color}</dd>
             <dt>Table {s.table.name}</dt>
-            <dd class="pat">{Object.entries(s.table.entries).map(([k, v]) => `${k}: ${v}`).join(', ')}</dd>
+            <dd class="pat">
+              {Object.entries(s.table.entries)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(', ')}
+            </dd>
           </dl>
           {#if s.notes.length}
             <p class="hint">Unchanged by this rule (it keeps the original order):</p>
-            <ul>{#each s.notes as n, j (j)}<li>{n}</li>{/each}</ul>
+            <ul>
+              {#each s.notes as n, j (j)}<li>{n}</li>{/each}
+            </ul>
           {/if}
           <div class="row">
-            {#if choice[i] !== 'use'}<button type="button" onclick={() => (choice = { ...choice, [i]: 'use' })}>Use templated rule</button>{/if}
+            {#if choice[i] !== 'use'}<button type="button" onclick={() => (choice = { ...choice, [i]: 'use' })}>
+                Use templated rule
+              </button>{/if}
             <button type="button" onclick={() => (choice = { ...choice, [i]: 'keep' })}>Keep as is</button>
           </div>
         </div>
@@ -166,7 +239,9 @@
     {/each}
     {#if preview.changes.length}
       <p>Duplicate settings that will change:</p>
-      <ul>{#each preview.changes as c, i (i)}<li>{c}</li>{/each}</ul>
+      <ul>
+        {#each preview.changes as c, i (i)}<li>{c}</li>{/each}
+      </ul>
     {/if}
     <div class="row">
       <button type="button" class="primary" disabled={nothing} onclick={apply}>Apply import</button>
@@ -176,18 +251,77 @@
 </section>
 
 <style>
-  h2 { font-size: 15px; margin: 8px 0; }
-  .hint { color: var(--muted); max-width: 640px; }
-  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
-  .paste { display: block; }
-  textarea { display: block; width: 100%; box-sizing: border-box; font-family: monospace; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
-  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
-  th, td { text-align: left; border-bottom: 1px solid var(--border); padding: 4px 6px; vertical-align: top; }
-  .pat { word-break: break-all; font-family: monospace; font-size: 12px; }
-  .warn { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 6px 10px; margin: 8px 0; }
-  .card { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 6px 10px; margin: 8px 0; }
-  .card dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 4px 0; }
-  .card dd { margin: 0; }
-  .err { color: var(--danger); }
-  .ok { color: var(--accent); }
+  h2 {
+    font-size: 15px;
+    margin: 8px 0;
+  }
+  .hint {
+    color: var(--muted);
+    max-width: 640px;
+  }
+  .row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 8px 0;
+  }
+  .paste {
+    display: block;
+  }
+  textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    font-family: monospace;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 8px 0;
+  }
+  th,
+  td {
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    padding: 4px 6px;
+    vertical-align: top;
+  }
+  .pat {
+    word-break: break-all;
+    font-family: monospace;
+    font-size: 12px;
+  }
+  .warn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin: 8px 0;
+  }
+  .card {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin: 8px 0;
+  }
+  .card dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 2px 10px;
+    margin: 4px 0;
+  }
+  .card dd {
+    margin: 0;
+  }
+  .err {
+    color: var(--danger);
+  }
+  .ok {
+    color: var(--accent);
+  }
 </style>

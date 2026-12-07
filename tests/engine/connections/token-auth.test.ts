@@ -15,19 +15,32 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 
 function rig(opts: { fetch?: FetchFn; granted?: boolean } = {}) {
   const secrets = new SecretStore({ local: browser.storage.local, session: browser.storage.session });
-  const f = vi.fn<FetchFn>(opts.fetch ?? (async () => json(200, { login: 'octo' }, { 'x-oauth-scopes': 'repo, read:org' })));
+  const f = vi.fn<FetchFn>(
+    opts.fetch ?? (async () => json(200, { login: 'octo' }, { 'x-oauth-scopes': 'repo, read:org' })),
+  );
   const port = { hasPermission: vi.fn(async () => opts.granted ?? true) };
   const p = new TokenAuth();
-  const auth = { 'device-code': p, token: p, session: p, 'oauth-pkce': p, 'oauth-proxy': p } satisfies Record<AuthStyle, TokenAuth>;
+  const auth = { 'device-code': p, token: p, session: p, 'oauth-pkce': p, 'oauth-proxy': p } satisfies Record<
+    AuthStyle,
+    TokenAuth
+  >;
   const manager = new ConnectionManager({
-    local: browser.storage.local, session: browser.storage.session, secrets,
-    limiter: new RateLimiter(browser.storage.session), port, fetch: f, auth,
+    local: browser.storage.local,
+    session: browser.storage.session,
+    secrets,
+    limiter: new RateLimiter(browser.storage.session),
+    port,
+    fetch: f,
+    auth,
   });
   return { manager, secrets, fetch: f, port, deps: { manager, secrets, port, fetch: f } };
 }
 
 describe('setGitHubToken', () => {
-  beforeEach(() => { fakeBrowser.reset(); vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
 
   it('validates with GET /user, stores only the secret, saves the def with auth token', async () => {
     const r = rig();
@@ -43,7 +56,12 @@ describe('setGitHubToken', () => {
     const local = await browser.storage.local.get(null);
     expect(local['conn.secret.github']).toEqual({ token: TOKEN });
     const def = (await r.manager.defs())[0]!;
-    expect(def).toMatchObject({ auth: 'token', login: 'octo', scopes: ['repo', 'read:org'], apiBaseUrl: 'https://api.github.com' });
+    expect(def).toMatchObject({
+      auth: 'token',
+      login: 'octo',
+      scopes: ['repo', 'read:org'],
+      apiBaseUrl: 'https://api.github.com',
+    });
     expect(JSON.stringify(await browser.storage.local.get('connections'))).not.toContain(TOKEN);
     expect(JSON.stringify(await browser.storage.session.get(null))).not.toContain(TOKEN);
     expect(JSON.stringify(out)).not.toContain(TOKEN);
@@ -89,7 +107,11 @@ describe('setGitHubToken', () => {
   });
 
   it('network error: redacted message, nothing stored', async () => {
-    const r = rig({ fetch: async () => { throw new Error(`socket closed for ${TOKEN}`); } });
+    const r = rig({
+      fetch: async () => {
+        throw new Error(`socket closed for ${TOKEN}`);
+      },
+    });
     const out = await setGitHubToken(r.deps, TOKEN);
     expect(out.ok).toBe(false);
     expect(JSON.stringify(out)).not.toContain(TOKEN);
@@ -110,13 +132,20 @@ describe('setGitHubToken', () => {
   it('timeout aborts the request and stores nothing', async () => {
     vi.useFakeTimers();
     try {
-      const r = rig({ fetch: (_u, init) => new Promise((_res, rej) => { init!.signal!.addEventListener('abort', () => rej(new Error('aborted'))); }) });
+      const r = rig({
+        fetch: (_u, init) =>
+          new Promise((_res, rej) => {
+            init!.signal!.addEventListener('abort', () => rej(new Error('aborted')));
+          }),
+      });
       const p = setGitHubToken(r.deps, TOKEN);
       await vi.advanceTimersByTimeAsync(15_001);
       const out = await p;
       expect(out.ok).toBe(false);
       expect((await browser.storage.local.get(null))['conn.secret.github']).toBeUndefined();
-    } finally { vi.useRealTimers(); }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('through the manager: later fetch sends Bearer; a 401 then needs re-auth (no refresh)', async () => {
@@ -154,7 +183,11 @@ describe('setGitHubToken', () => {
 });
 
 describe('setGitHubToken hardening', () => {
-  beforeEach(() => { vi.restoreAllMocks(); fakeBrowser.reset(); vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    fakeBrowser.reset();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
   const OLD = 'gho_old_working_token_value';
   async function withOld(r: ReturnType<typeof rig>) {
     await r.manager.save(builtinConnectionDefs().github);
@@ -167,7 +200,8 @@ describe('setGitHubToken hardening', () => {
     await withOld(r);
     const orig = browser.storage.local.set.bind(browser.storage.local);
     vi.spyOn(browser.storage.local, 'set').mockImplementation(async (items: Record<string, unknown>) => {
-      if ('conn.secret.github' in items && (items['conn.secret.github'] as { token: string }).token === TOKEN) throw new Error('quota');
+      if ('conn.secret.github' in items && (items['conn.secret.github'] as { token: string }).token === TOKEN)
+        throw new Error('quota');
       return orig(items);
     });
     const out = await setGitHubToken(r.deps, TOKEN);
@@ -246,7 +280,7 @@ describe('setGitHubToken hardening', () => {
     expect((await setGitHubToken(r.deps, 'a'.repeat(512))).ok).toBe(true);
   });
 
-  it('stores no login when it is outside GitHub\'s charset', async () => {
+  it("stores no login when it is outside GitHub's charset", async () => {
     const r = rig({ fetch: async () => json(200, { login: '<img src=x onerror=1>' }) });
     const out = await setGitHubToken(r.deps, TOKEN);
     expect(out.ok).toBe(true);
@@ -264,7 +298,9 @@ describe('TokenAuth', () => {
     expect(await a.headers(def, secrets)).toBeNull();
     await secrets.setSecret('github', { token: TOKEN });
     expect(await a.headers(def, secrets)).toEqual({
-      Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+      Authorization: `Bearer ${TOKEN}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
     });
     expect('refresh' in a).toBe(false);
   });

@@ -15,9 +15,16 @@ import { fullOrder, own } from './shared';
 /** A row of the Rules page: a user rule, or a rule of an enabled recipe (params substituted; `error` if that fails). */
 export type RuleRow =
   | { key: string; kind: 'user'; rule: Rule }
-  | { key: string; kind: 'recipe'; recipeId: string; recipeName: string; rule: Rule; error?: string;
+  | {
+      key: string;
+      kind: 'recipe';
+      recipeId: string;
+      recipeName: string;
+      rule: Rule;
+      error?: string;
       /** Effective state: ruleOn (R56/R57), the same rule compileProgram uses. */
-      on: boolean };
+      on: boolean;
+    };
 
 /** The body of a recipe ref: the built-in, or the user recipe's own body. */
 export function recipeBody(ref: RecipeRef, builtins: Record<string, Recipe>): Recipe | undefined {
@@ -27,7 +34,8 @@ export function recipeBody(ref: RecipeRef, builtins: Record<string, Recipe>): Re
 /** Param values of a recipe as compileProgram resolves them: the user's value, else the default. */
 export function paramValues(body: Recipe, params: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [name, def] of Object.entries(body.params ?? {})) out[name] = own(params, name) ? params[name] : def.default;
+  for (const [name, def] of Object.entries(body.params ?? {}))
+    out[name] = own(params, name) ? params[name] : def.default;
   return out;
 }
 
@@ -40,7 +48,14 @@ export function ruleRows(c: Config, builtins: Record<string, Recipe> = builtinRe
     const values = paramValues(body, ref.params);
     for (const raw of body.rules) {
       const on = ruleOn(ref, raw);
-      const row: RuleRow = { key: `${ref.id}/${raw.id}`, kind: 'recipe', recipeId: ref.id, recipeName: body.name, rule: raw, on };
+      const row: RuleRow = {
+        key: `${ref.id}/${raw.id}`,
+        kind: 'recipe',
+        recipeId: ref.id,
+        recipeName: body.name,
+        rule: raw,
+        on,
+      };
       try {
         row.rule = substitute(raw, values) as Rule;
       } catch (e) {
@@ -53,13 +68,17 @@ export function ruleRows(c: Config, builtins: Record<string, Recipe> = builtinRe
   const out: RuleRow[] = [];
   for (const k of c.order) {
     const r = byKey.get(k);
-    if (r) { out.push(r); byKey.delete(k); }
+    if (r) {
+      out.push(r);
+      byKey.delete(k);
+    }
   }
   return [...out, ...byKey.values()];
 }
 
 /** Non-empty pageText needles of a `pageText` value (what the evaluator searches for; core/lang/cond.ts). */
-const needlesOf = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((n): n is string => typeof n === 'string' && n !== '');
+const needlesOf = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : [v]).filter((n): n is string => typeof n === 'string' && n !== '');
 
 /**
  * Why `c` can never match any tab, or undefined: a URL condition with no patterns, a pageText condition with no
@@ -95,19 +114,30 @@ export function inactiveReason(r: Rule): string | undefined {
  * A run of consecutive rows on the Rules page shown under one collapsible header: rows of one recipe (`kind: 'recipe'`,
  * `id` the recipe id) or user rows of one section (`kind: 'section'`, `id` the section id).
  */
-export interface RuleRun { kind: 'recipe' | 'section'; id: string; start: number; keys: string[] }
+export interface RuleRun {
+  kind: 'recipe' | 'section';
+  id: string;
+  start: number;
+  keys: string[];
+}
 
 /**
  * Each row's run, by row index: consecutive recipe rows of the same recipe share one, and so do consecutive user rows
  * of the same section (`sectionOf`, by rule id). A row with neither ends any run and has none.
  */
-export function ruleRuns(rows: readonly RuleRow[], sectionOf: (ruleId: string) => string | undefined = () => undefined): Map<number, RuleRun> {
+export function ruleRuns(
+  rows: readonly RuleRow[],
+  sectionOf: (ruleId: string) => string | undefined = () => undefined,
+): Map<number, RuleRun> {
   const out = new Map<number, RuleRun>();
   let run: RuleRun | undefined;
   rows.forEach((r, i) => {
     const kind = r.kind === 'recipe' ? 'recipe' : 'section';
     const id = r.kind === 'recipe' ? r.recipeId : sectionOf(r.rule.id);
-    if (id === undefined) { run = undefined; return; }
+    if (id === undefined) {
+      run = undefined;
+      return;
+    }
     if (!run || run.kind !== kind || run.id !== id) run = { kind, id, start: i, keys: [] };
     run.keys.push(r.key);
     out.set(i, run);
@@ -127,7 +157,12 @@ function refill(full: string[], shown: string[]): string[] {
  * shown keys are written into it (same priority compileProgram gives them), then the shown keys' slots are refilled.
  * Entries not shown (rules of disabled recipes) keep their places. Unknown key, same place or out of range → `c`.
  */
-export function reorder(c: Config, fromKey: string, toIndex: number, builtins: Record<string, Recipe> = builtinRecipes()): Config {
+export function reorder(
+  c: Config,
+  fromKey: string,
+  toIndex: number,
+  builtins: Record<string, Recipe> = builtinRecipes(),
+): Config {
   const shown = ruleRows(c, builtins).map((r) => r.key);
   const from = shown.indexOf(fromKey);
   if (from < 0 || from === toIndex || toIndex < 0 || toIndex >= shown.length) return c;
@@ -142,7 +177,12 @@ export function reorder(c: Config, fromKey: string, toIndex: number, builtins: R
  * `beforeKey` (`null` = the end); a split block is gathered. Same `order` path as reorder: entries not shown keep
  * their slots. No shown key in `keys`, `beforeKey` unknown or one of `keys`, or no change → `c`.
  */
-export function moveBlock(c: Config, keys: string[], beforeKey: string | null, builtins: Record<string, Recipe> = builtinRecipes()): Config {
+export function moveBlock(
+  c: Config,
+  keys: string[],
+  beforeKey: string | null,
+  builtins: Record<string, Recipe> = builtinRecipes(),
+): Config {
   const shown = ruleRows(c, builtins).map((r) => r.key);
   const set = new Set(keys);
   const block = shown.filter((k) => set.has(k));
@@ -159,7 +199,12 @@ export function moveBlock(c: Config, keys: string[], beforeKey: string | null, b
  * (`runs`, ruleRuns) or a single row counts as one unit. `null` = the end. A unit already first gets its own first
  * key, which moveBlock leaves unchanged.
  */
-export function neighborUnit(rows: readonly RuleRow[], runs: Map<number, RuleRun>, start: number, dir: 'up' | 'down'): string | null {
+export function neighborUnit(
+  rows: readonly RuleRow[],
+  runs: Map<number, RuleRun>,
+  start: number,
+  dir: 'up' | 'down',
+): string | null {
   const unitLength = (i: number): number => (runs.get(i)?.start === i ? runs.get(i)!.keys.length : 1);
   if (dir === 'up') {
     if (start <= 0) return rows[start]?.key ?? null;

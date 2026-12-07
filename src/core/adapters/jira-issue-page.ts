@@ -25,7 +25,10 @@ export const JIRA_ISSUE_PAGE = {
   parse: parseJiraIssuePage,
   /** The JiraIssue key each field's extract value is. */
   values: { status: 'status', summary: 'summary' },
-} as const satisfies Adapter & { id: 'jira.issuePage'; selectors: Record<'status' | 'summary', readonly AdapterSelector[]> };
+} as const satisfies Adapter & {
+  id: 'jira.issuePage';
+  selectors: Record<'status' | 'summary', readonly AdapterSelector[]>;
+};
 
 /** The issue fields in the watch's page.facts extracts (keys `adapter:jira.issuePage.<field>`); empty ones are missing. */
 export function parseJiraIssuePage(extracts: Record<string, string>): Partial<JiraIssue> {

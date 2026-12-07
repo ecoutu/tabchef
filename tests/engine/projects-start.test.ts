@@ -16,42 +16,85 @@ const MANUAL = 'manual-project';
 
 /** A rule-based project recipe; `start` as given. */
 const repo = (start: 'auto' | 'on-request'): Recipe => ({
-  recipe: 'repo', version: 1, name: 'Repo', description: 'x',
-  project: { key: '{owner}/{repo}', title: '{key}', color: 'green', container: 'group', join: ['rules', 'manual'], start },
-  rules: [{
-    id: 'repo', name: 'Repo page', enabled: true, match: { url: 'github.com/:owner/:repo*' },
-    actions: [{ assignProject: { key: '{owner}/{repo}' } }],
-  }],
+  recipe: 'repo',
+  version: 1,
+  name: 'Repo',
+  description: 'x',
+  project: {
+    key: '{owner}/{repo}',
+    title: '{key}',
+    color: 'green',
+    container: 'group',
+    join: ['rules', 'manual'],
+    start,
+  },
+  rules: [
+    {
+      id: 'repo',
+      name: 'Repo page',
+      enabled: true,
+      match: { url: 'github.com/:owner/:repo*' },
+      actions: [{ assignProject: { key: '{owner}/{repo}' } }],
+    },
+  ],
 });
 
 /** A Jira ticket project recipe (installed under the id `repo` by program()). */
 const jira: Recipe = {
-  recipe: 'repo', version: 1, name: 'Jira', description: 'x',
+  recipe: 'repo',
+  version: 1,
+  name: 'Jira',
+  description: 'x',
   project: { key: '{key}', title: '{key}', color: 'blue', container: 'group', join: ['rules', 'manual'] },
-  rules: [{
-    id: 'ticket', name: 'Jira ticket', enabled: true, match: { url: '*.atlassian.net/browse/*' },
-    extract: { key: { from: 'url', jiraKey: {} } },
-    actions: [{ assignProject: { key: '{key}', create: true } }],
-  }],
+  rules: [
+    {
+      id: 'ticket',
+      name: 'Jira ticket',
+      enabled: true,
+      match: { url: '*.atlassian.net/browse/*' },
+      extract: { key: { from: 'url', jiraKey: {} } },
+      actions: [{ assignProject: { key: '{key}', create: true } }],
+    },
+  ],
 };
 
 /** The default config (the built-in manual-project recipe is on) plus `repo` when given. */
-function program(o: { repo?: Recipe; over?: Partial<Config> } = {}): Program { // `repo`: installed as recipe id 'repo'
+function program(o: { repo?: Recipe; over?: Partial<Config> } = {}): Program {
+  // `repo`: installed as recipe id 'repo'
   const d = defaultConfig();
-  const c: Config = { ...d, recipes: [...d.recipes, ...(o.repo ? [{ id: 'repo', enabled: true, params: {}, source: 'builtin' as const }] : [])], ...o.over };
+  const c: Config = {
+    ...d,
+    recipes: [...d.recipes, ...(o.repo ? [{ id: 'repo', enabled: true, params: {}, source: 'builtin' as const }] : [])],
+    ...o.over,
+  };
   const { program: p, errors } = compileProgram(c, { ...builtinRecipes(), ...(o.repo && { repo: o.repo }) });
   expect(errors).toEqual([]);
   return p;
 }
 const tab = (id: number, url: string, o: Partial<TabSnap> = {}) => ({
-  id, windowId: 1, url, title: url, pinned: false, incognito: false, discarded: false, active: false, audible: false, ...o,
+  id,
+  windowId: 1,
+  url,
+  title: url,
+  pinned: false,
+  incognito: false,
+  discarded: false,
+  active: false,
+  audible: false,
+  ...o,
 });
 const memoryArea = () => {
   const data = new Map<string, unknown>();
   return {
     data,
-    get: vi.fn(async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]))),
-    set: vi.fn(async (items: Record<string, unknown>) => { for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v)); }),
+    get: vi.fn(async (k: string | string[]) =>
+      Object.fromEntries(
+        (Array.isArray(k) ? k : [k]).filter((x) => data.has(x)).map((x) => [x, structuredClone(data.get(x))]),
+      ),
+    ),
+    set: vi.fn(async (items: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(items)) data.set(k, structuredClone(v));
+    }),
   };
 };
 
@@ -62,14 +105,28 @@ function harness(p: Program = program()) {
   const store = new ProjectStore(memoryArea());
   const schedule = vi.fn();
   const sources = {
-    factsFor: () => undefined, issues: async () => new Map(), linkedFor: async () => new Map(), jiraSite: async () => undefined, githubIssues: async () => new Map(),
-    hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }), queueHierarchy: async () => true,
+    factsFor: () => undefined,
+    issues: async () => new Map(),
+    linkedFor: async () => new Map(),
+    jiraSite: async () => undefined,
+    githubIssues: async () => new Map(),
+    hierarchy: async () => hierarchyView({ jiraIssue: () => ({ state: 'failed' }) }),
+    queueHierarchy: async () => true,
   };
   // eslint-disable-next-line prefer-const -- the service reads the reconciler's state lazily
   let r: Reconciler;
   const svc = new ProjectService({
-    store, port: f, getProgram: async () => p, sources, facts: { get: () => undefined }, log: { add: (e) => logs.push(e) },
-    recentlyClosed: { add: () => 'rc' }, safety: { isProtected: () => false }, state: () => r.liveState(), schedule, now: () => NOW,
+    store,
+    port: f,
+    getProgram: async () => p,
+    sources,
+    facts: { get: () => undefined },
+    log: { add: (e) => logs.push(e) },
+    recentlyClosed: { add: () => 'rc' },
+    safety: { isProtected: () => false },
+    state: () => r.liveState(),
+    schedule,
+    now: () => NOW,
     recipeName: async (id) => builtinRecipes()[id]?.name,
   });
   r = new Reconciler(f, async () => p, { projects: svc, now: () => NOW, log: { add: (e) => logs.push(e) } });
@@ -78,22 +135,38 @@ function harness(p: Program = program()) {
 }
 
 describe('ProjectService.create (Manual projects)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it("create('manual-project', 'Tax 2026', [5]) stores a kept project keyed by the name's slug, and tab 5 joins it", async () => {
     const h = harness();
     h.f.addTab(tab(5, 'https://irs.example/forms'));
     const id = await h.svc.create(MANUAL, 'Tax 2026', [5]);
     expect(id).toBe(`${MANUAL}:tax-2026`);
-    expect(await h.store.list()).toEqual([{
-      id, recipeId: MANUAL, key: 'tax-2026', name: 'Tax 2026', keep: true, createdAt: NOW, updatedAt: NOW,
-      manual: [{ url: 'https://irs.example/forms', windowId: 1, tabId: 5 }], excluded: [], linked: [],
-    }]);
-    expect(h.logs.filter((l) => l.action === 'project-join').map((l) => [l.tabId, l.detail])).toEqual([[5, 'Joined tax-2026 manually']]);
+    expect(await h.store.list()).toEqual([
+      {
+        id,
+        recipeId: MANUAL,
+        key: 'tax-2026',
+        name: 'Tax 2026',
+        keep: true,
+        createdAt: NOW,
+        updatedAt: NOW,
+        manual: [{ url: 'https://irs.example/forms', windowId: 1, tabId: 5 }],
+        excluded: [],
+        linked: [],
+      },
+    ]);
+    expect(h.logs.filter((l) => l.action === 'project-join').map((l) => [l.tabId, l.detail])).toEqual([
+      [5, 'Joined tax-2026 manually'],
+    ]);
     expect(h.schedule).toHaveBeenCalledWith('project');
     await h.r.flush();
     expect(h.groupOf(5)).toMatchObject({ title: 'Tax 2026', color: 'grey' });
-    expect((await h.svc.cards()).map((c) => [c.id, c.title, c.tabs.map((t) => t.tabId)])).toEqual([[id, 'Tax 2026', [5]]]);
+    expect((await h.svc.cards()).map((c) => [c.id, c.title, c.tabs.map((t) => t.tabId)])).toEqual([
+      [id, 'Tax 2026', [5]],
+    ]);
   });
 
   it('a name the Projects page already lists is refused, naming where it is (Open, Saved, Archived); no "Name (2)"', async () => {
@@ -105,9 +178,15 @@ describe('ProjectService.create (Manual projects)', () => {
     await h.svc.archive(old);
     await h.r.flush();
     const before = await h.store.list();
-    await expect(h.svc.create(MANUAL, 'Media')).rejects.toThrow('A project named “Media” already exists (Open). Open it, or pick another name.');
-    await expect(h.svc.create(MANUAL, ' Taxes ')).rejects.toThrow('A project named “Taxes” already exists (Saved). Open it, or pick another name.');
-    await expect(h.svc.create(MANUAL, 'Old')).rejects.toThrow('A project named “Old” already exists (Archived). Open it, or pick another name.');
+    await expect(h.svc.create(MANUAL, 'Media')).rejects.toThrow(
+      'A project named “Media” already exists (Open). Open it, or pick another name.',
+    );
+    await expect(h.svc.create(MANUAL, ' Taxes ')).rejects.toThrow(
+      'A project named “Taxes” already exists (Saved). Open it, or pick another name.',
+    );
+    await expect(h.svc.create(MANUAL, 'Old')).rejects.toThrow(
+      'A project named “Old” already exists (Archived). Open it, or pick another name.',
+    );
     expect(await h.store.list()).toEqual(before);
   });
 
@@ -115,7 +194,10 @@ describe('ProjectService.create (Manual projects)', () => {
     const h = harness();
     expect(await h.svc.create(MANUAL, 'Tax 2026')).toBe(`${MANUAL}:tax-2026`);
     expect(await h.svc.create(MANUAL, 'tax  2026!')).toBe(`${MANUAL}:tax-2026-2`);
-    expect((await h.store.list()).map((p) => [p.key, p.name])).toEqual([['tax-2026', 'Tax 2026'], ['tax-2026-2', 'tax  2026!']]);
+    expect((await h.store.list()).map((p) => [p.key, p.name])).toEqual([
+      ['tax-2026', 'Tax 2026'],
+      ['tax-2026-2', 'tax  2026!'],
+    ]);
   });
 
   it("a name equal to an open project's title (a Jira key) is refused (Open)", async () => {
@@ -129,18 +211,28 @@ describe('ProjectService.create (Manual projects)', () => {
   });
 
   it("a name equal to an open rule group's title is refused: the project's group would merge with it", async () => {
-    const rules = [{ id: 'gh', name: 'GitHub', enabled: true, match: { url: 'gh.example/*' }, actions: [{ group: { title: 'GitHub', color: 'green' } }] }];
-    const h = harness(program({ over: { rules: (rules as unknown) as Config['rules'] } }));
+    const rules = [
+      {
+        id: 'gh',
+        name: 'GitHub',
+        enabled: true,
+        match: { url: 'gh.example/*' },
+        actions: [{ group: { title: 'GitHub', color: 'green' } }],
+      },
+    ];
+    const h = harness(program({ over: { rules: rules as unknown as Config['rules'] } }));
     h.f.addTab(tab(7, 'https://gh.example/a'));
     h.f.addTab(tab(8, 'https://gh.example/b'));
     await h.r.flush();
     expect(h.groupOf(7)?.title).toBe('GitHub');
-    await expect(h.svc.create(MANUAL, 'GitHub')).rejects.toThrow('A group named “GitHub” is already open. Pick another name.');
+    await expect(h.svc.create(MANUAL, 'GitHub')).rejects.toThrow(
+      'A group named “GitHub” is already open. Pick another name.',
+    );
     expect(await h.store.list()).toEqual([]);
     expect(await h.svc.create(MANUAL, 'Code')).toBe(`${MANUAL}:code`); // other names are free
   });
 
-  it('#157: an open project\'s card says whether it is kept, so the Done prompt does not offer to keep it again', async () => {
+  it("#157: an open project's card says whether it is kept, so the Done prompt does not offer to keep it again", async () => {
     const h = harness();
     h.f.addTab(tab(5, 'https://youtube.example/'));
     const id = await h.svc.create(MANUAL, 'Media', [5]);
@@ -162,17 +254,33 @@ describe('ProjectService.create (Manual projects)', () => {
     expect((await h.store.list()).map((p) => p.name)).toEqual(['Media']); // stored, listed nowhere
     h.f.addTab(tab(6, 'https://spotify.example/'));
     expect(await h.svc.create(MANUAL, 'Media', [6])).toBe(`${MANUAL}:media`);
-    expect((await h.store.list()).map((p) => [p.name, p.keep, p.manual.map((m) => m.url)])).toEqual([['Media', true, ['https://spotify.example/']]]);
+    expect((await h.store.list()).map((p) => [p.name, p.keep, p.manual.map((m) => m.url)])).toEqual([
+      ['Media', true, ['https://spotify.example/']],
+    ]);
     await h.r.flush();
     expect((await h.svc.cards()).map((c) => c.title)).toEqual(['Media']);
   });
 
   it('a hidden tombstone of the same name (Close group, not kept) is replaced too; its undo then revives nothing', async () => {
     const h = harness();
-    await h.store.put({ id: `${MANUAL}:old`, recipeId: MANUAL, key: 'old', name: 'Old', createdAt: 1, updatedAt: 1, manual: [{ url: 'https://old.example/', windowId: 1, tabId: 9 }], excluded: [], linked: [], closedAt: 2, closedIds: ['rc'] });
+    await h.store.put({
+      id: `${MANUAL}:old`,
+      recipeId: MANUAL,
+      key: 'old',
+      name: 'Old',
+      createdAt: 1,
+      updatedAt: 1,
+      manual: [{ url: 'https://old.example/', windowId: 1, tabId: 9 }],
+      excluded: [],
+      linked: [],
+      closedAt: 2,
+      closedIds: ['rc'],
+    });
     expect(await h.svc.create(MANUAL, 'Old')).toBe(`${MANUAL}:old`);
     await h.svc.onUndo('rc');
-    expect((await h.store.list()).map((p) => [p.id, p.name, p.keep, p.manual, p.closedAt])).toEqual([[`${MANUAL}:old`, 'Old', true, [], undefined]]);
+    expect((await h.store.list()).map((p) => [p.id, p.name, p.keep, p.manual, p.closedAt])).toEqual([
+      [`${MANUAL}:old`, 'Old', true, [], undefined],
+    ]);
   });
 
   it('keys match the rule id pattern (R38): accents dropped, other characters folded to -, at most 64 characters', async () => {
@@ -191,7 +299,18 @@ describe('ProjectService.create (Manual projects)', () => {
 
   it('a stored project of the same key, closed or not, takes its key', async () => {
     const h = harness();
-    await h.store.put({ id: `${MANUAL}:taxes`, recipeId: MANUAL, key: 'taxes', createdAt: 1, updatedAt: 1, manual: [], excluded: [], linked: [], closedAt: 2, closedIds: ['rc'] });
+    await h.store.put({
+      id: `${MANUAL}:taxes`,
+      recipeId: MANUAL,
+      key: 'taxes',
+      createdAt: 1,
+      updatedAt: 1,
+      manual: [],
+      excluded: [],
+      linked: [],
+      closedAt: 2,
+      closedIds: ['rc'],
+    });
     expect(await h.svc.create(MANUAL, 'Taxes')).toBe(`${MANUAL}:taxes-2`);
   });
 
@@ -218,7 +337,11 @@ describe('ProjectService.create (Manual projects)', () => {
   it('a recipe that starts by itself, or one that is off, creates nothing', async () => {
     const h = harness(program({ repo: repo('auto') }));
     await expect(h.svc.create('repo', 'Mine')).rejects.toThrow('this project starts by itself');
-    const off = harness(program({ over: { recipes: defaultConfig().recipes.map((r) => (r.id === MANUAL ? { ...r, enabled: false } : r)) } }));
+    const off = harness(
+      program({
+        over: { recipes: defaultConfig().recipes.map((r) => (r.id === MANUAL ? { ...r, enabled: false } : r)) },
+      }),
+    );
     await expect(off.svc.create(MANUAL, 'Mine')).rejects.toThrow('turn on the recipe Manual projects first');
     expect(await h.store.list()).toEqual([]);
     expect(await off.store.list()).toEqual([]);
@@ -235,7 +358,9 @@ describe('ProjectService.create (Manual projects)', () => {
 });
 
 describe('ProjectService.start (on-request projects)', () => {
-  beforeEach(() => { fakeBrowser.reset(); });
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
 
   it('stores the project of an on-request recipe under its key, once; its rule tabs then join it', async () => {
     const h = harness(program({ repo: repo('on-request') }));
@@ -244,16 +369,49 @@ describe('ProjectService.start (on-request projects)', () => {
     expect(await h.store.list()).toEqual([]); // assignProject does not create: nothing starts by itself
     expect(await h.svc.start('repo', 'acme/web')).toBe('repo:acme/web');
     expect(await h.svc.start('repo', 'acme/web')).toBe('repo:acme/web');
-    expect(await h.store.list()).toEqual([{ id: 'repo:acme/web', recipeId: 'repo', key: 'acme/web', createdAt: NOW, updatedAt: NOW, manual: [], excluded: [], linked: [] }]);
+    expect(await h.store.list()).toEqual([
+      {
+        id: 'repo:acme/web',
+        recipeId: 'repo',
+        key: 'acme/web',
+        createdAt: NOW,
+        updatedAt: NOW,
+        manual: [],
+        excluded: [],
+        linked: [],
+      },
+    ]);
     await h.r.flush();
     expect(h.groupOf(1)?.title).toBe('acme/web');
   });
 
   it('a closed (tombstoned) project is revived rather than replaced', async () => {
     const h = harness(program({ repo: repo('on-request') }));
-    await h.store.put({ id: 'repo:acme/web', recipeId: 'repo', key: 'acme/web', createdAt: 1, updatedAt: 1, manual: [], excluded: ['x'], linked: [], closedAt: 2, closedIds: ['rc'] });
+    await h.store.put({
+      id: 'repo:acme/web',
+      recipeId: 'repo',
+      key: 'acme/web',
+      createdAt: 1,
+      updatedAt: 1,
+      manual: [],
+      excluded: ['x'],
+      linked: [],
+      closedAt: 2,
+      closedIds: ['rc'],
+    });
     expect(await h.svc.start('repo', 'acme/web')).toBe('repo:acme/web');
-    expect(await h.store.list()).toEqual([{ id: 'repo:acme/web', recipeId: 'repo', key: 'acme/web', createdAt: 1, updatedAt: NOW, manual: [], excluded: ['x'], linked: [] }]);
+    expect(await h.store.list()).toEqual([
+      {
+        id: 'repo:acme/web',
+        recipeId: 'repo',
+        key: 'acme/web',
+        createdAt: 1,
+        updatedAt: NOW,
+        manual: [],
+        excluded: ['x'],
+        linked: [],
+      },
+    ]);
   });
 
   it("start on a recipe with start: 'auto' throws this project starts by itself; a blank key or an unknown recipe throws too", async () => {
