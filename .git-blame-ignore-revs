@@ -1,0 +1,4 @@
+# Commits that `git blame` skips. GitHub reads this file; locally run once:
+#   git config blame.ignoreRevsFile ':(optional).git-blame-ignore-revs'
+# style: format the codebase with prettier (scripts/reformat.sh rewrites this line)
+0c0a6c45dc4d091eaf93cbf3929cbe7384de555d
