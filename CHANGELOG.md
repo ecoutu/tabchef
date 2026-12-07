@@ -1,3 +1,11 @@
+# [1.14.0](https://github.com/ecoutu/tabchef/compare/v1.13.3...v1.14.0) (2026-12-07)
+
+
+### Features
+
+* **projects:** list pull requests of an epic's unopened tickets ([c17b92d](https://github.com/ecoutu/tabchef/commit/c17b92df22690de4ab5e0d4a084d94201d6bf0a9))
+* **recipes:** group Jira tickets, subtasks and their pull requests under their epic ([58e7139](https://github.com/ecoutu/tabchef/commit/58e7139dc96319fe24b82d80ef322b117f9634de))
+
 ## [1.13.3](https://github.com/ecoutu/tabchef/compare/v1.13.2...v1.13.3) (2026-12-06)
 
 
