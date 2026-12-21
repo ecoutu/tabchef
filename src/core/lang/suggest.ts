@@ -5,8 +5,11 @@
 const CC_SECOND = new Set(['co', 'com', 'net', 'org', 'gov', 'edu', 'ac', 'ne', 'or', 'go']);
 /** An id-like path segment (a number, or a long hex / uuid): a folder ending in one is one item, not a section. */
 const ID_SEG = /^(\d+|[0-9a-f-]{16,})$/i;
-/** Segments the glob syntax would read as syntax (`*`, `:param` at a segment start): no candidate reaches past one. */
-const UNSAFE_SEG = /\*|^:/;
+/**
+ * Segments the glob syntax would read as syntax (`*`, `:param` at a segment start) or refuses (`( ) { }`, which a URL
+ * path can hold): no candidate reaches past one.
+ */
+const UNSAFE_SEG = /\*|^:|[(){}]/;
 
 /** The registrable-ish domain of `hostname` (last two labels; three under co.uk-like suffixes), or null for IPs. */
 function registrable(hostname: string): string | null {

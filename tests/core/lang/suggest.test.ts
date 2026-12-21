@@ -45,11 +45,17 @@ describe('suggestPatterns (M2 T16)', () => {
       'https://github.com/acme/api/pull/123/files?x=1',
       'https://x.example.org/a/:b/c*d/e/f',
       'https://en.wikipedia.org/wiki/Foo_(bar)',
+      'https://en.wikipedia.org/wiki/Talk:Foo_(bar)/Archive_1',
     ]) {
       const c = suggestPatterns(u);
       expect(c.length).toBeGreaterThan(0);
       for (const p of c) expect(compilePattern(p)(u)).not.toBeNull();
     }
     expect(suggestPatterns('https://x.example.org/a/:b/c*d/e/f')).not.toContain('x.example.org/a/:b/*');
+    expect(suggestPatterns('https://en.wikipedia.org/wiki/Talk:Foo_(bar)/Archive_1')).toEqual([
+      'en.wikipedia.org/wiki/*',
+      'en.wikipedia.org/*',
+      '*.wikipedia.org/*',
+    ]);
   });
 });
